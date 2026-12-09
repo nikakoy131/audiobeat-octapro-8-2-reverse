@@ -127,7 +127,10 @@ therefore streams an all-`0x55` status as input reports continuously (a
 ## Why custom firmware is blocked
 
 - The image is encrypted; decryption happens on the amp. No key, no bootloader
-  dump, no SDK.
+  dump, no SDK. **Update:** the cipher for one MVsilicon chip family (`0x4F`)
+  has since been cracked from a public sibling-device `.FW` file alone, no
+  donor needed — see `docs/findings/FW0x4F_CRACK.md`. It only applies here if
+  our amp's sanded MCU turns out to be that same chip family; unconfirmed.
 - The MCU marking was removed on purpose, so the chip family (and its boot ROM
   / debug interface) is unknown.
 - No `.FW` for this hardware (DP603 / DSP1452) exists publicly; the vendor has
@@ -146,7 +149,10 @@ removing the amp). In priority order:
    (in-circuit clip reads can be flaky; lift the chip if they disagree).
    Then: entropy map; look for an ADAU146x self-boot image (SigmaStudio export),
    the banner string, the `MVO` container, and whether contents are plaintext.
-   This is the most likely way to get readable DSP code for this unit.
+   This is the most likely way to get readable DSP code for this unit. If the
+   dump turns out to be an `MVO` container with chip id `0x4F`, run
+   `scripts/mvo_0x4f_decrypt.py` on it directly — see
+   `docs/findings/FW0x4F_CRACK.md` §9.
 2. **Photograph** (well-lit, magnified): the sanded MCU (package/pin count),
    the flash marking, the Bluetooth module, the main board, and both headers;
    probe the headers with a multimeter for GND / 3V3 / TX / RX.
