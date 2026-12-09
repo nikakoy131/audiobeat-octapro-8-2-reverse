@@ -475,10 +475,13 @@ class UhidShim:
             and 1 <= payload[5] <= 10
         ):
             ch = payload[5]
-            names = ["IN-1", "IN-2", "IN-3", "IN-4", "IN-5", "IN-6",
-                     "BT-L", "BT-R", "UDISK-L", "UDISK-R", "OPT-L", "OPT-R", "USB-L", "USB-R"]
-            offs = [7, 8, 9, 10, 11, 12, 23, 24, 25, 26, 27, 28, 31, 32]
-            cps = [f"{n}={payload[o] - 0x80}%" for n, o in zip(names, offs) if payload[o] >= 0x80]
+            # HL = high-level bank [7:13], LL = low-level (RCA) bank [15:21]
+            # (re-decoded 2026-12-09, see constants.ROUTING_CROSSPOINTS)
+            xp = {**{f"HL-{i}": 6 + i for i in range(1, 7)},
+                  **{f"LL-{i}": 14 + i for i in range(1, 7)},
+                  "BT-L": 23, "BT-R": 24, "UDISK-L": 25, "UDISK-R": 26,
+                  "OPT-L": 27, "OPT-R": 28, "USB-L": 31, "USB-R": 32}
+            cps = [f"{n}={payload[o] - 0x80}%" for n, o in xp.items() if payload[o] > 0x80]
             return f"CH{ch} ROUTING ROW: {', '.join(cps)} (CMD 0x20)"
         if (
             len(payload) >= 32

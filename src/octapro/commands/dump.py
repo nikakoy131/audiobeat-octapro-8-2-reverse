@@ -58,7 +58,7 @@ def _annotate(data: bytes) -> list[tuple[str, str, str]]:
 
     return [
         ("0", _b(0), "prefix (expect 0x00)"),
-        ("1:31", _h(1, 31), "routing matrix (30 bytes signed-int8 /10.0 dB)"),
+        ("1:31", _h(1, 31), "routing [0:29]=CMD 0x20 row, 0x80+% (mute @29, phase @30)"),
         ("31:35", _h(31, 35), f"per-channel GAIN float32 = {_f32(data, 31):+.2f} dB"),
         ("35:39", _h(35, 39), f"per-channel DELAY float32 = {_f32(data, 35):.2f} ms"),
         ("39:43", _h(39, 43), f"HPF freq float32 = {_f32(data, 39):.2f} Hz"),

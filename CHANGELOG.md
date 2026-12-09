@@ -4,6 +4,28 @@ All notable changes to `octaproctl` and the reverse-engineering research for the
 
 ## [Unreleased]
 
+### Fixed (differential check against the vendor app, 2026-12-09)
+Ran the vendor app under wine in an isolated VM against the uhid shim, drove
+every control, and diffed each packet with our builders
+(`scripts/diff_app_capture.py`, new).
+- **Routing (`write routing`) was wrong**: the row holds two IN-1..6 banks
+  (high-level `[7:13]`, low-level/RCA `[15:21]`); the builder wrote only the
+  high-level bank and overwrote the low-level bank with a "structural" template.
+  Now read-modify-write from the channel block, like the app. **Breaking CLI**:
+  `--levels "p1,…,p14"` → `--set LL-3=40` (repeatable; `IN-n` + `--bank`).
+- **No range checks**: `write gain --db 20` etc. were silently clamped/wrapped by
+  the byte encoders. Builders now enforce the app's ranges (gain −60..0, master
+  −60..+6, EQ ±12 dB, delay 0..20.01 ms, freq 20..20600 Hz, Q 0.1..25.5).
+- `write bridge` now sends the link-table reset first, as the app does.
+- Preset save no longer sends a fake `0x80` byte[12] "trailer" (stale app data).
+- Removed `build_dsp_commit` (it was a mute packet; at ch 0 it sat one byte
+  from **factory reset**), and `build_channel_flag` now refuses ch 0.
+
+### Added
+- `write link` (CMD 0x1c sub 0x21 channel link table), `write sensitivity`
+  (6/20/36 V, selector 0x70), `build_delay_unit` (selector 0x0b). Factory
+  reset (selector 0x01 / 0xcc @ master) documented — deliberately no builder.
+
 ### Changed
 - **Breaking CLI restructure**: unified file (`parse-dat`/`import-dat`/`export-dat`) and
   device-slot (`write preset-save`/`write preset-recall`) presets into one `preset` group

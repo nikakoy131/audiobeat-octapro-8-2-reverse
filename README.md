@@ -29,8 +29,8 @@ The device uses **USB HID CONTROL** transfers (not interrupt) with 256-byte payl
 | `0x08` | float write | Master fader (sub `0x0c`), channel faders (sub `0x03`, dB), channel delay (sub `0x04`, ms) — float32 at `[7:11]`, applies immediately. |
 | `0x0a` | `WRITE_DSP` | Real-time DSP RAM writes (float32) — HPF, and 31-band EQ (sub-byte = band slot `0x08+band-1`, carries freq+gain+Q). |
 | `0x08` | preset save/recall | `addr=0x00b7 sub=0x06` — byte[7]=`0x80|slot` saves, `slot` recalls (M1-M6). |
-| `0x1c` | bridge | `addr=0x00b7 sub=0x28` — bridge CH7+CH8 (state in byte[19] bit `0x80`). |
-| `0x20` | routing | `addr=0x0Nb7` — one packet per output channel, full 14-input crosspoint row. |
+| `0x1c` | bridge / link | `addr=0x00b7` channel-group table: sub `0x28` = bridge CH7+CH8, sub `0x21` = channel link. |
+| `0x20` | routing | `addr=0x0Nb7` — one packet per output channel; row = channel block [0:29] (high-level + low-level input banks, BT/UDISK/OPT/USB), read-modify-write. |
 
 Commands for master volume, mute, phase, and bridge were captured 2026-07-05/06
 by impersonating the device with a Linux `uhid` shim (see
@@ -186,10 +186,12 @@ octaproctl write mute --channel N --on|--off [--commit]     N=0 = master mute
 octaproctl write solo --channel N --on|--off [--commit]     mutes all other channels (macro)
 octaproctl write speaker-type --channel N --type hf|mf|lf|mhf|mlf|ff [--commit]
 octaproctl write source --tier high|low --to <name> [--commit]   tier high: bt/usb-disk; low: high-level/low-level/opt/usb-audio
-octaproctl write routing --output N --levels "p1,...,p14" [--commit]    full 14-input routing row
+octaproctl write routing --output N --set LL-3=40 [--set BT-L=0 ...] [--commit]   change crosspoints (reads row first)
+octaproctl write link --group 1,2 [--group 7,8] | --reset [--commit]   channel link (Link>>)
+octaproctl write sensitivity 6v|20v|36v [--commit]    input sensitivity (Option > Sensitivity)
 octaproctl write noise-gate get|set --db X|on|off [--commit]   noise gate (FACTORY-LOCKED)
 octaproctl write phase --channel N --invert|--normal [--commit]
-octaproctl write bridge --on|--off [--commit]         CH7+CH8 bridge
+octaproctl write bridge --on|--off [--commit]         CH7+CH8 bridge (sends link reset first, like the app)
 octaproctl ble scan [--seconds N] [--all]             find the device's BLE peripheral
 octaproctl ble connect [ADDRESS] [--seconds N]        save a BLE device as the default transport
 octaproctl config show                                effective transport + config file path
@@ -336,7 +338,9 @@ GitHub Actions (`release.yml`) builds a wheel + sdist and attaches them to the R
 ### Device Protocol — Fully Reverse-Engineered
 - [x] **Speaker Type** (`write speaker-type`) — CMD `0x05` selector `0x30`, 1..6 enum (2026-07-06).
 - [x] **Input Source Switching** (`write source --tier high|low`) — CMD `0x05` @ `0x00b7`, two registers (2026-07-06).
-- [x] **Input Routing Matrix** (`write routing`) — CMD `0x20`, per-output 14-input row, value=`0x80`+%, all CH1-10 (2026-07-06).
+- [x] **Input Routing Matrix** (`write routing`) — CMD `0x20`, per-output row, value=`0x80`+%, all CH1-10 (2026-07-06; layout re-decoded 2026-12-09: two IN banks, high-level + low-level/RCA, read-modify-write).
+- [x] **Channel Link / Input Sensitivity** (`write link`, `write sensitivity`) — captured from the vendor app 2026-12-09.
+- [x] **Differential check vs. the vendor app** — `scripts/diff_app_capture.py` diffs every packet the app sends to the uhid shim against our builders (2026-12-09: all match).
 - [x] **Preset Save & Recall** (`preset save` / `preset recall`) — CMD `0x08` sub `0x06`, slots M1-M6 (2026-07-06).
 - [x] **Noise Gate** (`write noise-gate get|set|on|off`) — CMD 0x04 reg `0xa212` / CMD 0x08 sub `0x12` / CMD 0x05 sel `0x29`; factory-locked (2026-07-06).
 - [x] **`.dat` Import / Export** (`preset import` / `preset export`) — full US002 round-trip: gain, delay, HPF/LPF (freq/slope/type), speaker type, 31-band EQ (routing excluded — read-format only). Hidden block fields (gain/delay/filter type/speaker type) decoded 2026-07-06.
