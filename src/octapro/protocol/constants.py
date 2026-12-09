@@ -203,7 +203,7 @@ MASTER_VOLUME_RANGE_DB: Final = (-60.0, 6.0)
 EQ_GAIN_RANGE_DB: Final = (-12.0, 12.0)
 DELAY_RANGE_MS: Final = (0.0, 20.01)
 FREQ_RANGE_HZ: Final = (20.0, 20600.0)
-Q_RANGE: Final = (0.1, 25.5)  # byte-encodable range (round(Q*10) = 1..255)
+Q_RANGE: Final = (0.4, 20.0)  # manual: Q 0.4 .. 20 (q_byte = round(Q*10))
 
 # CMD 0x0a sub-addresses (known)
 SUB_HPF_FREQ: Final = 0x05

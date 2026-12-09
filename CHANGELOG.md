@@ -15,7 +15,7 @@ every control, and diffed each packet with our builders
   `--levels "p1,…,p14"` → `--set LL-3=40` (repeatable; `IN-n` + `--bank`).
 - **No range checks**: `write gain --db 20` etc. were silently clamped/wrapped by
   the byte encoders. Builders now enforce the app's ranges (gain −60..0, master
-  −60..+6, EQ ±12 dB, delay 0..20.01 ms, freq 20..20600 Hz, Q 0.1..25.5).
+  −60..+6, EQ ±12 dB, delay 0..20.01 ms, freq 20..20600 Hz, Q 0.4..20 per the manual).
 - `write bridge` now sends the link-table reset first, as the app does.
 - Preset save no longer sends a fake `0x80` byte[12] "trailer" (stale app data).
 - Removed `build_dsp_commit` (it was a mute packet; at ch 0 it sat one byte
