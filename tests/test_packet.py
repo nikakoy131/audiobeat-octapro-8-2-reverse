@@ -5,13 +5,23 @@ import pytest
 from octapro.protocol.constants import WRITE_DSP_TRAILER
 from octapro.protocol.packet import (
     build_bridge,
-    build_dsp_commit,
+    build_channel_delay,
+    build_channel_flag,
+    build_channel_gain,
+    build_delay_unit,
+    build_eq_band,
+    build_eq_pass,
+    build_hpf,
+    build_link,
+    build_link_reset,
+    build_lpf,
     build_mute,
     build_phase,
     build_preset_recall,
     build_preset_save,
     build_read_channel,
     build_routing_row,
+    build_sensitivity,
     build_source_high,
     build_source_low,
     build_speaker_type,
@@ -19,6 +29,7 @@ from octapro.protocol.packet import (
     build_write_master_volume,
     channel_addr,
     compute_checksum,
+    routing_levels,
 )
 
 
@@ -96,13 +107,6 @@ class TestMasterVolumeWrite:
 
         pkt = build_write_dsp(channel_addr(0), 0x26, 20000.0, 0x3C, 0x0A)
         assert bytes(pkt[:16]) == bytes.fromhex("e0a20a00b7002600409c463c0a250010")
-
-    def test_ch0_commit_bytes(self):
-        from octapro.protocol.packet import build_dsp_commit
-
-        pkt = build_dsp_commit(0)
-        # sent live; commit applied the staged value to the master block
-        assert bytes(pkt[:9]) == bytes.fromhex("e0a20500b700010098")
 
     def test_channel_addr_master(self):
         from octapro.protocol.packet import channel_addr
@@ -374,12 +378,14 @@ class TestBuildNoiseGate:
 
 class TestBuildPreset:
     """CMD 0x08 sub 0x06 preset save/recall — live-captured 2026-07-06.
-    byte[7]=0x80|slot (save) or slot (recall); checksum (sum[4:11]-0x20) at [11];
-    byte[12]=0x80 (save)/0x00 (recall). Byte-perfect vs app packets."""
+    byte[7]=0x80|slot (save) or slot (recall); checksum (sum[4:11]-0x20) at [11].
+    byte[12] is stale app buffer data, not a save flag (usb2.pcapng: the real
+    device took a save with byte[12]=0x00) — the builder leaves it zero."""
 
     def test_save_live_bytes(self):
-        assert bytes(build_preset_save(2))[:13] == bytes.fromhex("e0a20800b70006820000001f80")
-        assert bytes(build_preset_save(6))[:13] == bytes.fromhex("e0a20800b7000686000000 2380")
+        # usb2.pcapng real-device save M2: e0 a2 08 00 b7 00 06 82 00 00 00 1f 00
+        assert bytes(build_preset_save(2))[:13] == bytes.fromhex("e0a20800b70006820000001f00")
+        assert bytes(build_preset_save(6))[:12] == bytes.fromhex("e0a20800b700068600000023")
 
     def test_recall_live_bytes(self):
         assert bytes(build_preset_recall(5))[:13] == bytes.fromhex("e0a20800b7000605000000 a200")
@@ -389,8 +395,8 @@ class TestBuildPreset:
             assert bytes(build_preset_save(s))[7] == 0x80 | s
             assert bytes(build_preset_recall(s))[7] == s
 
-    def test_trailer_marks_save_vs_recall(self):
-        assert build_preset_save(1)[12] == 0x80
+    def test_no_stale_trailer(self):
+        assert build_preset_save(1)[12] == 0x00
         assert build_preset_recall(1)[12] == 0x00
 
     def test_rejects_bad_slot(self):
@@ -402,56 +408,128 @@ class TestBuildPreset:
 
 
 class TestBuildRoutingRow:
-    """CMD 0x20 routing row — live-captured 2026-07-06. 14 crosspoints at
-    non-contiguous byte offsets, value = 0x80+pct, structural segB one-hot +
-    odd/even 0x64 flag keyed to m=((n-1)%8)+1, checksum (sum[4:35]-0x20) at [35].
-    Verified byte-perfect against the app's own packets for CH1/CH3/CH10."""
+    """CMD 0x20 routing row = read-modify-write of the channel block [0:29].
+    Re-decoded 2026-12-09 from the vendor app (wine + uhid shim): two banks
+    of IN-1..6 (high-level [7:13], low-level RCA [15:21]), BT/UDISK/OPT
+    [23:29], USB [31:33]; everything else is written back as read."""
 
-    def test_ch1_all_distinct_live_bytes(self):
-        # every input set to a distinct % so each byte is unambiguous
-        pkt = build_routing_row(1, [11, 22, 33, 44, 55, 66, 10, 20, 30, 40, 50, 60, 70, 80])
-        exp = "e0a220 00b70100 8b96a1acb7c2 0000 e48080808080 0000 8a949ea8b2bc 6400 c6d0 6400 13"
-        assert bytes(pkt)[:36] == bytes.fromhex(exp.replace(" ", ""))
+    # CH9 READ_BLOCK [0:29] from docs/replay_table.json
+    CH9_ROW = bytes.fromhex(
+        "00" "e48080808080" "0000" "e48080808080" "0000" "e480e480e480" "6400" "e480" "6400"
+    )
 
-    def test_ch3_self_diagonal_and_checksum(self):
-        # m=3 -> segB e4 at byte17; odd output -> 64 00 flags
-        pkt = build_routing_row(3, [50, 0, 100, 0, 0, 0, 100, 0, 100, 0, 100, 0, 100, 0])
-        exp = "e0a220 00b70300 b280e4808080 0000 8080e4808080 0000 e480e480e480 6400 e480 6400 ec"
-        assert bytes(pkt)[:36] == bytes.fromhex(exp.replace(" ", ""))
+    def test_unchanged_row_is_written_back_verbatim(self):
+        pkt = build_routing_row(9, self.CH9_ROW, {})
+        assert bytes(pkt[6:35]) == self.CH9_ROW
+        assert pkt[35] == (sum(pkt[4:35]) - 0x20) & 0xFF
 
-    def test_ch10_wraps_mod8_and_even_flag(self):
-        # n=10 -> m=2 (segB e4 at byte16); even output -> 00 64 flags
-        pkt = build_routing_row(10, [50, 100, 0, 0, 0, 0, 0, 100, 0, 100, 0, 100, 0, 100])
-        exp = "e0a220 00b70a00 b2e480808080 0000 80e480808080 0000 80e480e480e4 0064 80e4 0064 f3"
-        assert bytes(pkt)[:36] == bytes.fromhex(exp.replace(" ", ""))
+    def test_app_packet_low_level_in1(self):
+        # app, low source = Low Level, CH9 IN-1 := 11 (captured 2026-12-09)
+        app = bytes.fromhex(
+            "e0a22000b70900" "e48080808080" "0000" "8b8080808080" "0000"
+            "e480e480e480" "6400" "e480" "6400" "67"
+        )
+        assert bytes(build_routing_row(9, self.CH9_ROW, {"LL-1": 11}))[:36] == app
 
-    def test_value_encoding(self):
-        pkt = build_routing_row(1, [0, 50, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
-        assert pkt[7] == 0x80   # 0%
-        assert pkt[8] == 0xB2   # 50%
-        assert pkt[9] == 0xE4   # 100%
+    def test_high_level_bank(self):
+        # app, low source = High Level: IN-1 := 33 lands at byte[7]
+        pkt = build_routing_row(9, self.CH9_ROW, {"HL-1": 33})
+        assert pkt[7] == 0x80 + 33 and pkt[15] == 0xE4
 
-    def test_ch7_sub_pair_template_live_bytes(self):
-        # CH7/CH8 sub pair: distinct structural template (segB b2 b2 80.., 0x32
-        # flags). Captured with IN-1=30, IN-2=50, IN-3..6=0, BT-L=70, BT-R/
-        # UDISK/OPT=50, USB-L=50, USB-R=80.
-        pkt = build_routing_row(7, [30, 50, 0, 0, 0, 0, 70, 50, 50, 50, 50, 50, 50, 80])
-        exp = "e0a220 00b70700 9eb280808080 0000 b2b280808080 0000 c6b2b2b2b2b2 3232 b2d0 3232 dc"
-        assert bytes(pkt)[:36] == bytes.fromhex(exp.replace(" ", ""))
+    def test_all_crosspoint_offsets(self):
+        # app CH9 sweep (Low Level mode): every column := 11..24 in UI order
+        names = [f"LL-{i}" for i in range(1, 7)] + [
+            "BT-L", "BT-R", "UDISK-L", "UDISK-R", "OPT-L", "OPT-R", "USB-L", "USB-R"]
+        pkt = build_routing_row(9, self.CH9_ROW, {n: 11 + i for i, n in enumerate(names)})
+        app = bytes.fromhex(
+            "e0a22000b70900" "e48080808080" "0000" "8b8c8d8e8f90" "0000"
+            "919293949596" "6400" "9798" "6400" "c1"
+        )
+        assert bytes(pkt[:36]) == app
 
-    def test_ch8_uses_same_sub_template(self):
-        pkt = build_routing_row(8, [0] * 14)
-        assert bytes(pkt)[15:23] == bytes.fromhex("b2b28080808000 00".replace(" ", ""))
-        assert (pkt[29], pkt[30], pkt[33], pkt[34]) == (0x32, 0x32, 0x32, 0x32)
+    def test_routing_levels_decode(self):
+        pkt = build_routing_row(3, self.CH9_ROW, {"OPT-R": 40})
+        lv = routing_levels(bytes(pkt[6:35]))
+        assert lv["OPT-R"] == 40 and lv["HL-1"] == 100 and lv["LL-2"] == 0
 
     def test_rejects_bad_input(self):
         with pytest.raises(ValueError):
-            build_routing_row(1, [0] * 13)      # wrong count
+            build_routing_row(1, self.CH9_ROW[:-1], {})       # short row
         with pytest.raises(ValueError):
-            build_routing_row(1, [101] + [0] * 13)  # out of range
+            build_routing_row(1, self.CH9_ROW, {"LL-1": 101})  # out of range
         with pytest.raises(ValueError):
-            build_routing_row(11, [0] * 14)     # bad output channel
+            build_routing_row(1, self.CH9_ROW, {"IN-1": 50})   # ambiguous name
+        with pytest.raises(ValueError):
+            build_routing_row(11, self.CH9_ROW, {})            # bad output channel
 
+
+class TestGroupTables:
+    """CMD 0x1c link (sub 0x21) / bridge (sub 0x28) — decoded 2026-12-09."""
+
+    def test_link_reset_matches_app_and_usb1(self):
+        exp = "e0a21c00b70021010002000400080010002000400080000001000200040008c6"
+        assert bytes(build_link_reset())[:32] == bytes.fromhex(exp)
+
+    def test_link_groups_match_app(self):
+        # app: CH1 selected, tick CH2 -> 03 .. c8; tick CH3 -> 07 .. cc
+        two = build_link([[1, 2]])
+        assert two[7] == 0x03 and two[31] == 0xC8
+        three = build_link([[1, 2, 3]])
+        assert three[7] == 0x07 and three[31] == 0xCC
+
+    def test_bridge_is_group_7_8(self):
+        assert bytes(build_bridge(True))[7:31] == bytes(build_link([[7, 8]]))[7:31]
+
+    def test_link_rejects_overlap_and_singletons(self):
+        with pytest.raises(ValueError):
+            build_link([[1, 2], [2, 3]])
+        with pytest.raises(ValueError):
+            build_link([[4]])
+
+
+class TestNewSelectors:
+    def test_sensitivity_app_bytes(self):
+        assert bytes(build_sensitivity(0))[:9] == bytes.fromhex("e0a20500b700700007")
+        assert bytes(build_sensitivity(1))[:9] == bytes.fromhex("e0a20500b700700108")
+        assert bytes(build_sensitivity(2))[:9] == bytes.fromhex("e0a20500b700700209")
+
+    def test_delay_unit_app_bytes(self):
+        assert bytes(build_delay_unit(2))[:9] == bytes.fromhex("e0a20500b7000b02a4")
+
+    def test_channel_flag_refuses_master_address(self):
+        # selector 0x01 @ 0x00b7 is FACTORY RESET (byte[7]=0xcc) — never build it
+        with pytest.raises(ValueError):
+            build_channel_flag(0, 0x01, False)
+        with pytest.raises(ValueError):
+            build_eq_pass(0, True)  # at 0x00b7 selector 0x07 = EQ reset
+        assert build_mute(0, True)[6] == 0x0D  # master mute still allowed
+
+
+class TestValueRanges:
+    """Limits the vendor app enforces (driven to both ends 2026-12-09)."""
+
+    def test_app_extremes_accepted(self):
+        build_channel_gain(4, -60.0)
+        build_channel_gain(4, 0.0)
+        build_write_master_volume(-60.0)
+        build_write_master_volume(6.0)
+        build_channel_delay(1, 20.01)
+        build_eq_band(1, 1, gain_db=12.0)
+        build_lpf(1, 20600.0)
+
+    @pytest.mark.parametrize("call", [
+        lambda: build_channel_gain(4, 0.5),
+        lambda: build_channel_gain(4, -61),
+        lambda: build_write_master_volume(6.5),
+        lambda: build_channel_delay(1, 25.0),
+        lambda: build_channel_delay(1, -1.0),
+        lambda: build_eq_band(1, 1, gain_db=13.0),
+        lambda: build_eq_band(1, 1, q=30.0),
+        lambda: build_hpf(1, 10.0),
+    ])
+    def test_out_of_range_rejected(self, call):
+        with pytest.raises(ValueError):
+            call()
 
 class TestBuildSourceSelect:
     """Live-captured 2026-07-06 (global addr 0x00b7): two source registers.
@@ -744,11 +822,3 @@ class TestBuildWriteDsp:
         pkt = build_write_dsp(0x07B7, 0x05, 123.456, 0x05, 0x00)
         recovered = struct.unpack_from("<f", pkt, 7)[0]
         assert abs(recovered - 123.456) < 0.001
-
-
-class TestBuildDspCommit:
-    def test_structure(self):
-        pkt = build_dsp_commit(7)
-        assert pkt[2] == 0x05  # CMD READ_BLOCK re-used as commit trigger
-        addr = struct.unpack_from("<H", pkt, 4)[0]
-        assert addr == channel_addr(7)

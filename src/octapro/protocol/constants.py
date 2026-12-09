@@ -144,10 +144,10 @@ def speaker_type_code(name: str) -> int:
 # live-captured 2026-07-06. addr=0x00b7, byte[6]=sub 0x28, then a fixed
 # 23-byte "walking-bit" payload [8:31] with the bridge state in byte[19]
 # (bit 0x80: set = bridged), checksum at byte[31] = (sum(pkt[4:31]) - 0x20).
-# The app also emits a companion sub-0x21 packet that never changes with
-# bridge state (a UI-sync/refresh, also seen during enumeration), so it is
-# not part of the write. Checksum spans [4:31], unlike the short commands'
-# [4:13] — compute it explicitly, not via compute_checksum().
+# The payload is the channel-group table (see SUB_LINK below): the bridge is
+# group {7,8}, i.e. entry 7 = 0x00c0. The companion sub-0x21 packet the app
+# sends first is the LINK table reset, not a refresh. Checksum spans [4:31],
+# unlike the short commands' [4:13] — compute it explicitly.
 CMD_BRIDGE: Final = 0x1C
 SUB_BRIDGE: Final = 0x28
 BRIDGE_STATE_OFFSET: Final = 19       # byte[19]
@@ -159,6 +159,51 @@ BRIDGE_PAYLOAD_TEMPLATE: Final = bytes([
     0x00, 0x02, 0x00, 0x04, 0x00, 0x08, 0x00, 0x10, 0x00, 0x20, 0x00, 0x40,
     0x00, 0x80, 0x00, 0x00, 0x01, 0x00, 0x02, 0x00, 0x04, 0x00, 0x08,
 ])
+
+# CMD 0x1c CHANNEL-GROUP TABLES (decoded 2026-12-09 from the vendor app).
+# Both the bridge (sub 0x28) and the channel LINK (sub 0x21) packets carry the
+# same 12-entry table: u16 LE per channel at [7:31] (entry n at 7+2*(n-1)),
+# each a bitmask of the channels grouped with channel n. Ungrouped = own bit
+# only (0x0001, 0x0002, ... 0x0800 — 12 slots, the amp uses 10). The lowest
+# channel of a group holds the OR of the group; the others keep their own bit
+# (app: ticking CH2+CH3 while on CH1 -> entry1 = 0x0007). Bridge = group {7,8}
+# in the sub-0x28 table. Checksum at byte[31] = (sum(pkt[4:31]) - 0x20).
+# The app sends a link reset (identity sub-0x21 table) before every bridge
+# change (its dialog: "Bridge will clear the existing Link") and after a
+# preset recall / factory reset.
+SUB_LINK: Final = 0x21
+GROUP_TABLE_OFFSET: Final = 7
+GROUP_TABLE_ENTRIES: Final = 12
+
+# CMD 0x05 @ 0x00b7, selector 0x70 — input SENSITIVITY (Option > Sensitivity),
+# byte[7] = 0 (6 V) / 1 (20 V) / 2 (36 V). Captured from the app 2026-12-09.
+SUB_SENSITIVITY: Final = 0x70
+SENSITIVITY_CODES: Final[dict[str, int]] = {"6v": 0, "20v": 1, "36v": 2}
+
+# CMD 0x05 @ 0x00b7, selector 0x0b — delay display UNIT stored on the device
+# (MS/CM/IN tick boxes): byte[7] = 0 ms / 1 cm / 2 inch. Display-only: delay
+# writes are always float milliseconds (the app converts cm at 34.0 cm/ms).
+SUB_DELAY_UNIT: Final = 0x0B
+DELAY_UNIT_CODES: Final[dict[str, int]] = {"ms": 0, "cm": 1, "inch": 2}
+
+# DANGER — FACTORY RESET is CMD 0x05 @ 0x00b7, selector 0x01, byte[7]=0xcc
+# (e0 a2 05 00 b7 00 01 cc 64; Option > Factory Reset, captured 2026-12-09).
+# Selector 0x01 is the per-channel MUTE selector, so a "mute" sent to the
+# MASTER address (ch 0) lands in the factory-reset register. Never build
+# selector 0x01 at addr 0x00b7 (build_mute(0) correctly uses 0x0d).
+SUB_FACTORY_RESET: Final = 0x01
+FACTORY_RESET_CODE: Final = 0xCC
+
+# Value ranges the vendor app enforces (captured 2026-12-09 by driving each
+# control to both ends): channel fader OFF = -60.0 dB .. 0.0 dB, Main -60 ..
+# +6 dB, EQ band gain +-12 dB, delay 0 .. 20.01 ms (typing 999 sends 20.01),
+# crossover 20 .. 20600 Hz (20600 = LPF "OFF").
+CHANNEL_GAIN_RANGE_DB: Final = (-60.0, 0.0)
+MASTER_VOLUME_RANGE_DB: Final = (-60.0, 6.0)
+EQ_GAIN_RANGE_DB: Final = (-12.0, 12.0)
+DELAY_RANGE_MS: Final = (0.0, 20.01)
+FREQ_RANGE_HZ: Final = (20.0, 20600.0)
+Q_RANGE: Final = (0.4, 20.0)  # manual: Q 0.4 .. 20 (q_byte = round(Q*10))
 
 # CMD 0x0a sub-addresses (known)
 SUB_HPF_FREQ: Final = 0x05
@@ -307,43 +352,41 @@ def source_high_code(name: str) -> int:
         raise ValueError(f"unknown high source {name!r}; use one of: bt, usb-disk")
     return code
 
-# CMD 0x20 routing matrix write — live-captured 2026-07-06 via the uhid shim.
-# One packet per OUTPUT channel (addr 0x0Nb7) carries that output's full
-# 14-input crosspoint row. Crosspoint byte = 0x80 + percent (0..100); 0x80 =
-# 0%/off, 0xe4 = 100%. Checksum at byte[35] = (sum(pkt[4:35]) - 0x20) & 0xFF.
-# The 14 crosspoints are NON-contiguous:
-#   IN-1..IN-6                    -> bytes 7..12
-#   BT-L,BT-R,UDISK-L/R,OPT-L/R   -> bytes 23..28
-#   USB-L,USB-R                   -> bytes 31,32
-# Remaining bytes are structural, keyed to the output via m = ((n-1) % 8) + 1:
-#   segB [15:23] = [0x80]*6 + [0x00]*2 with a one-hot 0xe4 "self" marker at
-#                  slot (m-1);
-#   an odd/even (L/R) 0x64 flag at [29]&[33] (odd n) or [30]&[34] (even n).
-# Verified byte-perfect on outputs 1-10. Outputs 1-6, 9, 10 use the "standard"
-# structural template above; CH7/CH8 (the sub pair) use a DISTINCT fixed
-# template (ROUTING_SUB_* below) — same crosspoint positions and value
-# encoding, but segB slots 0/1 = 0xb2 (no one-hot 0xe4 self-marker) and the L/R
-# flags are 0x32 on BOTH bytes of each pair instead of one-hot 0x64. Live-
-# verified 2026-07-06 (independent of bridge state).
+# CMD 0x20 routing matrix write — one packet per OUTPUT channel (addr 0x0Nb7)
+# carrying that output's whole crosspoint row. Crosspoint byte = 0x80 + percent
+# (0..100): 0x80 = 0%, 0xe4 = 100%. Checksum at byte[35] = (sum(pkt[4:35]) -
+# 0x20) & 0xFF.
+#
+# RE-DECODED 2026-12-09 by diffing the vendor app (wine + uhid shim) against
+# the builder — the 2026-07-06 decode was wrong. There are TWO banks of the six
+# analog inputs, and which one the app's "IN-1..IN-6" columns edit depends on
+# the selected low source:
+#   [7:13]   IN-1..IN-6, HIGH-LEVEL (speaker-level) inputs  (low source = High Level)
+#   [15:21]  IN-1..IN-6, LOW-LEVEL (RCA) inputs             (low source = Low Level)
+#   [23:29]  BT-L, BT-R, UDISK-L, UDISK-R, OPT-L, OPT-R
+#   [31:33]  USB-L, USB-R
+# [6], [13:15], [21:23] are 0x00 and [29:31] / [33:35] are two not-yet-
+# understood bytes pairs (values WITHOUT the 0x80 bit, e.g. 64 00 / 32 32).
+# What the old decode called a "structural one-hot self-marker" was simply the
+# factory-default low-level routing (LL-n -> CHn at 100%; CH7/CH8 sub pair =
+# LL-1/LL-2 at 50%).
+#
+# The row is EXACTLY the channel READ_BLOCK's bytes [0:29] (pkt[k] = block[k-6]):
+# the app writes back the row it read with only the edited crosspoint changed
+# (verified on CH3/CH7/CH9/CH10). So routing writes are read-modify-write —
+# writing a template would silently clobber the other bank and unknown bytes.
 CMD_ROUTING: Final = 0x20
 ROUTING_LEVEL_BASE: Final = 0x80          # crosspoint byte = 0x80 + percent
-ROUTING_SELF_MARKER: Final = 0xE4         # one-hot segB marker (standard outputs)
-ROUTING_LR_FLAG: Final = 0x64             # odd/even L/R structural flag (standard)
-ROUTING_INPUT_NAMES: Final[list[str]] = [
-    "IN-1", "IN-2", "IN-3", "IN-4", "IN-5", "IN-6",
-    "BT-L", "BT-R", "UDISK-L", "UDISK-R", "OPT-L", "OPT-R", "USB-L", "USB-R",
-]
-# Byte offset of each input's crosspoint within the 256-byte packet, same order
-# as ROUTING_INPUT_NAMES.
-ROUTING_INPUT_BYTES: Final[list[int]] = [
-    7, 8, 9, 10, 11, 12, 23, 24, 25, 26, 27, 28, 31, 32,
-]
-# CH7/CH8 sub-pair fixed structural template (replaces the standard segB
-# one-hot + 0x64 flags). segB [15:23] = these 8 bytes; both L/R flag pairs
-# [29,30] and [33,34] = 0x32,0x32.
-ROUTING_SUB_PAIR_OUTPUTS: Final[frozenset[int]] = frozenset({7, 8})
-ROUTING_SUB_SEGB: Final[bytes] = bytes([0xB2, 0xB2, 0x80, 0x80, 0x80, 0x80, 0x00, 0x00])
-ROUTING_SUB_FLAG: Final = 0x32
+ROUTING_ROW_START: Final = 6              # pkt[6:35] == channel block [0:29]
+ROUTING_ROW_LEN: Final = 29
+ROUTING_CHECKSUM_OFFSET: Final = 35
+ROUTING_CROSSPOINTS: Final[dict[str, int]] = {
+    **{f"HL-{i}": 6 + i for i in range(1, 7)},    # 7..12  high-level IN-1..6
+    **{f"LL-{i}": 14 + i for i in range(1, 7)},   # 15..20 low-level (RCA) IN-1..6
+    "BT-L": 23, "BT-R": 24, "UDISK-L": 25, "UDISK-R": 26, "OPT-L": 27, "OPT-R": 28,
+    "USB-L": 31, "USB-R": 32,
+}
+ROUTING_INPUT_NAMES: Final[list[str]] = list(ROUTING_CROSSPOINTS)
 
 # Channel addressing
 NUM_CHANNELS: Final = 10

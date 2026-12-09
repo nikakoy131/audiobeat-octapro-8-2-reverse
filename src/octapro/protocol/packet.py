@@ -5,20 +5,24 @@ from dataclasses import dataclass, field
 
 from octapro.protocol.constants import (
     BRIDGE_CHECKSUM_OFFSET,
-    BRIDGE_PAYLOAD_TEMPLATE,
-    BRIDGE_STATE_BIT,
-    BRIDGE_STATE_OFFSET,
     CHANNEL_ADDR_BASE,
     CHANNEL_ADDR_STRIDE,
+    CHANNEL_GAIN_RANGE_DB,
     CMD_BRIDGE,
     CMD_READ_BLOCK,
     CMD_ROUTING,
     CMD_WRITE_DSP,
     CMD_WRITE_MASTER_VOLUME,
+    DELAY_RANGE_MS,
     EQ_BAND_CENTERS_HZ,
+    EQ_GAIN_RANGE_DB,
     EQ_RESET_ALL,
     FILTER_BESSEL,
+    FREQ_RANGE_HZ,
+    GROUP_TABLE_ENTRIES,
+    GROUP_TABLE_OFFSET,
     KNOWN_STATUSES,
+    MASTER_VOLUME_RANGE_DB,
     MUTE_OFF,
     MUTE_ON,
     NOISE_GATE_GET_CSUM,
@@ -26,22 +30,22 @@ from octapro.protocol.constants import (
     PRESET_SAVE_FLAG,
     PRESET_SLOT_MAX,
     PRESET_SLOT_MIN,
+    Q_RANGE,
     REG_KEEPALIVE,
     REG_NOISE_GATE,
-    ROUTING_INPUT_BYTES,
-    ROUTING_INPUT_NAMES,
+    ROUTING_CHECKSUM_OFFSET,
+    ROUTING_CROSSPOINTS,
     ROUTING_LEVEL_BASE,
-    ROUTING_LR_FLAG,
-    ROUTING_SELF_MARKER,
-    ROUTING_SUB_FLAG,
-    ROUTING_SUB_PAIR_OUTPUTS,
-    ROUTING_SUB_SEGB,
+    ROUTING_ROW_LEN,
+    ROUTING_ROW_START,
     SESSION_OPEN_ADDR,
     SUB_BRIDGE,
     SUB_CHANNEL_DELAY,
     SUB_CHANNEL_GAIN,
+    SUB_DELAY_UNIT,
     SUB_EQ_PASS,
     SUB_HPF_FREQ,
+    SUB_LINK,
     SUB_LPF_FREQ,
     SUB_MASTER_VOLUME,
     SUB_MUTE_CHANNEL,
@@ -50,6 +54,7 @@ from octapro.protocol.constants import (
     SUB_NOISE_GATE_SET,
     SUB_PHASE,
     SUB_PRESET,
+    SUB_SENSITIVITY,
     SUB_SESSION_OPEN,
     SUB_SOURCE_HIGH,
     SUB_SOURCE_LOW,
@@ -68,6 +73,17 @@ def channel_addr(ch: int) -> int:
     if not 0 <= ch <= 10:
         raise ValueError(f"channel must be 0..10 (0=master), got {ch}")
     return CHANNEL_ADDR_BASE + ch * CHANNEL_ADDR_STRIDE
+
+
+def _check_range(name: str, value: float, rng: tuple[float, float]) -> None:
+    """Reject values the vendor app itself never sends (constants.*_RANGE_*).
+
+    The encoders clamp or wrap silently (e.g. db_to_byte(30) -> +13.5 dB), so
+    an out-of-range request must fail loudly instead of writing something else.
+    """
+    lo, hi = rng
+    if not lo - 1e-6 <= value <= hi + 1e-6:
+        raise ValueError(f"{name} must be {lo:g}..{hi:g}, got {value:g}")
 
 
 # ---------------------------------------------------------------------------
@@ -173,8 +189,9 @@ def build_write_master_volume(volume_db: float) -> bytearray:
     Live-captured 2026-07-05 via the uhid shim. Byte-perfect across 17
     samples spanning -35.9..-0.98 dB, each independently checksum-verified;
     a final live check (drag to "-20.0 dB" on the app's UI) decoded to
-    -20.02 dB.
+    -20.02 dB. Range -60 (fader OFF) .. +6 dB, as the app sends.
     """
+    _check_range("master volume (dB)", volume_db, MASTER_VOLUME_RANGE_DB)
     return _build_volume_write(channel_addr(0), SUB_MASTER_VOLUME, volume_db)
 
 
@@ -190,6 +207,8 @@ def build_channel_gain(ch: int, db: float) -> bytearray:
     """
     if ch == 0:
         raise ValueError("ch=0 is the master fader — use build_write_master_volume")
+    # app: fader top = 0.0 dB, bottom "OFF" = -60.0 dB (no positive channel gain)
+    _check_range("channel gain (dB)", db, CHANNEL_GAIN_RANGE_DB)
     return _build_volume_write(channel_addr(ch), SUB_CHANNEL_GAIN, db)
 
 
@@ -206,6 +225,7 @@ def build_crossover(
     2=Butterworth); checksum at [13]. The [14:16] trailer is 00 00 (not HPF's
     old 00 10 default) — the vendor app sends no trailer here.
     """
+    _check_range("crossover frequency (Hz)", freq_hz, FREQ_RANGE_HZ)
     return build_write_dsp(
         addr=channel_addr(ch),
         sub_byte=sub_byte,
@@ -260,6 +280,9 @@ def build_eq_band(
     sub_byte = eq_band_sub(band)  # validates band is 1..31
     if freq_hz is None:
         freq_hz = EQ_BAND_CENTERS_HZ[band - 1]
+    _check_range("EQ gain (dB)", gain_db, EQ_GAIN_RANGE_DB)
+    _check_range("EQ frequency (Hz)", freq_hz, FREQ_RANGE_HZ)
+    _check_range("EQ Q", q, Q_RANGE)
     return build_write_dsp(
         addr=channel_addr(ch),
         sub_byte=sub_byte,
@@ -280,6 +303,7 @@ def build_channel_delay(ch: int, ms: float) -> bytearray:
     """
     if ch == 0:
         raise ValueError("delay is per output channel — ch must be 1..10")
+    _check_range("delay (ms)", ms, DELAY_RANGE_MS)
     return _build_volume_write(channel_addr(ch), SUB_CHANNEL_DELAY, ms)
 
 
@@ -294,8 +318,17 @@ def build_channel_flag(ch: int, selector: int, on: bool) -> bytearray:
 
     Known selectors (byte[6]):
         0x01  per-channel mute       0x02  phase invert
-        0x0d  master mute (ch0 only)
+        0x07  EQ pass                0x0d  master mute (ch0 only)
+
+    Only selector 0x0d may target the master address: at addr 0x00b7 selector 0x01
+    is FACTORY RESET (byte[7]=0xcc) and 0x07 is EQ reset, so a per-channel
+    flag sent to ch=0 would hit a different, possibly destructive register.
     """
+    if ch == 0 and selector != SUB_MUTE_MASTER:
+        raise ValueError(
+            f"channel flag 0x{selector:02x} is per-channel (1..10); at the master "
+            "address it selects a different register (0x01 = factory reset)"
+        )
     pkt = _base_packet(CMD_READ_BLOCK, channel_addr(ch), 0)
     pkt[6] = selector
     pkt[7] = MUTE_ON if on else MUTE_OFF
@@ -317,7 +350,7 @@ def build_mute(ch: int, mute: bool) -> bytearray:
 
     The per-channel form (byte[6]=0x01, i.e. LE u16 sub 0x0101/0x0001) is
     the command PROTOCOL.md previously mislabelled a "DSP commit trigger" —
-    see build_dsp_commit's note; those captures were mute toggles.
+    see PROTOCOL.md "DSP Channel Trigger" (retracted); those captures were mute toggles.
     """
     selector = SUB_MUTE_MASTER if ch == 0 else SUB_MUTE_CHANNEL
     return build_channel_flag(ch, selector, mute)
@@ -467,15 +500,16 @@ def _build_preset(slot: int, save: bool) -> bytearray:
     """CMD 0x08 sub 0x06 — preset save/recall (M1..M6). See constants.SUB_PRESET.
 
     byte[7] = 0x80|slot (save) or slot (recall); checksum (sum(pkt[4:11])-0x20)
-    at [11]; byte[12] trailer = 0x80 (save) / 0x00 (recall). byte[8:11] left
-    zero (the app sends stale bytes there; the device ignores them).
+    at [11]. byte[8:11] and byte[12] are left zero: the app reuses one send
+    buffer and only rewrites the bytes a command needs, so everything else is
+    the previous packet's leftovers (the old "0x80 save trailer" was one — the
+    real device accepted a save with byte[12]=0x00 in usb2.pcapng).
     """
     if not PRESET_SLOT_MIN <= slot <= PRESET_SLOT_MAX:
         raise ValueError(f"preset slot must be {PRESET_SLOT_MIN}..{PRESET_SLOT_MAX}, got {slot}")
     byte7 = (PRESET_SAVE_FLAG | slot) if save else slot
     pkt = _base_packet(0x08, SESSION_OPEN_ADDR, SUB_PRESET | (byte7 << 8))
     pkt[11] = (sum(pkt[4:11]) - 0x20) & 0xFF
-    pkt[12] = PRESET_SAVE_FLAG if save else 0x00
     return pkt
 
 
@@ -483,7 +517,7 @@ def build_preset_save(slot: int) -> bytearray:
     """CMD 0x08 sub 0x06 — SAVE current settings to preset slot `slot` (1..6).
 
     Live-captured 2026-07-06 (byte-perfect M1/M2/M5/M6):
-        save M2: e0 a2 08 00 b7 00 06 82 00 00 00 1f 80
+        save M2: e0 a2 08 00 b7 00 06 82 00 00 00 1f
     byte[7] = 0x80 | slot.
     """
     return _build_preset(slot, save=True)
@@ -500,103 +534,161 @@ def build_preset_recall(slot: int) -> bytearray:
     return _build_preset(slot, save=False)
 
 
-def build_routing_row(output_ch: int, levels: list[int]) -> bytearray:
-    """CMD 0x20 — set output channel `output_ch`'s full 14-input routing row.
+def routing_row_from_block(block: bytes) -> bytes:
+    """The CMD 0x20 row (pkt[6:35]) for a channel, from its READ_BLOCK data.
 
-    `levels` is 14 percentages (0..100), one per input in ROUTING_INPUT_NAMES
-    order (IN-1..IN-6, BT-L/R, UDISK-L/R, OPT-L/R, USB-L/R). Live-captured and
-    verified byte-perfect 2026-07-06 on all outputs 1-10.
+    `block` is the 242-byte channel payload (InPacket.data). The routing write
+    is byte-for-byte the block's [0:29] — verified against the vendor app,
+    which writes back exactly what it read with only the edited crosspoint
+    changed (2026-12-09).
+    """
+    if len(block) < ROUTING_ROW_LEN:
+        raise ValueError(f"channel block too short: {len(block)} bytes")
+    return bytes(block[:ROUTING_ROW_LEN])
 
-    The whole row is written atomically (there is no per-crosspoint write and
-    CMD 0x20 cannot be read back), so ALL 14 inputs must be specified — omitted
-    inputs are set to 0%.
 
-    Structure (see constants.CMD_ROUTING): crosspoint byte = 0x80 + percent at
-    ROUTING_INPUT_BYTES positions (same for every output); checksum at byte[35]
-    = (sum(pkt[4:35]) - 0x20) & 0xFF. The structural bytes differ by output:
-    standard outputs use a segB one-hot 0xe4 marker + odd/even 0x64 L/R flags
-    keyed to m = ((n-1) % 8) + 1; the CH7/CH8 sub pair uses a fixed distinct
-    template (ROUTING_SUB_SEGB + 0x32 flags).
+def routing_levels(row: bytes) -> dict[str, int | None]:
+    """Decode a routing row (pkt[6:35] / block[0:29]) to input -> percent.
+
+    None for a byte without the 0x80 level flag (not a crosspoint value).
+    """
+    out: dict[str, int | None] = {}
+    for name, off in ROUTING_CROSSPOINTS.items():
+        b = row[off - ROUTING_ROW_START]
+        out[name] = b - ROUTING_LEVEL_BASE if b >= ROUTING_LEVEL_BASE else None
+    return out
+
+
+def build_routing_row(
+    output_ch: int, current_row: bytes, changes: dict[str, int]
+) -> bytearray:
+    """CMD 0x20 — rewrite output `output_ch`'s routing row (read-modify-write).
+
+    `current_row` is the row as read from the device (`routing_row_from_block`
+    of the channel's READ_BLOCK); `changes` maps crosspoint names from
+    constants.ROUTING_CROSSPOINTS (HL-1..6 high-level inputs, LL-1..6 low-level
+    RCA inputs, BT-L/R, UDISK-L/R, OPT-L/R, USB-L/R) to a percentage 0..100.
+    Every other byte is written back unchanged, exactly like the vendor app —
+    the row is atomic, so a from-scratch template would clobber the other
+    input bank and the not-yet-understood bytes.
+
+    Re-decoded 2026-12-09 (vendor app under wine vs this builder): the earlier
+    builder put IN-1..6 only in the high-level bank and overwrote the
+    low-level bank with a fixed pattern it mistook for structure.
     """
     if not 1 <= output_ch <= NUM_CHANNELS:
         raise ValueError(f"output channel must be 1..{NUM_CHANNELS}, got {output_ch}")
-    if len(levels) != len(ROUTING_INPUT_NAMES):
-        raise ValueError(f"levels must have {len(ROUTING_INPUT_NAMES)} entries, got {len(levels)}")
-    for name, lv in zip(ROUTING_INPUT_NAMES, levels, strict=True):
-        if not 0 <= lv <= 100:
-            raise ValueError(f"{name} level must be 0..100, got {lv}")
+    if len(current_row) != ROUTING_ROW_LEN:
+        raise ValueError(f"current_row must be {ROUTING_ROW_LEN} bytes, got {len(current_row)}")
+    if current_row[0] != 0x00:
+        raise ValueError("current_row does not look like a routing row (byte 0 != 0x00)")
 
     pkt = _base_packet(CMD_ROUTING, channel_addr(output_ch), 0)
-
-    # 14 input crosspoints (same positions/encoding for every output)
-    for offset, lv in zip(ROUTING_INPUT_BYTES, levels, strict=True):
-        pkt[offset] = ROUTING_LEVEL_BASE + lv
-
-    if output_ch in ROUTING_SUB_PAIR_OUTPUTS:
-        # CH7/CH8 sub pair: fixed distinct template (no one-hot marker; 0x32
-        # on both bytes of each L/R flag pair)
-        pkt[15:23] = ROUTING_SUB_SEGB
-        pkt[29], pkt[30] = ROUTING_SUB_FLAG, ROUTING_SUB_FLAG
-        pkt[33], pkt[34] = ROUTING_SUB_FLAG, ROUTING_SUB_FLAG
-    else:
-        # standard outputs: segB [15:23] = [0x80]*6 + [0x00]*2, one-hot 0xe4 at
-        # slot m-1; odd/even (L/R) 0x64 flag keyed to m = ((n-1) % 8) + 1
-        m = ((output_ch - 1) % 8) + 1
-        for i in range(6):
-            pkt[15 + i] = 0x80
-        pkt[15 + (m - 1)] = ROUTING_SELF_MARKER
-        if output_ch % 2 == 1:  # odd output -> flag on the left byte
-            pkt[29], pkt[33] = ROUTING_LR_FLAG, ROUTING_LR_FLAG
-        else:                   # even output -> flag on the right byte
-            pkt[30], pkt[34] = ROUTING_LR_FLAG, ROUTING_LR_FLAG
-
-    pkt[35] = (sum(pkt[4:35]) - 0x20) & 0xFF
+    pkt[ROUTING_ROW_START : ROUTING_ROW_START + ROUTING_ROW_LEN] = current_row
+    for name, lv in changes.items():
+        if name not in ROUTING_CROSSPOINTS:
+            raise ValueError(
+                f"unknown routing input {name!r}; use one of {', '.join(ROUTING_CROSSPOINTS)}"
+            )
+        if not 0 <= lv <= 100:
+            raise ValueError(f"{name} level must be 0..100, got {lv}")
+        pkt[ROUTING_CROSSPOINTS[name]] = ROUTING_LEVEL_BASE + lv
+    pkt[ROUTING_CHECKSUM_OFFSET] = (sum(pkt[4:ROUTING_CHECKSUM_OFFSET]) - 0x20) & 0xFF
     return pkt
 
 
-def build_bridge(bridged: bool) -> bytearray:
-    """CMD 0x1c — bridge CH7+CH8 (the only bridgeable pair on this device).
+def _build_group_table(sub: int, groups: list[list[int]]) -> bytearray:
+    """CMD 0x1c channel-group table (bridge sub 0x28 / link sub 0x21).
 
-    Live-captured 2026-07-06 by toggling the bridge in the app. Byte-perfect
-    for both states:
-        bridged:   e0 a2 1c 00 b7 00 28 01 ...00 c0 00 80... 4d
-        unbridged: e0 a2 1c 00 b7 00 28 01 ...00 40 00 80... cd
-    The payload is a fixed 23-byte template; only byte[19] carries the state
-    (bit 0x80 set = bridged) and the checksum at byte[31] follows. Unlike the
-    short commands, the checksum spans pkt[4:31].
+    12 u16 LE entries at [7:31], entry n = bitmask of the channels grouped
+    with n. Ungrouped = own bit; the lowest channel of a group holds the OR
+    of the group. Checksum at [31] = (sum(pkt[4:31]) - 0x20).
     """
-    pkt = bytearray(256)
-    pkt[0], pkt[1] = 0xE0, 0xA2
-    pkt[2] = CMD_BRIDGE
-    pkt[3] = 0x00
-    struct.pack_into("<H", pkt, 4, channel_addr(0))
-    pkt[6] = SUB_BRIDGE
-    pkt[7] = 0x01
-    pkt[8 : 8 + len(BRIDGE_PAYLOAD_TEMPLATE)] = BRIDGE_PAYLOAD_TEMPLATE
-    if bridged:
-        pkt[BRIDGE_STATE_OFFSET] |= BRIDGE_STATE_BIT
+    entries = [1 << i for i in range(GROUP_TABLE_ENTRIES)]
+    seen: set[int] = set()
+    for group in groups:
+        chans = sorted(set(group))
+        if len(chans) < 2:
+            raise ValueError(f"a group needs at least 2 channels, got {group}")
+        for c in chans:
+            if not 1 <= c <= NUM_CHANNELS:
+                raise ValueError(f"channel must be 1..{NUM_CHANNELS}, got {c}")
+            if c in seen:
+                raise ValueError(f"channel {c} is in more than one group")
+            seen.add(c)
+        mask = 0
+        for c in chans:
+            mask |= 1 << (c - 1)
+        entries[chans[0] - 1] = mask
+    pkt = _base_packet(CMD_BRIDGE, channel_addr(0), sub)
+    for i, e in enumerate(entries):
+        struct.pack_into("<H", pkt, GROUP_TABLE_OFFSET + 2 * i, e)
     pkt[BRIDGE_CHECKSUM_OFFSET] = (sum(pkt[4:BRIDGE_CHECKSUM_OFFSET]) - 0x20) & 0xFF
     return pkt
 
 
-def build_dsp_commit(ch: int) -> bytearray:
-    """CMD 0x05 with sub=0x01 — believed to commit a WRITE_DSP batch.
+def build_link(groups: list[list[int]]) -> bytearray:
+    """CMD 0x1c sub 0x21 — channel LINK groups (the app's Link>> checkboxes).
 
-    SUSPECT (2026-07-06): this packet (LE u16 sub 0x0001) is byte-identical
-    to a per-channel UNMUTE (see build_mute / PROTOCOL.md "Mute write").
-    Master volume (CMD 0x08) was shown to apply with no commit at all, so it
-    is unclear whether WRITE_DSP really needs this step or whether the
-    "commit" seen in captures was just the app unmuting the channel. Kept as
-    the HPF/gain write path still uses it; re-verify against a live device
-    before relying on it.
+    Captured from the vendor app 2026-12-09: with CH1 selected, ticking CH2
+    then CH3 sent entry1 = 0x0003 then 0x0007 (byte[7] 01 -> 03 -> 07):
+        e0 a2 1c 00 b7 00 21 03 00 02 00 04 00 ... 08 c8
+    `groups` like [[1, 2, 3], [7, 8]]; [] = no links (= build_link_reset()).
+    Device-side effect not yet live-verified on hardware.
     """
-    addr = channel_addr(ch)
-    pkt = _base_packet(0x05, addr, 0x01)
-    pkt[8] = compute_checksum(pkt)
-    return pkt
+    return _build_group_table(SUB_LINK, groups)
+
+
+def build_link_reset() -> bytearray:
+    """CMD 0x1c sub 0x21 identity table — clears all channel links.
+
+    The app sends this before every bridge change and after preset recall /
+    factory reset (usb1.pcapng too): e0 a2 1c 00 b7 00 21 01 00 02 00 ... c6
+    """
+    return _build_group_table(SUB_LINK, [])
+
+
+def build_bridge(bridged: bool) -> bytearray:
+    """CMD 0x1c sub 0x28 — bridge CH7+CH8 (the only bridgeable pair).
+
+    Live-captured 2026-07-06, byte-perfect for both states:
+        bridged:   e0 a2 1c 00 b7 00 28 01 ...00 c0 00 80... 4d
+        unbridged: e0 a2 1c 00 b7 00 28 01 ...00 40 00 80... cd
+    The payload is the channel-group table (see _build_group_table): bridged =
+    group {7, 8}, so entry 7 (byte[19]) = 0xc0 instead of 0x40. The vendor app
+    sends build_link_reset() first (bridging clears Link) — `write bridge`
+    does the same.
+    """
+    return _build_group_table(SUB_BRIDGE, [[7, 8]] if bridged else [])
+
+
+def build_sensitivity(code: int) -> bytearray:
+    """CMD 0x05 @ 0x00b7 selector 0x70 — input sensitivity (0=6 V, 1=20 V, 2=36 V).
+
+    Captured from the app (Option > Sensitivity) 2026-12-09:
+        6 V:  e0 a2 05 00 b7 00 70 00 07    20 V: ...70 01 08    36 V: ...70 02 09
+    """
+    if code not in (0, 1, 2):
+        raise ValueError(f"sensitivity code must be 0 (6V), 1 (20V) or 2 (36V), got {code}")
+    return _build_source_select(SUB_SENSITIVITY, code)
+
+
+def build_delay_unit(code: int) -> bytearray:
+    """CMD 0x05 @ 0x00b7 selector 0x0b — delay display unit (0=ms, 1=cm, 2=inch).
+
+    Captured from the app 2026-12-09 (MS/CM/IN boxes): ...0b 00 a2 / 0b 01 a3 /
+    0b 02 a4. Display preference only; delay writes stay float ms.
+    """
+    if code not in (0, 1, 2):
+        raise ValueError(f"delay unit code must be 0 (ms), 1 (cm) or 2 (inch), got {code}")
+    return _build_source_select(SUB_DELAY_UNIT, code)
 
 
 def build_keepalive() -> bytearray:
+    """CMD 0x04 keepalive. CMD 0x04 has NO checksum: the app's byte[8] is a
+    leftover from its previous packet (0x94 at connect = READ CH0's checksum)
+    and varies freely in captures; the device ignores it. 0x94 kept for
+    byte-identity with usb1.pcapng."""
     return build_write_param(0x00B0, REG_KEEPALIVE, csum=0x94)
 
 

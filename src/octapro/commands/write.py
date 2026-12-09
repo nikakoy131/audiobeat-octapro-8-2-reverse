@@ -34,8 +34,8 @@ def run_write_crossover(
     """HPF/LPF write (CMD 0x0a sub 0x05/0x06): freq + slope (dB/oct) + type.
 
     Live-verified 2026-07-06 (ch8). No commit packet is sent — the app applies
-    these immediately (the old build_dsp_commit step is now known to be a
-    per-channel unmute, not a required commit; see PROTOCOL.md).
+    these immediately (the old "DSP commit" packet was a per-channel unmute
+    and has been removed; see PROTOCOL.md).
     """
     from octapro.logging import log_packet_in, log_packet_out
     from octapro.protocol.constants import (
@@ -100,7 +100,11 @@ def run_write_gain(
     from octapro.protocol.constants import CMD_WRITE_MASTER_VOLUME, SUB_CHANNEL_GAIN
     from octapro.protocol.packet import build_channel_gain, channel_addr
 
-    pkt = build_channel_gain(channel, db)
+    try:
+        pkt = build_channel_gain(channel, db)
+    except ValueError as exc:
+        log.error("%s", exc)
+        return 1
     intent = f"CH{channel} FADER → {db:+.2f} dB"
 
     if not commit:
@@ -266,46 +270,90 @@ def run_write_preset(
 
 def run_write_routing(
     output_ch: int,
-    levels: list[int],
+    changes: dict[str, int],
     commit: bool,
     no_keepalive: bool = False,
 ) -> int:
-    """Set an output channel's full 14-input routing row (CMD 0x20).
+    """Change crosspoints of an output's routing row (CMD 0x20, read-modify-write).
 
-    CMD 0x20 rewrites the whole row atomically and cannot be read back, so all
-    14 input percentages must be given (order = constants.ROUTING_INPUT_NAMES).
-    Live-verified on outputs 1-6, 9, 10; CH7/CH8 (bridged) are rejected.
+    The row is atomic, so — exactly like the vendor app — the current row is
+    read from the device (READ_BLOCK, read-only, also in dry-run) and written
+    back with only `changes` applied. Names: constants.ROUTING_CROSSPOINTS.
     """
-    from octapro.logging import log_packet_in, log_packet_out
-    from octapro.protocol.constants import (
-        CMD_ROUTING,
-        ROUTING_INPUT_NAMES,
-    )
-    from octapro.protocol.packet import build_routing_row, channel_addr
-
-    try:
-        pkt = build_routing_row(output_ch, levels)
-    except ValueError as exc:
-        log.error("%s", exc)
-        return 1
-
     from rich.console import Console
     from rich.table import Table
 
-    console = Console()
-    intent = f"CH{output_ch} ROUTING ROW"
-    table = Table(title=f"CH{output_ch} routing row (input → level)", show_edge=False)
-    table.add_column("input")
-    table.add_column("level", justify="right")
-    for name, lv in zip(ROUTING_INPUT_NAMES, levels, strict=True):
-        table.add_row(name, f"{lv}%")
+    from octapro.logging import log_packet_in, log_packet_out
+    from octapro.protocol.constants import CMD_ROUTING
+    from octapro.protocol.packet import (
+        InPacket,
+        build_read_channel,
+        build_routing_row,
+        channel_addr,
+        routing_levels,
+        routing_row_from_block,
+    )
+    from octapro.transport import open_transport
 
+    try:
+        with open_transport() as t:
+            if commit and not no_keepalive:
+                t.start_keepalive()
+            rd = build_read_channel(output_ch)
+            log_packet_out(0x05, 0x00B0, (output_ch << 8) | 0x04, bytes(rd))
+            resp = t.transact(bytes(rd))
+            log_packet_in(resp)
+            current = routing_row_from_block(InPacket(resp).data)
+            try:
+                pkt = build_routing_row(output_ch, current, changes)
+            except ValueError as exc:
+                log.error("%s", exc)
+                return 1
+
+            before, after = routing_levels(current), routing_levels(bytes(pkt[6:35]))
+            table = Table(title=f"CH{output_ch} routing (input → level)", show_edge=False)
+            table.add_column("input")
+            table.add_column("now", justify="right")
+            table.add_column("new", justify="right")
+            for name in before:
+                b, n = before[name], after[name]
+                mark = "[bold yellow]" if b != n else ""
+                table.add_row(name, f"{b}%", f"{mark}{n}%")
+            Console().print(table)
+
+            intent = f"CH{output_ch} ROUTING " + ", ".join(f"{k}={v}%" for k, v in changes.items())
+            if not commit:
+                _dry_run_print(intent, bytes(pkt))
+                return 0
+            log_packet_out(CMD_ROUTING, channel_addr(output_ch), 0, bytes(pkt))
+            log_packet_in(t.transact(bytes(pkt)))
+            log.info("Written: %s", intent)
+    except Exception as exc:
+        log.error("Routing write failed: %s", exc)
+        return 1
+    return 0
+
+
+def run_write_link(
+    groups: list[list[int]],
+    commit: bool,
+    no_keepalive: bool = False,
+) -> int:
+    """Channel link groups (CMD 0x1c sub 0x21); [] clears all links."""
+    from octapro.logging import log_packet_in, log_packet_out
+    from octapro.protocol.constants import CMD_BRIDGE, SUB_LINK
+    from octapro.protocol.packet import build_link, channel_addr
+
+    try:
+        pkt = build_link(groups)
+    except ValueError as exc:
+        log.error("%s", exc)
+        return 1
+    intent = "LINK " + ("reset (no links)" if not groups else
+                        " ; ".join("+".join(f"CH{c}" for c in sorted(g)) for g in groups))
     if not commit:
         _dry_run_print(intent, bytes(pkt))
-        console.print(table)
         return 0
-
-    console.print(table)
 
     from octapro.transport import open_transport
 
@@ -313,9 +361,43 @@ def run_write_routing(
         with open_transport() as t:
             if not no_keepalive:
                 t.start_keepalive()
-            log_packet_out(CMD_ROUTING, channel_addr(output_ch), 0, bytes(pkt))
-            resp = t.transact(bytes(pkt))
-            log_packet_in(resp)
+            log_packet_out(CMD_BRIDGE, channel_addr(0), SUB_LINK, bytes(pkt))
+            log_packet_in(t.transact(bytes(pkt)))
+            log.info("Written: %s", intent)
+    except Exception as exc:
+        log.error("Write failed: %s", exc)
+        return 1
+    return 0
+
+
+def run_write_sensitivity(
+    level: str,
+    commit: bool,
+    no_keepalive: bool = False,
+) -> int:
+    """Input sensitivity 6V/20V/36V (CMD 0x05 selector 0x70 @ 0x00b7)."""
+    from octapro.logging import log_packet_in, log_packet_out
+    from octapro.protocol.constants import SENSITIVITY_CODES, SUB_SENSITIVITY
+    from octapro.protocol.packet import build_sensitivity, channel_addr
+
+    code = SENSITIVITY_CODES.get(level.strip().lower())
+    if code is None:
+        log.error("unknown sensitivity %r; use one of: 6v, 20v, 36v", level)
+        return 1
+    pkt = build_sensitivity(code)
+    intent = f"INPUT SENSITIVITY → {level.upper()}"
+    if not commit:
+        _dry_run_print(intent, bytes(pkt))
+        return 0
+
+    from octapro.transport import open_transport
+
+    try:
+        with open_transport() as t:
+            if not no_keepalive:
+                t.start_keepalive()
+            log_packet_out(0x05, channel_addr(0), SUB_SENSITIVITY, bytes(pkt))
+            log_packet_in(t.transact(bytes(pkt)))
             log.info("Written: %s", intent)
     except Exception as exc:
         log.error("Write failed: %s", exc)
@@ -516,7 +598,11 @@ def run_write_eq(
     from octapro.protocol.constants import CMD_WRITE_DSP, EQ_BAND_CENTERS_HZ
     from octapro.protocol.packet import build_eq_band, channel_addr
 
-    pkt = build_eq_band(channel, band, gain_db=db, freq_hz=freq, q=q)
+    try:
+        pkt = build_eq_band(channel, band, gain_db=db, freq_hz=freq, q=q)
+    except ValueError as exc:
+        log.error("%s", exc)
+        return 1
     eff_freq = freq if freq is not None else EQ_BAND_CENTERS_HZ[band - 1]
     intent = f"CH{channel} EQ band {band} → {eff_freq:g} Hz, {db:+.1f} dB, Q {q:.1f}"
 
@@ -551,7 +637,11 @@ def run_write_delay(
     from octapro.protocol.constants import CMD_WRITE_MASTER_VOLUME, SUB_CHANNEL_DELAY
     from octapro.protocol.packet import build_channel_delay, channel_addr
 
-    pkt = build_channel_delay(channel, ms)
+    try:
+        pkt = build_channel_delay(channel, ms)
+    except ValueError as exc:
+        log.error("%s", exc)
+        return 1
     intent = f"CH{channel} DELAY → {ms:.3f} ms"
 
     if not commit:
@@ -689,13 +779,17 @@ def run_write_bridge(
     no_keepalive: bool = False,
 ) -> int:
     from octapro.logging import log_packet_in, log_packet_out
-    from octapro.protocol.constants import CMD_BRIDGE, SUB_BRIDGE
-    from octapro.protocol.packet import build_bridge, channel_addr
+    from octapro.protocol.constants import CMD_BRIDGE, SUB_BRIDGE, SUB_LINK
+    from octapro.protocol.packet import build_bridge, build_link_reset, channel_addr
 
+    # Same two-packet sequence as the vendor app: bridging clears channel links
+    # (its dialog says so), so it sends the identity link table first.
+    reset = build_link_reset()
     pkt = build_bridge(bridged)
     intent = f"BRIDGE CH7+CH8 → {'ON' if bridged else 'OFF'}"
 
     if not commit:
+        _dry_run_print("LINK reset (sent first, as the vendor app does)", bytes(reset))
         _dry_run_print(intent, bytes(pkt))
         return 0
 
@@ -705,6 +799,8 @@ def run_write_bridge(
         with open_transport() as t:
             if not no_keepalive:
                 t.start_keepalive()
+            log_packet_out(CMD_BRIDGE, channel_addr(0), SUB_LINK, bytes(reset))
+            log_packet_in(t.transact(bytes(reset)))
             log_packet_out(CMD_BRIDGE, channel_addr(0), SUB_BRIDGE, bytes(pkt))
             resp = t.transact(bytes(pkt))
             log_packet_in(resp)
@@ -725,7 +821,11 @@ def run_write_master(
     from octapro.protocol.constants import SUB_MASTER_VOLUME
     from octapro.protocol.packet import build_write_master_volume, channel_addr
 
-    pkt = build_write_master_volume(db)
+    try:
+        pkt = build_write_master_volume(db)
+    except ValueError as exc:
+        log.error("%s", exc)
+        return 1
     intent = f"MASTER volume → {db:+.2f} dB"
 
     if not commit:

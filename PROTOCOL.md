@@ -218,6 +218,15 @@ e0 a2 04 00  b0 00  REG_LO REG_HI  CSUM  DATA...
 | 0x80f0   | Read firmware string |
 | 0xa515   | Keepalive (every ~500ms) |
 | 0x9909   | Init param (unknown) |
+| 0xa212   | Noise-gate measure (factory-locked) |
+
+**CMD 0x04 carries no checksum.** The app reuses one 256-byte send buffer and
+rewrites only the bytes each command needs, so byte[8] of a keepalive is
+whatever the previous packet left there (`0x94` at connect is READ CH0's
+checksum; after a mute it is the mute's checksum, after an HPF write `00 7a 45
+04 …` — the HPF's float). The device accepts all of these. The same buffer
+reuse explains every "stale trailer" noted elsewhere (speaker type, preset
+`[8:13]`): bytes past a command's checksum are leftovers, not protocol.
 
 ---
 
@@ -255,8 +264,9 @@ Used in both the **USB channel readback** (CMD 0x05 response) and the **.dat pre
 ### USB channel readback (CMD 0x05 response data, 242 bytes after 8-byte IN header)
 
 ```
-[0]      prefix byte (0x00)
-[1:31]   routing matrix — 30 bytes (device read-format; NOT the CMD 0x20 write)
+[0:29]   routing row — byte-identical to the CMD 0x20 write's pkt[6:35]
+         (block[0]=0x00, HL bank [1:7], LL bank [9:15], BT/UDISK/OPT [17:23],
+          USB [25:27]; 0x80+percent) ← corrected 2026-12-09, see "Routing matrix write"
   [29]     doubles as the MUTE flag        (0 = unmuted, 1 = muted)
   [30]     doubles as the PHASE INVERT flag (0 = 0°, 1 = 180°) ← decoded 2026-08-24
 [31:35]  float32 LE  per-channel GAIN (dB)          ← decoded 2026-07-06
@@ -306,8 +316,9 @@ Body:   10 × 238 bytes  (one block per channel, stride confirmed)
 ```
 
 So `.dat block = device block [1:239]`. `preset import` pushes gain/delay/HPF/LPF/
-speaker-type/EQ via the write commands (routing excluded — its read-format does
-not map to the CMD 0x20 write); `preset export` reads the 10 device blocks and
+speaker-type/EQ via the write commands (routing excluded — historically because
+the read format was thought not to map to the CMD 0x20 write; it does, see
+"Routing matrix write", so routing could now be round-tripped); `preset export` reads the 10 device blocks and
 writes `US002 + 10×[1:239] + 00 00`.
 
 ### EQ Band structure (6 bytes × 31 bands)
@@ -448,10 +459,13 @@ Distinct from the channel readback command. Sends to per-channel DSP base addres
 OUT: e0 a2 05 00  NNb7  01 00  CS  data...
 ```
 
-Returns `02 00 ee bb 00...` (status=0x0002, magic=eebb, no payload). Appears after
-groups of WRITE_DSP (0x0a) commands, once per modified channel. Likely a
-**"commit / notify DSP" trigger** — telling the MCU to apply buffered parameter
-changes to that channel's DSP block. Requires further confirmation.
+Returns `02 00 ee bb 00...` (status=0x0002, magic=eebb, no payload).
+
+**RETRACTED — there is no DSP commit.** This is the per-channel **mute**
+selector (`0x01`, byte[7]=state); see "Mute write". The old
+`build_dsp_commit` builder has been removed (2026-12-09): none of the app's
+writes is followed by a commit, and at the master address (`0x00b7`) selector
+`0x01` with byte[7]=`0xcc` is **factory reset**.
 
 ---
 
@@ -726,8 +740,8 @@ The 6 preset slots (M1–M6) save/recall via **CMD 0x08, sub-byte `0x06`**, addr
 encodes both the operation and the slot:**
 
 ```
-save   Ms:  e0 a2 08 00 b7 00 06 <0x80|s> 00 00 00 <csum> 80
-recall Ms:  e0 a2 08 00 b7 00 06 <s>      00 00 00 <csum> 00
+save   Ms:  e0 a2 08 00 b7 00 06 <0x80|s> 00 00 00 <csum>
+recall Ms:  e0 a2 08 00 b7 00 06 <s>      00 00 00 <csum>
 ```
 
 - **byte[7]** = `0x80 | slot` (save) or `slot` (recall) — the high bit is the
@@ -735,7 +749,10 @@ recall Ms:  e0 a2 08 00 b7 00 06 <s>      00 00 00 <csum> 00
 - **byte[8:11]** are stale buffer bytes the device ignores (the app sends
   leftovers; the builder zeros them).
 - **checksum** at byte[11] = `(sum(pkt[4:11]) − 0x20) & 0xFF`.
-- **byte[12]** trailer = `0x80` (save) / `0x00` (recall).
+- ~~byte[12] trailer = `0x80` (save)~~ — corrected 2026-12-09: byte[12] is a
+  stale buffer byte (the real device accepted a save with byte[12]=`0x00` in
+  usb2.pcapng; the app sent `0x00` for a save under the shim). The builder now
+  leaves it zero. byte[8:11] are stale too *but are inside the checksum*.
 
 On recall the app additionally emits a `0x1c` walking-bit refresh packet (the
 same companion seen with bridge) and then re-reads every channel to repaint its
@@ -778,54 +795,103 @@ Note the power-cycle test also shows mute's *boot* default is independent of
 the preset: CH1-8/CH10 came up unmuted and CH9 muted regardless of what M3
 held. That is power-on behaviour, not preset restoration — do not rely on it.
 
-### Routing matrix write — SOLVED 2026-07-06 (CMD 0x20, per output row)
+### Routing matrix write — RE-DECODED 2026-12-09 (CMD 0x20, per output row)
 
-The crosspoint mixer is a new opcode **`0x20`**, **one packet per output
-channel** (addr `0x0Nb7`), carrying that output's full **14-input** routing row.
-The device exposes **14 inputs × 10 outputs**; the 14 inputs, in order, are:
-`IN-1..IN-6, BT-L, BT-R, UDISK-L, UDISK-R, OPT-L, OPT-R, USB-L, USB-R`.
+> **The 2026-07-06 decode below this line in git history was wrong.** Diffing
+> the vendor app (under wine, against the uhid shim) with our builder showed
+> that the bytes it called "structural" are real crosspoints. See
+> "Differential check against the vendor app" below.
 
-**Crosspoint value** = `0x80 + percent` (0..100): `0x80` = 0%/off, `0xe4` =
-100%. **Checksum** at byte[35] = `(sum(pkt[4:35]) − 0x20) & 0xFF` (same `−0x20`
-constant, wider span). The 14 crosspoints are **non-contiguous**:
+The crosspoint mixer is opcode **`0x20`**, **one packet per output channel**
+(addr `0x0Nb7`), carrying that output's whole routing row. **Crosspoint value**
+= `0x80 + percent` (0..100): `0x80` = 0%, `0xe4` = 100%. **Checksum** at
+byte[35] = `(sum(pkt[4:35]) − 0x20) & 0xFF`.
 
-| bytes | inputs |
-|-------|--------|
-| `[7:13]` | IN-1 … IN-6 |
+| bytes | crosspoints |
+|-------|-------------|
+| `[7:13]`  | IN-1 … IN-6 — **high-level** (speaker-level) input bank (`HL-1..6`) |
+| `[15:21]` | IN-1 … IN-6 — **low-level** (RCA) input bank (`LL-1..6`) |
 | `[23:29]` | BT-L, BT-R, UDISK-L, UDISK-R, OPT-L, OPT-R |
 | `[31:33]` | USB-L, USB-R |
+| `[29:31]`, `[33:35]` | not understood — values *without* the 0x80 bit (`64 00`, `32 32`); never changed by any UI edit |
+| `[6]`, `[13:15]`, `[21:23]` | `0x00` |
 
-The remaining bytes are **structural**, keyed to the output via
-`m = ((n − 1) mod 8) + 1` (so CH9/CH10 wrap to behave like CH1/CH2):
-- **segB** `[15:23]` = `[0x80]*6 + [0x00]*2` with a one-hot `0xe4` "self" marker
-  at slot `m − 1`.
-- an **odd/even (L/R) `0x64` flag** at `[29]`&`[33]` (odd `n`) or `[30]`&`[34]`
-  (even `n`).
-- default self-routing: output N receives input `IN-m` at 100%.
+The app's route grid shows one set of `IN-1..IN-6` columns; **which bank they
+edit depends on the selected low source** — with *High Level* selected an
+`IN-1` edit lands at byte[7], with *Low Level* at byte[15] (captured
+2026-12-09). The old "one-hot `0xe4` self-marker" in `[15:21]` is simply the
+factory-default low-level routing (`LL-n → CHn` at 100%; the CH7/CH8 "sub
+template" `b2 b2 …` is `LL-1`/`LL-2` at 50%).
 
-Fully mapped byte-map (CH1, every input a distinct %):
+**The row is the channel READ_BLOCK's bytes `[0:29]`** (`pkt[k] = block[k−6]`),
+so routing *can* be read back. The app writes back exactly the row it read with
+only the edited crosspoint changed (verified CH3/CH7/CH9/CH10). Writes are
+therefore **read-modify-write**; writing a template clobbers the other bank and
+the unknown bytes (what the old builder did). Example, CH9 in Low-Level mode
+with every column set to 11..24 in UI order:
 ```
-idx:  7  8  9 10 11 12|13 14|15 16 17 18 19 20 21 22|23 24 25 26 27 28|29 30|31 32|33 34|35
-CH1:  8b 96 a1 ac b7 c2|00 00|e4 80 80 80 80 80 00 00|8a 94 9e a8 b2 bc|64 00|c6 d0|64 00|13
-      IN1 2  3  4  5  6         (segB one-hot @ m)     BTl r  Ul r  Ol r        USl r
+e0 a2 20 00 b7 09 00 e4 80 80 80 80 80 00 00 8b 8c 8d 8e 8f 90 00 00 91 92 93 94 95 96 64 00 97 98 64 00 c1
+                     HL-1..HL-6 (untouched)      LL-1..LL-6        BT/UDISK/OPT L,R   ??    USB L,R  ??
 ```
+Builders `packet.routing_row_from_block(block)`, `routing_levels(row)`,
+`build_routing_row(output_ch, current_row, {"LL-3": 40, ...})`; CLI
+`write routing --output N --set LL-3=40 [--set BT-L=0 ...]` (or `--set IN-3=40
+--bank low|high`) reads the current row first, also in dry-run.
 
-Verified byte-perfect on **all outputs 1–10**. Standard outputs (1–6, 9, 10) use
-the segB one-hot + `0x64` template above. **CH7/CH8 (the sub pair) use a
-DISTINCT fixed template** — same crosspoint positions and `0x80+pct` encoding,
-but `segB [15:23] = b2 b2 80 80 80 80 00 00` (no one-hot `0xe4`) and both bytes
-of each L/R flag pair (`[29,30]`, `[33,34]`) are `0x32` instead of one-hot
-`0x64`. This is independent of bridge state (verified un-bridged); CH7 and CH8
-are independent outputs that merely share this template. Example (CH7, IN-1=30%,
-BT-L=70%, USB-R=80%, others 50%/0%):
-```
-e0 a2 20 00 b7 07 00 9e b2 80 80 80 80 00 00 b2 b2 80 80 80 80 00 00 c6 b2 b2 b2 b2 b2 32 32 b2 d0 32 32 dc
-```
+### Channel link — NEW 2026-12-09 (CMD 0x1c sub 0x21)
 
-Because CMD 0x20 rewrites the whole row atomically and **cannot be read back**,
-a single-crosspoint edit is not possible; you must specify all 14 levels.
-Builder `packet.build_routing_row(output_ch, levels)`; CLI `write routing
---output N --levels "p1,…,p14"` (dry-run prints the row table + packet).
+The app's **Link>>** checkboxes (under each channel strip) send a
+**channel-group table**: CMD `0x1c` @ `0x00b7`, byte[6]=`0x21`, then 12 u16 LE
+entries at `[7:31]` (entry *n* at `7+2(n−1)`), each a bitmask of the channels
+grouped with channel *n*; checksum at byte[31] = `(sum(pkt[4:31]) − 0x20)`.
+Ungrouped entries hold their own bit (`0x0001, 0x0002, … 0x0800`). With CH1
+selected, ticking CH2 then CH3 sent entry1 = `0x0003` then `0x0007`:
+```
+reset (identity): e0 a2 1c 00 b7 00 21 01 00 02 00 04 00 08 00 10 00 20 00 40 00 80 00 00 01 00 02 00 04 00 08 c6
+CH1+CH2:          e0 a2 1c 00 b7 00 21 03 00 02 00 ...                                                         c8
+```
+This is the "companion sub-0x21 packet" earlier notes dismissed as a refresh.
+The app sends the **identity table (link reset) before every bridge change**
+(its Bridge dialog warns "Bridge will clear the existing Link"), after a
+preset recall and after factory reset. When linking, it also copies the
+selected channel's EQ-pass state to the newly linked channel. A phase toggle
+on linked CH1 sent only CH1's packet, so propagation looks device-side —
+**not yet verified on hardware.** Builders `build_link(groups)`,
+`build_link_reset()`; CLI `write link --group 1,2 [--group 7,8]` / `--reset`.
+
+### Input sensitivity — NEW 2026-12-09 (CMD 0x05 selector 0x70)
+
+Option > Sensitivity: CMD `0x05` @ `0x00b7`, byte[6]=`0x70`, byte[7] = `0` 6 V /
+`1` 20 V / `2` 36 V, universal checksum at [8]:
+`e0 a2 05 00 b7 00 70 00 07` / `…70 01 08` / `…70 02 09`.
+Builder `build_sensitivity(code)`; CLI `write sensitivity 6v|20v|36v`.
+
+### Delay unit — NEW 2026-12-09 (CMD 0x05 selector 0x0b)
+
+The MS / CM / IN tick boxes store the delay *display* unit on the device:
+`…b7 00 0b 00 a2` (ms) / `0b 01 a3` (cm) / `0b 02 a4` (inch). Delay writes
+themselves stay float **milliseconds** (in CM mode the app converts at
+34.0 cm/ms: typing 1.5 cm sent 0.0441 ms). Builder `build_delay_unit(code)`.
+
+### Factory reset — CAPTURED 2026-12-09 (DANGER: selector 0x01 at the master address)
+
+Option > Factory Reset sends `e0 a2 05 00 b7 00 01 cc 64` (then re-reads every
+block and sends a link reset). That is the per-channel **mute selector 0x01
+sent to the master address `0x00b7`** with byte[7]=`0xcc`. Consequence for
+clients: a channel flag (mute/phase/EQ-pass) must never be built for ch 0 —
+`build_channel_flag` now refuses it (master mute uses its own selector 0x0d).
+There is deliberately no builder or CLI command for factory reset. The old
+`build_dsp_commit(0)` (`…b7 00 01 00`) was one byte away from this and has
+been removed.
+
+### Value ranges the app enforces (captured 2026-12-09)
+
+Driving each control to both ends: channel fader `OFF` = **−60.0 dB** … top =
+**0.0 dB** (no positive channel gain); Main **−60 … +6 dB**; EQ band gain
+**±12 dB**; delay **0 … 20.01 ms** (typing 999 or −5 is clamped/ignored);
+crossover **20 … 20600 Hz** (20600 = LPF "OFF"). The builders now raise
+`ValueError` outside these (`constants.*_RANGE_*`) instead of letting the byte
+encoders clamp or wrap silently.
 
 ### Input source select — SOLVED 2026-07-06 (CMD 0x05, TWO registers)
 
@@ -993,15 +1059,14 @@ unbridged: e0 a2 1c 00 b7 00 28 01 00 02 00 04 00 08 00 10 00 20 00 40 00 80 00 
 - **only byte[19] changes**: bit `0x80` set = bridged (`0x40`→`0xc0`)
 - checksum at byte[31] = `(sum(pkt[4:31]) - 0x20) & 0xFF` — spans a wider
   range than the short commands' `[4:13]`
-- the app also emits a companion **sub-`0x21`** CMD 0x1c packet that is
-  **constant** regardless of bridge state (a UI-sync, also seen at
-  enumeration — see the reclassification note below); not part of the write
+- the app first sends a **sub-`0x21`** CMD 0x1c packet — the **channel link
+  table reset** (see "Channel link" above), because bridging clears links;
+  `write bridge` now sends the same two-packet sequence
 
-CLI: `write bridge --on|--off --commit`. Builder: `packet.build_bridge(on)`.
-
-The rest of the payload is treated as a fixed template (it never varied
-across captures). If a future capture shows it encoding other live state,
-revisit `BRIDGE_PAYLOAD_TEMPLATE`.
+The "walking-bit" payload is the same 12-entry channel-group table as the link
+packet (decoded 2026-12-09): u16 LE per channel at `[7:31]`, bridged = group
+{7, 8}, so entry 7 (byte[19]) = `0x00c0`. CLI: `write bridge --on|--off
+--commit`. Builder: `packet.build_bridge(on)`.
 
 ### CMD 0x08 float-write family (volume, faders, delay) — SOLVED (not WRITE_DSP)
 
@@ -1176,6 +1241,24 @@ CLI: `write eq --channel N --band B [--db F] [--freq Hz] [--q Q]`. Builder:
 `constants.eq_band_sub(band)`; Q via `eq.q_to_byte` / `eq.byte_to_q`.
 
 ---
+
+## Differential check against the vendor app (2026-12-09)
+
+`scripts/diff_app_capture.py <shim log>` decodes every packet the vendor app
+sent to the uhid shim (`scripts/uhid_shim.py`), rebuilds it with the matching
+`octapro.protocol.packet` builder and diffs the two byte-for-byte (bytes past
+each command's checksum are reported separately as stale app buffer data).
+Run the app in an isolated VM (Debian + wine + Xvfb, shim as root inside the
+VM; drive it with `xdotool`, mark each action in the log with a `### label`
+line). The 2026-12-09 session (530 packets: connect, mute/solo/phase/EQ-pass,
+EQ bands, faders and Main to both ends, HPF/LPF, speaker type, both source
+selectors, bridge, link, save/recall, RST current/all, routing, delay + units,
+sensitivity, factory reset) ends with **every packet matching** after the
+fixes above, except factory reset, which deliberately has no builder.
+
+Findings it produced: routing bank layout (builder bug), channel link and its
+role in bridge/recall, input sensitivity, delay unit, factory reset address,
+app value ranges, CMD 0x04 has no checksum, preset byte[12] is stale.
 
 ## Still Unknown
 

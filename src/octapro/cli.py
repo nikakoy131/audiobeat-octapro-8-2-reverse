@@ -420,7 +420,7 @@ def write_gain(
             help="Channel 1-10 output fader. For the master fader use `write master`.",
         ),
     ],
-    db: Annotated[float, typer.Option("--db", help="Fader level in dB.")],
+    db: Annotated[float, typer.Option("--db", help="Fader level in dB (-60 = OFF .. 0).")],
     commit: _Commit = False,
     no_keepalive: _NoKA = False,
     verbose: _Verbose = False,
@@ -525,40 +525,101 @@ def write_routing(
     output: Annotated[
         int, typer.Option("--output", "-o", min=1, max=10, help="Output channel 1-10.")
     ],
-    levels: Annotated[
-        str,
+    set_: Annotated[
+        list[str],
         typer.Option(
-            "--levels", "-l",
-            help="14 comma-separated percentages (0-100), order: IN-1,IN-2,IN-3,IN-4,IN-5,IN-6,"
-            "BT-L,BT-R,UDISK-L,UDISK-R,OPT-L,OPT-R,USB-L,USB-R.",
+            "--set", "-s",
+            help="INPUT=PERCENT, repeatable. Inputs: HL-1..HL-6 (high-level), "
+            "LL-1..LL-6 (low-level/RCA), BT-L, BT-R, UDISK-L, UDISK-R, OPT-L, OPT-R, "
+            "USB-L, USB-R. IN-1..IN-6 also accepted together with --bank.",
         ),
     ],
+    bank: Annotated[
+        str | None,
+        typer.Option("--bank", help="Which bank IN-n means: high (speaker-level) or low (RCA)."),
+    ] = None,
     commit: _Commit = False,
     no_keepalive: _NoKA = False,
     verbose: _Verbose = False,
     quiet: _Quiet = False,
     log_file: _LogFile = None,
 ) -> None:
-    """Set an output channel's full 14-input routing row (CMD 0x20).
+    """Change routing crosspoints of one output (CMD 0x20, read-modify-write).
 
-    The whole row is rewritten atomically, so ALL 14 input levels must be given.
-    Works for all outputs 1-10. **Dry-run unless `--commit`.**
+    Reads the output's current row from the device (also in dry-run — read-only)
+    and writes it back with only the given crosspoints changed, exactly like the
+    vendor app. The app's IN-1..IN-6 columns edit the HL bank when the low source
+    is High Level and the LL bank when it is Low Level. **Dry-run unless `--commit`.**
     """
     _setup(verbose, quiet, log_file)
-    try:
-        parsed = [int(x.strip()) for x in levels.split(",") if x.strip() != ""]
-    except ValueError:
-        typer.echo("--levels must be comma-separated integers", err=True)
-        raise typer.Exit(1) from None
-    if len(parsed) != 14:
-        typer.echo(f"--levels needs exactly 14 values, got {len(parsed)}", err=True)
-        raise typer.Exit(1)
+    changes: dict[str, int] = {}
+    for item in set_:
+        name, sep, val = item.partition("=")
+        name = name.strip().upper()
+        if not sep:
+            typer.echo(f"--set expects INPUT=PERCENT, got {item!r}", err=True)
+            raise typer.Exit(1)
+        if name.startswith("IN-"):
+            if bank not in ("high", "low"):
+                typer.echo(f"{name} is ambiguous: add --bank high or --bank low", err=True)
+                raise typer.Exit(1)
+            name = ("HL-" if bank == "high" else "LL-") + name[3:]
+        try:
+            changes[name] = int(val)
+        except ValueError:
+            typer.echo(f"bad percentage in {item!r}", err=True)
+            raise typer.Exit(1) from None
     from octapro.commands.write import run_write_routing
     sys.exit(
         run_write_routing(
-            output_ch=output, levels=parsed, commit=commit, no_keepalive=no_keepalive
+            output_ch=output, changes=changes, commit=commit, no_keepalive=no_keepalive
         )
     )
+
+
+@write_app.command(name="link")
+def write_link(
+    group: Annotated[
+        list[str] | None,
+        typer.Option("--group", "-g", help="Comma-separated channels to link, e.g. 1,2 (repeat)."),
+    ] = None,
+    reset: Annotated[bool, typer.Option("--reset", help="Clear all channel links.")] = False,
+    commit: _Commit = False,
+    no_keepalive: _NoKA = False,
+    verbose: _Verbose = False,
+    quiet: _Quiet = False,
+    log_file: _LogFile = None,
+) -> None:
+    """Link channels (the app's Link>> boxes; CMD 0x1c sub 0x21). **Dry-run unless `--commit`.**
+
+    Captured from the vendor app; the device-side effect is not yet live-verified.
+    """
+    _setup(verbose, quiet, log_file)
+    if reset == bool(group):
+        typer.echo("give one or more --group, or --reset", err=True)
+        raise typer.Exit(1)
+    try:
+        groups = [[int(c) for c in g.split(",") if c.strip()] for g in (group or [])]
+    except ValueError:
+        typer.echo("--group must be comma-separated channel numbers", err=True)
+        raise typer.Exit(1) from None
+    from octapro.commands.write import run_write_link
+    sys.exit(run_write_link(groups=groups, commit=commit, no_keepalive=no_keepalive))
+
+
+@write_app.command(name="sensitivity")
+def write_sensitivity(
+    level: Annotated[str, typer.Argument(help="Input sensitivity: 6v, 20v or 36v.")],
+    commit: _Commit = False,
+    no_keepalive: _NoKA = False,
+    verbose: _Verbose = False,
+    quiet: _Quiet = False,
+    log_file: _LogFile = None,
+) -> None:
+    """Set input sensitivity (Option > Sensitivity). **Dry-run unless `--commit`.**"""
+    _setup(verbose, quiet, log_file)
+    from octapro.commands.write import run_write_sensitivity
+    sys.exit(run_write_sensitivity(level=level, commit=commit, no_keepalive=no_keepalive))
 
 
 @write_app.command(name="source")

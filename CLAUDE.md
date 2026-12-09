@@ -18,7 +18,7 @@ Work here is:
 - **Build:** `hatchling` + `hatch-vcs` — version is derived from git tags
 - **Lint:** `uv run ruff check src tests` (line-length 100)
 - **Types:** `uv run mypy src`
-- **Tests:** `uv run pytest` — 59 tests, all offline (no device needed)
+- **Tests:** `uv run pytest` — all offline (no device needed)
 - **All three must be clean before committing**
 
 ## Project Layout
@@ -31,13 +31,13 @@ src/octapro/
   errors.py            DeviceNotFound, TransportTimeout, ParseError, ChecksumMismatch
   protocol/
     constants.py       VID/PID, CMD codes, slope codes, EQ band table
-    packet.py          build_read_channel, build_write_dsp, build_dsp_commit, compute_checksum
+    packet.py          all OUT builders (read/write/routing/link/…), compute_checksum
     channel.py         242-byte READ_BLOCK response decoder
     dat.py             US002 .dat preset parser (10 × 238-byte blocks; block
                        fully decoded — routing[0:30], gain[30:34], delay[34:38],
                        HPF/LPF freq+slope+type, speaker type[51], EQ[52:238])
     eq.py              31-band × 6-byte EQ block parser
-    routing.py         32-byte routing matrix parser
+    routing.py         legacy routing parser (use packet.routing_levels instead)
     gain.py            byte ↔ dB, mute=0x80
   transport/
     __init__.py        open_transport() factory — USB/BLE selection via config.resolve_transport()
@@ -148,19 +148,28 @@ is mandatory after connect — otherwise READ_BLOCK returns a short `ee 55` refu
   `0x00b7`): byte[7]=`0x80|slot` saves, `slot` recalls (M1..M6); checksum
   `(sum(pkt[4:11])-0x20)` at [11]. CLI `preset save`/`preset recall`;
   builders `build_preset_save/recall`. See PROTOCOL.md "Preset save / recall".
-- `0x1c` BRIDGE (sub `0x28`, addr `0x00b7`) — bridge CH7+CH8 (only bridgeable
-  pair). Fixed 23-byte payload; state in byte[19] bit `0x80`, checksum at
-  byte[31] over `sum(pkt[4:31])`. CLI: `write bridge --on|--off`. Builder:
-  `build_bridge(on)`. (sub `0x21` is a constant companion, not the write.)
-- `0x20` ROUTING — crosspoint mixer, one packet per output channel (addr
-  `0x0Nb7`), carrying that output's full 14-input row. Crosspoint byte =
-  `0x80 + percent`; 14 inputs at non-contiguous offsets `[7:13]`+`[23:29]`+
-  `[31:33]`; structural segB/`0x64` bytes keyed to `m=((n-1)%8)+1`; checksum
-  `(sum(pkt[4:35])-0x20)` at `[35]`. Whole row is atomic and unreadable, so all
-  14 levels must be given. CLI: `write routing --output N --levels`. Builder:
-  `build_routing_row(ch, levels)`. All CH1-10 supported: CH7/CH8 (sub pair) use
-  a distinct fixed structural template (`ROUTING_SUB_*`); others use the segB
-  one-hot + 0x64 template. See PROTOCOL.md "Routing matrix write".
+- `0x1c` CHANNEL-GROUP TABLE (addr `0x00b7`): 12 u16 LE bitmasks at
+  `[7:31]`, checksum `[31]` over `sum(pkt[4:31])`. sub `0x28` = BRIDGE
+  (CH7+CH8 = group {7,8}; `write bridge`, `build_bridge(on)`); sub `0x21` =
+  channel LINK (`write link`, `build_link(groups)`/`build_link_reset()`). The
+  app sends a link reset before every bridge change — so does `write bridge`.
+- `0x20` ROUTING — one packet per output (addr `0x0Nb7`); row `pkt[6:35]` ==
+  channel READ_BLOCK `[0:29]`. Crosspoint = `0x80 + percent`: HL-1..6
+  (high-level inputs) `[7:13]`, LL-1..6 (low-level/RCA) `[15:21]`, BT/UDISK/OPT
+  L,R `[23:29]`, USB L,R `[31:33]`; `[29:31]`/`[33:35]` unknown (copied
+  through). Checksum `[35]`. **Read-modify-write** like the app:
+  `build_routing_row(ch, routing_row_from_block(block), {"LL-3": 40})`; CLI
+  `write routing -o N --set LL-3=40` (or `IN-3=40 --bank low|high`). The
+  2026-07-06 "structural template" decode was wrong (re-decoded 2026-12-09).
+- `0x05` @ `0x00b7` more selectors (2026-12-09, from the app): `0x70`
+  input sensitivity 0/1/2 = 6/20/36 V (`write sensitivity`); `0x0b` delay
+  display unit ms/cm/inch (`build_delay_unit`); **`0x01` byte[7]=`0xcc` =
+  FACTORY RESET** — never send a channel flag to ch 0 (`build_channel_flag`
+  refuses; master mute is `0x0d`). There is no "DSP commit" packet.
+- **CMD 0x04 has no checksum**: the app reuses its send buffer, so bytes past
+  a command's checksum (and keepalive byte[8]) are stale leftovers.
+- Builders enforce the app's value ranges (`constants.*_RANGE_*`): channel
+  gain −60..0 dB, master −60..+6, EQ ±12, delay 0..20.01 ms, freq 20..20600 Hz.
 
 **Master volume = one value per source, two controls** (resolved 2026-07-05,
 re-verified bidirectionally over BLE 2026-07-12): the software "Main" fader and
@@ -189,9 +198,11 @@ Pattern for adding a new `write <param>` subcommand (e.g. LPF, EQ band gain):
 
 1. Add the sub-address constant to `protocol/constants.py`
 2. Add `run_write_<param>` to `commands/write.py` following the `run_write_hpf` pattern:
-   - build packet with `build_write_dsp`
+   - build packet with the matching `build_*` (wrap it: builders raise ValueError)
    - dry-run path: `_dry_run_print(intent, bytes(pkt))`
-   - commit path: `transact(dsp_write)` then `transact(dsp_commit)`
+   - commit path: one `transact(pkt)` — there is NO commit packet
+   - verify against the vendor app: capture it via the uhid shim and run
+     `scripts/diff_app_capture.py` (see PROTOCOL.md "Differential check")
 3. Wire the CLI command in `cli.py` under `write_app`
 4. Add a test in `tests/test_packet.py` or a new file
 
@@ -213,7 +224,8 @@ Query: `jq 'select(.kind=="decode_note")' research.jsonl`
 exposed via the CLI (2026-07-06, via the uhid shim): master vol, faders, delay,
 mute, phase, solo (macro), bridge, speaker type, 31-band EQ (gain/freq/Q), EQ
 pass, EQ reset (per-channel + all), HPF+LPF (freq/slope/type), input source
-(high+low), routing matrix (all 10 outputs incl. CH7/CH8 sub-pair), preset
+(high+low), routing matrix (all 10 outputs, both input banks), channel link,
+input sensitivity, preset
 save/recall (M1-M6), the factory-locked noise gate (get/set/on-off), and full
 `.dat` preset file round-trip (`preset show/import/export`; routing excluded
 from import, see PROTOCOL.md ".dat / import-export").
