@@ -76,7 +76,8 @@ tests/
 |------|---------|
 | `PROTOCOL.md` | Primary protocol reference — packet layout, checksum, commands, channel block format |
 | `docs/context_user.md` | Device feature inventory and capture log (complete — all parameters reverse-engineered) |
-| `docs/findings/*.md` | Analysis notes from Wireshark, EXE, and DAT file investigation |
+| `docs/findings/*.md` | Analysis notes from Wireshark, EXE, DAT, BLE investigation |
+| `docs/findings/FIRMWARE.md` | Firmware update protocol + custom-firmware feasibility (blocked until the SPI flash is read) |
 | `usb1.pcapng` | 2736 packets — enumeration + full channel readback |
 | `usb2.pcapng` | 566 packets — live EQ/filter parameter changes |
 | `dsp_m2.dat` | Preset export (US002 format, 2387 bytes, 10×238-byte channel blocks) |
