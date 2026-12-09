@@ -300,6 +300,7 @@ GitHub Actions (`release.yml`) builds a wheel + sdist and attaches them to the R
 | [`docs/findings/WIRESHARK.md`](docs/findings/WIRESHARK.md) | Analysis of `usb1.pcapng` and `usb2.pcapng` |
 | [`docs/findings/MANUAL_GAP.md`](docs/findings/MANUAL_GAP.md) | Gap analysis of the HIFI-X12 manual vs. reverse-engineered protocol |
 | [`docs/findings/BLE.md`](docs/findings/BLE.md) | Bluetooth LE control discovery — advertised HID-over-GATT + vendor serial bridge, and the macOS access wall |
+| [`docs/findings/FIRMWARE.md`](docs/findings/FIRMWARE.md) | Firmware update protocol (emulator-confirmed), `.FW` format, board IDs, and why custom firmware needs the amp opened |
 | [`docs/LINUX_UHID_SHIM_PLAN.md`](docs/LINUX_UHID_SHIM_PLAN.md) | The `uhid` virtual-amplifier capture rig (how the write commands were found) |
 | [`docs/HID_DESCRIPTORS.md`](docs/HID_DESCRIPTORS.md) | Live-dumped USB config + interface-4 HID report descriptors |
 
@@ -384,4 +385,8 @@ BLE (see [Transports](#transports)); these are directions for what to build
   media/U-disk command namespace.** Both surfaced while reading the BLE
   applet's JS (see `docs/findings/BLE.md` "Bonus finds") but are unrelated to
   DSP control and were left unexplored.
+- **Custom firmware (e.g. loudness / tone compensation).** Investigated
+  2026-12-09 — the USB update protocol is understood, but the firmware is
+  encrypted and the MCU marking is sanded off. Next step is reading the SPI
+  flash with the amp opened; see [`docs/findings/FIRMWARE.md`](docs/findings/FIRMWARE.md).
 

@@ -26,6 +26,15 @@ every control, and diffed each packet with our builders
   (6/20/36 V, selector 0x70), `build_delay_unit` (selector 0x0b). Factory
   reset (selector 0x01 / 0xcc @ master) documented — deliberately no builder.
 
+### Added — firmware research (2026-12-09)
+- `docs/findings/FIRMWARE.md`: vendor `.FW` container format, the USB firmware
+  update protocol (mode entry via HID Feature `00 55`, transfer at usage
+  `0xAA55`, `cxxx`/`codedata`/`constdat`/`upinfo`, 4 KB chunks acked with
+  `0x55`) confirmed end-to-end in an emulator, board IDs (ADAU1462, sanded
+  MCU, SPI flash), and why custom firmware is blocked without opening the amp.
+- `scripts/uhid_upgrade_shim.py`: fake update-mode HID device for running a
+  vendor flasher in a VM.
+
 ### Changed
 - **Breaking CLI restructure**: unified file (`parse-dat`/`import-dat`/`export-dat`) and
   device-slot (`write preset-save`/`write preset-recall`) presets into one `preset` group
