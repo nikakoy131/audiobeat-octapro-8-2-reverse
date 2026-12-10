@@ -74,3 +74,14 @@ test (`tests/test_app_build_workflow.py`); its first real run is the first appro
 
 Windows HID transport (F-005), signing and notarisation, macOS USB/Bluetooth permission
 plumbing, a udev rule for the packaged Linux app.
+
+## Deviations from the first plan
+
+- **Builds run on the host, not in the VM.** The VM only receives built artefacts and runs them
+  (`app/vm/push-artifacts.sh` copies them with tar over ssh) because compiling there was too slow
+  and too large for its disk. Host and guest are both Debian 13, so the binaries run unchanged.
+- **Text-window screenshots.** Terminal-only scenarios (`engine-linux`) screenshot a small
+  window that shows the command output (`app/vm/termwin.sh`) instead of a real application window.
+- **No window manager in the guest.** Scenarios give the toolkit keyboard focus with
+  `xdotool windowfocus`, close windows by sending `WM_DELETE_WINDOW` (`app/vm/wm_close.py`), and
+  spend the first click (dropped by winit) on an inert spot.
