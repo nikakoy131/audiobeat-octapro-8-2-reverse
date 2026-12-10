@@ -73,6 +73,22 @@ def test_write_and_get_input_use_injected_callables():
     assert closed == [42]
 
 
+def test_get_input_without_report_id_prefix_is_shifted():
+    """uhid (the emulator) returns the raw 256-byte payload at buf[0] (ret == 256); the usbhid
+    driver keeps report ID 0 in buf[0] (ret == 257). Both must yield [id] + payload."""
+    payload = bytes(range(256))
+
+    def uhid_like(fd, req, buf, mutate=True):
+        buf[0:256] = payload
+        return 256
+
+    be = LinuxHidrawBackend(os_open=lambda p, f: 3, os_write=lambda fd, d: len(d),
+                            ioctl=uhid_like, os_close=lambda fd: None)
+    be.open("/dev/hidraw1")
+    got = be.get_input(257)
+    assert got == b"\x00" + payload
+
+
 @pytest.mark.parametrize("err", [errno.EIO, errno.ETIMEDOUT])
 def test_ioctl_errors_become_timeout(err):
     def bad_ioctl(fd, req, buf, mutate=True):

@@ -89,11 +89,15 @@ class LinuxHidrawBackend:
         assert self._fd is not None
         buf = bytearray(length)  # buf[0] = 0 selects report ID 0
         try:
-            self._ioctl(self._fd, HIDIOCGINPUT(length), buf, True)
+            n = self._ioctl(self._fd, HIDIOCGINPUT(length), buf, True)
         except OSError as e:
             if e.errno in (errno.EIO, errno.ETIMEDOUT, errno.EPIPE):
                 raise TransportTimeout(f"No response from device: {e}") from e
             raise
+        if isinstance(n, int) and n == length - 1:
+            # No report-ID prefix: uhid (the emulator) hands back the bare payload at buf[0],
+            # while the usbhid driver keeps the ID (0) in buf[0] and returns length bytes.
+            return b"\x00" + bytes(buf[: length - 1])
         return bytes(buf)
 
     def close(self) -> None:
