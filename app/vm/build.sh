@@ -18,7 +18,11 @@ timed() { # target, command...
 }
 
 build_engine() { app/engine/build.sh; ONEFILE=1 app/engine/build.sh; app/vm/push-artifacts.sh; }
-build_tauri()  { echo "tauri target not wired yet" >&2; return 1; }
+build_tauri() {
+  [ -f app/engine/dist/octapro-engine/octapro-engine ] || build_engine
+  (cd app/tauri && npm ci && npm run tauri build -- --bundles deb)
+  app/vm/push-artifacts.sh
+}
 build_slint()  { echo "slint target not wired yet" >&2; return 1; }
 
 # Targets are filled in as the tasks land (engine: T041, tauri: T053, slint: T061).

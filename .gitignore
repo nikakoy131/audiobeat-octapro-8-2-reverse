@@ -55,3 +55,4 @@ app/engine/build/
 app/engine/build-onefile/
 app/engine/dist/
 app/engine/dist-onefile/
+app/tauri/src-tauri/gen/
