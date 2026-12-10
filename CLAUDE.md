@@ -291,3 +291,73 @@ tshark -r usb1.pcapng -Y "usb.transfer_type == 2 && usb.endpoint_address.directi
 # Follow a single parameter change
 tshark -r usb2.pcapng -Y "usb.capdata" -T fields -e frame.number -e usb.capdata | head -40
 ```
+
+## Autoflow
+
+Configured with /autoflow-init on 2026-12-10. Used by /autoflow-discovery and /autoflow-delivery.
+
+### Public repository (mandatory before every push)
+
+This repo is **public**. Before every push (and before opening or updating a PR) the root agent
+reviews the full outgoing diff (`git diff origin/master...HEAD`, plus new untracked files) and
+removes or leaves out anything that should not be public. Model-based review is enough; ask the
+user only when unsure.
+
+- Never publish: secrets/tokens/keys/passwords; personal data (real name, personal email, home
+  paths, hostnames, LAN IPs, MAC/BLE addresses and serial numbers of the owner's devices, photos);
+  proprietary vendor material (vendor EXEs, `.FW` images, decrypted firmware, vendor archives such
+  as `TUNING.rar`, vendor docs); session transcripts, local tool config, scratch output.
+- `vendor/` is local-only (excluded via `.git/info/exclude`); never `git add -f` it.
+- Commit identity: `nikakoy <nikakoy131@users.noreply.github.com>` (never a personal email).
+- Prefer pointing to how to reproduce (scripts, hashes) over committing third-party binaries.
+- Wording: do not use the word "crack" in names, docs, branches, commits or PRs; use reverse
+  engineering / discovery / analysis.
+- Record in the PR description what was checked and what was deliberately left out.
+
+### Repos
+
+| Folder | Role | Check before push | Slow suites (where they run) | CI | Deploys from main |
+|---|---|---|---|---|---|
+| `.` (single repo) | Reverse-engineering research + `octaproctl` Python CLI | `uv run ruff check src tests && uv run mypy src && uv run pytest` | none (227 offline tests) | yes (GitHub Actions, ubuntu + macOS, py3.11/3.12) | no; a pushed `v*` tag triggers release.yml (build + GitHub Release) |
+
+- Default branch: `master`. Feature branch name = spec folder name (`NNN-short-name`).
+- Deploy order: n/a (single repo). Exceptions: none.
+- Health checks after deploy: none (no running service).
+
+### Delivery tooling
+
+- Only `gh api` REST works (no `gh pr`, no GraphQL). Open request: `gh api -X POST
+  repos/nikakoy131/audiobeat-octapro-8-2-reverse/pulls -f title=... -f head=... -f base=master -f body=...`;
+  pipeline status: `gh api repos/nikakoy131/audiobeat-octapro-8-2-reverse/commits/<sha>/check-runs`;
+  retry a job: `gh api -X POST repos/nikakoy131/audiobeat-octapro-8-2-reverse/actions/runs/<run_id>/rerun-failed-jobs`
+  (the macOS job is a known flake); merge: `gh api -X PUT
+  repos/nikakoy131/audiobeat-octapro-8-2-reverse/pulls/<n>/merge -f merge_method=squash -f sha=<head>`.
+- Release/versioning: manual; version comes from git tags (hatch-vcs). Do not tag unless asked.
+
+### Limits
+
+- Never touch: nothing beyond the "Public repository" rules above.
+- Read-only access allowed: not applicable.
+- Real amp hardware is not connected to the agent. Run any `octaproctl` command (including
+  `--commit` writes and `probe`) freely against the **emulated** setup: `scripts/uhid_shim.py`
+  (fake device) in the local QEMU VM, with the vendor app under wine for differential checks
+  (`scripts/diff_app_capture.py`, see PROTOCOL.md "Differential check"). Do not run the shim as
+  root on the host's `/dev/uhid`; use the VM.
+- Machine: 4 cores; heavy jobs one at a time.
+
+### Approval
+
+- Default mode: full-auto.
+- Always stop and ask: cannot be implemented as specified; repeated real failures; data loss or
+  security risk; anything the public-repo review is unsure about.
+
+### Agents
+
+| Step | Model |
+|---|---|
+| discovery, specify, clarify, plan, tasks, analyze | opus |
+| implement (fresh context, starts from the spec folder) | sonnet |
+| orchestration, requests, pipelines, merge, deploy checks, records | root (session model) |
+
+Progress: `.specify/scripts/bash/progress.sh <feature> <state> "<ref>: <plain sentence>"` from
+the main checkout; states `started task-done blocked needs-owner done failed`.

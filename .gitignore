@@ -1,8 +1,11 @@
 # Proprietary vendor software
 *.exe
 
-# Claude Code session data
-.claude/
+# Claude Code session data (Spec Kit skills are tracked)
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/speckit-*/
 
 # Python artifacts
 __pycache__/
@@ -39,3 +42,6 @@ htmlcov/
 
 # Third-party WeChat applet sources (BLE reverse-engineering, kept local, not committed)
 research/
+
+# Autoflow progress log
+.specify/progress/
