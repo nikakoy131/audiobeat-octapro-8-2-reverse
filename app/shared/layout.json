@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "origin": "initial plan (contracts/eq-graph-ui.md); revised from the UI reference in T028",
+  "window": {"w": 1280, "h": 800},
+  "regions": {
+    "top_bar": {"x": 0, "y": 0, "w": 1280, "h": 48},
+    "badge": {"x": 1100, "y": 10, "w": 160, "h": 28},
+    "channel_selector": {"x": 16, "y": 60, "w": 1248, "h": 32},
+    "graph": {"x": 16, "y": 104, "w": 1248, "h": 480},
+    "readout": {"x": 16, "y": 600, "w": 1248, "h": 48},
+    "status_line": {"x": 16, "y": 760, "w": 1248, "h": 24}
+  },
+  "channel_buttons": {"count": 10, "w": 112, "h": 32, "gap": 12, "x0": 16, "y": 60},
+  "plot": {"x0": 64, "y0": 112, "w": 1192, "h": 444},
+  "axis": {
+    "freq_min_hz": 20, "freq_max_hz": 20000, "freq_clamp_hz": 20600,
+    "gain_max_db": 12, "gain_min_db": -12,
+    "grid_freqs_hz": [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000],
+    "grid_labels": ["20", "50", "100", "200", "500", "1k", "2k", "5k", "10k", "20k"],
+    "grid_gain_step_db": 3, "label_gain_step_db": 6
+  },
+  "point": {"radius": 6, "hit_radius": 10, "selected_ring": 2},
+  "q_handle": {"offset": 14, "size": 14},
+  "curve": {"min_points": 400, "line_width": 2},
+  "readout": {
+    "band_prev": {"x": 24, "y": 608, "w": 32, "h": 32},
+    "band_field": {"x": 60, "y": 608, "w": 48, "h": 32},
+    "band_next": {"x": 112, "y": 608, "w": 32, "h": 32},
+    "freq_field": {"x": 200, "y": 608, "w": 160, "h": 32},
+    "gain_field": {"x": 440, "y": 608, "w": 160, "h": 32},
+    "q_field": {"x": 680, "y": 608, "w": 160, "h": 32}
+  },
+  "colors": {
+    "background": "#1e2124", "panel": "#2a2e33", "grid": "#3a3f45", "label": "#b0b6bc",
+    "accent": "#3ddc84", "point": "#9aa0a6", "point_selected": "#3ddc84", "ring": "#ffffff",
+    "badge_connected": "#2fbf4a", "badge_disconnected": "#d03a2f"
+  }
+}
