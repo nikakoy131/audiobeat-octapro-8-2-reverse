@@ -23,7 +23,11 @@ build_tauri() {
   (cd app/tauri && npm ci && npm run tauri build -- --bundles deb)
   app/vm/push-artifacts.sh
 }
-build_slint()  { echo "slint target not wired yet" >&2; return 1; }
+build_slint() {
+  [ -f app/engine/dist/octapro-engine/octapro-engine ] || build_engine
+  (cd app && cargo build --release -p proto-slint)
+  app/vm/push-artifacts.sh
+}
 
 # Targets are filled in as the tasks land (engine: T041, tauri: T053, slint: T061).
 case "${1:-}" in

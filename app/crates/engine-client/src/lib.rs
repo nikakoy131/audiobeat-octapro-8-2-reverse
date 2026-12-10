@@ -387,9 +387,7 @@ impl EngineClient {
                     .call("device.status", json!({}))
                     .ok()
                     .and_then(|v| v["state"].as_str().map(str::to_owned));
-                if state.as_deref() == Some("disconnected")
-                    && me.connect(&transport).is_ok()
-                {
+                if state.as_deref() == Some("disconnected") && me.connect(&transport).is_ok() {
                     let _ = me.subscribe(&["knob", "connection"]);
                 }
                 thread::sleep(Duration::from_millis(1000));
