@@ -1,4 +1,4 @@
-# DSP480 / HL490 firmware — chip 0x4F: crack, disassembly, capability synthesis
+# DSP480 / HL490 firmware — chip 0x4F: cipher analysis, disassembly, capability synthesis
 
 Target: `A161-A-HL490-V1.8-200620-DSP480-BAT_A1.FW` — 400 507 B,
 sha256 `31bc528b42504d9569523cabc1247abfbb3e56e0185823f5749e33d1c49b73f4`.
@@ -38,7 +38,7 @@ i.e. encrypted here rather than in the clear. What *is* verifiable:
   (398 508 B); 4-byte trailer = CRC16-CCITT `0x3130` stored little-endian.
 * Both the FlashDriver and Code records open with a 4-byte zero word.
 
-## 2. The cipher (cracked without a donor image)
+## 2. The cipher (recovered without a donor image)
 
 The sc3 toolkit's model (`L(a) ^ C[phi(a)] ^ R[s]`) does **not** fit this chip:
 it implies 3 004 distinct R values where the image shows a handful of dominant

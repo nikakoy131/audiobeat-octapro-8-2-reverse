@@ -1,5 +1,12 @@
 # Static Analysis of Audiobeat OctaPro 8.2 V1.0.7_250801.exe
 
+> **Static-analysis notes from 2026-07 — the open questions are answered.** The
+> Main-volume write is CMD 0x08 sub 0x0c (float dB, addr 0x00b7); CMD 0x08 and 0x1c
+> are the float-write family and the channel-group (link/bridge) table; delay, speaker
+> type, scenes/presets and routing are all decoded (see [`PROTOCOL.md`](../../PROTOCOL.md)).
+> **Solo is not a device command** — the app mutes the other channels. The
+> "Still Unknown" checklists below are historical.
+
 ## File Info
 
 | Property | Value |
@@ -246,7 +253,7 @@ live. On Windows, USBPcap the app while dragging *only* the Main fader (this
 is exactly how usb1/usb2 were captured) — one drag gives the packet directly.
 The macOS/libusb setup here can't help because the app needs Windows HID and
 the device's interface 4 is non-compliant. Until a Windows capture exists,
-the Main-volume **write** stays unknown; the **readback** (CH0 block / keep-
+the Main-volume **write** stayed unknown *(later captured via the uhid shim: CMD 0x08 sub 0x0c)*; the **readback** (CH0 block / keep-
 alive float) is fully solved.
 
 ## Still Unknown from EXE

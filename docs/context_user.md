@@ -79,15 +79,19 @@ Sources:
  
 | Channel | Role | HPF | LPF | Slope |
 |---------|------|-----|-----|-------|
-| CH1, CH2 | Front full-range | — | 20600 Hz (bypass) | — |
-| CH3, CH4 | Mid/Rear | — | 20600 Hz | — |
-| CH5, CH6 | Tweeter | — | 3500 Hz | unknown |
-| CH7, CH8 | Subwoofer | ~20 Hz | 80 Hz | **36 dB/oct** |
-| CH9, CH10 | Line out | — | 20600 Hz | — |
+| CH1, CH2 | Front | 4000 Hz (24 dB/oct LR) | 20600 Hz (bypass) | 24 dB/oct |
+| CH3, CH4 | Mid/Rear | 80 Hz | 20600 Hz (bypass) | 12–24 dB/oct |
+| CH5, CH6 | Tweeter | 80 Hz | 3500 Hz | 24 dB/oct |
+| CH7, CH8 | Subwoofer | 22 Hz (**36 dB/oct**) | 80 Hz | 24 dB/oct |
+| CH9, CH10 | Line out | 19.6 Hz | 20600 Hz (bypass) | 24 dB/oct |
+
+*(Values re-read 2026-12-10 with `octapro.protocol.dat.parse_dat` from `dsp_m2.dat`;
+slope dB/oct = (code+1)×6. The earlier version of this table was a rough guess.)*
  
 **Key:** The HPF sweep observed in usb2.pcapng (20.1→22.0 Hz) was
 sub channels CH7+CH8 HPF, adjusted simultaneously, at 36 dB/oct slope.
-This maps to addr=0x07b7 (CH7) and addr=0x09b7 (CH8) in protocol.
+This maps to addr=0x07b7 (CH7) and addr=0x08b7 (CH8) in protocol (addr = 0x00b7 + ch×0x0100;
+0x09b7 is CH9).
  
 ---
  

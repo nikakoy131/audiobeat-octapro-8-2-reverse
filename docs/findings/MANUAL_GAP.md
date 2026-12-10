@@ -1,5 +1,12 @@
 # Gap Analysis: HIFI-X12 Manual vs Reverse-Engineered Protocol
 
+> **Historical (2026-04-24 snapshot) — superseded.** Every control in this gap
+> table has since been reverse-engineered and is exposed by `octaproctl`; the
+> ❌/⚠ marks below describe the *state on that date*. Canonical, current protocol
+> facts are in [`PROTOCOL.md`](../../PROTOCOL.md); the feature→command map is in
+> `CLAUDE.md`. Specific claims below that were later **proven wrong** are marked
+> ⚠ *Superseded*.
+
 Comparison of what the manual (`docs/Sennuopu HIFI-X12 Manual EN V201120.pdf`) and the
 desktop app (`Audiobeat OctaPro 8.2 V1.0.7_250801.exe`) expose vs what we can drive
 today via `octaproctl`.
@@ -16,12 +23,12 @@ Parsed from the English manual (17 pages). Feature → surface exposed to user �
 
 | Feature | Manual range | RE status | Notes |
 |---------|--------------|-----------|-------|
-| Volume (gain) | 0 → −60 dB | ✅ CMD 0x0a SUB 0x26 | gain_byte = round(dB × 10) + 0x78 |
+| Volume (gain) | 0 → −60 dB | ✅ ~~CMD 0x0a SUB 0x26~~ ⚠ *Superseded:* sub 0x26 is **EQ band 31**; the channel fader is CMD 0x08 sub 0x03 (float dB) | gain_byte = round(dB × 10) + 0x78 is the **EQ** gain encoding |
 | Mute | on/off | ❌ handler found in EXE (fcn.0046e940), not yet mapped to wire format |
 | Solo | on/off | ❌ slot `on_soloValueChanged` found in EXE, not in pcap |
 | Phase | 0° / 180° | ❌ handler `on_PhaselSwitchChanged` (typo in original; at fcn.0046eae? area) |
 | HPF freq | 20 Hz – 20 kHz | ✅ CMD 0x0a SUB 0x05, float32 little-endian Hz |
-| HPF slope | 6/12/18/24/30/36/42/48 dB/oct | ⚠ 2 of 8 values confirmed (0x03=12 dB, 0x05=36 dB) |
+| HPF slope | 6/12/18/24/30/36/42/48 dB/oct | ✅ ⚠ *Superseded:* dB/oct = (code+1)×6, so 0x03 = **24** dB (not 12), 0x05 = 36 dB |
 | HPF algorithm | Link / Bessel / Butter | ❌ `on_freqTypeChanged` slot, not mapped |
 | LPF freq | 20 Hz – 20 kHz | ❌ readable in CMD 0x05 block, write command unknown |
 | LPF slope | same 8 values | ❌ readable in block, write unknown |
@@ -143,12 +150,12 @@ over `usb1.pcapng` (full session) and `usb2.pcapng` (live tuning).
 | 0x04 | 0x00b0 | 0xa515 | **847** | Keepalive (response 0x000f, 11 B — **echoes main-volume float32!**) |
 | 0x05 | 0x00b0 | 0x0004..0x0a04 | 3 ea. | Read channel block (11 channels; response 0x00f6, 242 B) |
 | 0x05 | 0x00b7 | 0x1103 | 2 | Connection status probe (response: firmware string, dlen=0x2b) |
-| 0x05 | 0xNNb7 | 0x0001 | 4 | DSP commit trigger, variant A (REG_HI=0x00) |
-| 0x05 | 0xNNb7 | 0x0101 | 10 | DSP commit trigger, variant B (REG_HI=0x01) |
+| 0x05 | 0xNNb7 | 0x0001 | 4 | ⚠ *Superseded:* not a commit — this is the **channel mute** flag packet (selector 0x01); there is no DSP commit packet |
+| 0x05 | 0xNNb7 | 0x0101 | 10 | ⚠ *Superseded:* mute **on** (selector 0x01, byte[7]=01); at ch 0 selector 0x01 byte[7]=0xcc is FACTORY RESET |
 | 0x08 | 0x00b7 | 0x0206 | 1 | Handshake handoff (usb1, right after init) |
 | 0x08 | 0x00b7 | 0x8206 | 1 | Session-mid variant (high bit set in SUB_HI) |
 | 0x0a | 0x07b7 | 0x05 | 23 | HPF frequency write (CH7) — float32 Hz + slope byte + 0x00 type |
-| 0x0a | 0x09b7 | 0x26 | 21 | GAIN write (CH9) — float32 constant + gain byte + 0x0a type |
+| 0x0a | 0x09b7 | 0x26 | 21 | ⚠ *Superseded:* **EQ band 31** write on CH9 (freq float + gain byte + Q byte), not a channel gain |
 | 0x1c | 0x00b7 | 0x0121 | 3 | Handshake / session-init (data payload: bit-doubling pattern 0x02 0x04 0x08 0x10 ...) |
 
 ### New protocol insight — keepalive echoes main-volume state
@@ -163,10 +170,11 @@ same field was 0.0. This means:
 - the trailing byte (0xa8 / 0xa5) likely encodes the global-mute flag or
   secondary state — value changes between sessions
 
-Writing main volume probably uses CMD 0x04 SUB 0xa515 with the float32 set in the
-payload data slot — testable on live hardware.
+~~Writing main volume probably uses CMD 0x04 SUB 0xa515~~ ⚠ *Superseded:* master
+volume is written with CMD 0x08 sub 0x0c at addr 0x00b7 (float32 dB); the keepalive
+is only the readback.
 
-### New protocol insight — commit trigger has two variants
+### New protocol insight — commit trigger has two variants  ⚠ *Superseded: these were mute-flag packets; there is no commit trigger.*
 
 CMD 0x05 addr=0xNNb7 sub=0x0001 vs sub=0x0101 differ in the high byte of the SUB
 (0x00 vs 0x01). Both follow batches of WRITE_DSP (0x0a) writes; why two variants
@@ -178,7 +186,7 @@ selected channel in the UI" rather than the write target).
 
 Both `CMD 0x1c sub=0x0121` and `CMD 0x08 sub=0x0206/0x8206` carry a data field
 containing the bit-doubling sequence `00 02 00 04 00 08 00 10 00 20 00 40 00 80 00 00`.
-Hypothesis: this is a **capability bitmap** — the host telling the device (or
+Hypothesis (later disproved — CMD 0x1c is the channel-group link/bridge table, CMD 0x08 sub 0x06 is preset save/recall): this is a **capability bitmap** — the host telling the device (or
 asking) which parameter groups are supported/active. The high-bit variant
 (`0x8206`) may be the "acknowledge / apply" counterpart of the "probe" variant
 (`0x0206`).

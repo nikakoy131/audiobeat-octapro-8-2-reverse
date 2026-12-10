@@ -513,7 +513,7 @@ Evidence that they are the same value:
 4. The full 137-byte CH0 block from usb1.pcapng (vendor app running) differs
    from a live read only in the volume float and the [134] trailer byte —
    there is no second volume-like field anywhere in the readback.
-5. Re-verified independently over **BLE** (2026-07-12, `scripts/ble_watch_master_volume.py`):
+5. Re-verified independently over **BLE** (2026-07-12, one-off BLE polling script, not kept in the repo — `octaproctl --transport ble read master` repeats it):
    polling CH0 [9:13] every 1.5s while turning the physical RC knob showed the
    decoded value step in real time (6.00 → 1.12 → −3.33 → −4.23 → −8.20 dB) —
    not just a static cross-check, but the register visibly tracking the knob

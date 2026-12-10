@@ -301,6 +301,7 @@ GitHub Actions (`release.yml`) builds a wheel + sdist and attaches them to the R
 | [`docs/findings/MANUAL_GAP.md`](docs/findings/MANUAL_GAP.md) | Gap analysis of the HIFI-X12 manual vs. reverse-engineered protocol |
 | [`docs/findings/BLE.md`](docs/findings/BLE.md) | Bluetooth LE control discovery — advertised HID-over-GATT + vendor serial bridge, and the macOS access wall |
 | [`docs/findings/FIRMWARE.md`](docs/findings/FIRMWARE.md) | Firmware update protocol (emulator-confirmed), `.FW` format, board IDs, and why custom firmware needs the amp opened |
+| [`docs/findings/FW0x4F_CIPHER.md`](docs/findings/FW0x4F_CIPHER.md) | Reverse-engineered MVsilicon chip-`0x4F` firmware cipher (sibling DP-X10 image), NDS32 disassembly, and `scripts/mvo_0x4f_decrypt.py` |
 | [`docs/LINUX_UHID_SHIM_PLAN.md`](docs/LINUX_UHID_SHIM_PLAN.md) | The `uhid` virtual-amplifier capture rig (how the write commands were found) |
 | [`docs/HID_DESCRIPTORS.md`](docs/HID_DESCRIPTORS.md) | Live-dumped USB config + interface-4 HID report descriptors |
 
@@ -387,6 +388,8 @@ BLE (see [Transports](#transports)); these are directions for what to build
   DSP control and were left unexplored.
 - **Custom firmware (e.g. loudness / tone compensation).** Investigated
   2026-12-09 — the USB update protocol is understood, but the firmware is
-  encrypted and the MCU marking is sanded off. Next step is reading the SPI
+  encrypted and the MCU marking is sanded off. The cipher for chip family `0x4F`
+  has been reverse-engineered from a sibling device's image (`docs/findings/FW0x4F_CIPHER.md`),
+  but it only helps if our MCU is that chip. Next step is reading the SPI
   flash with the amp opened; see [`docs/findings/FIRMWARE.md`](docs/findings/FIRMWARE.md).
 

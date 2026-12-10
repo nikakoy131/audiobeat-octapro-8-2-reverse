@@ -35,8 +35,8 @@ every control, and diffed each packet with our builders
 - `scripts/uhid_upgrade_shim.py`: fake update-mode HID device for running a
   vendor flasher in a VM.
 
-### Added — firmware cipher crack (2026-12-10)
-- `docs/findings/FW0x4F_CRACK.md`: cracked the address-keyed XOR cipher for
+### Added — firmware cipher reverse engineering (2026-12-10)
+- `docs/findings/FW0x4F_CIPHER.md`: reverse-engineered the address-keyed XOR cipher for
   MVsilicon chip family `0x4F`, using only a public sibling-device `.FW` file
   (no donor corpus or device dump) — known-plaintext anchors from zero padding,
   then an NDS32 opcode-model bootstrap, reaching 94.4% real-instruction

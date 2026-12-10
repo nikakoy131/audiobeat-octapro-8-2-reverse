@@ -175,11 +175,11 @@ channels — all over BLE, all using the unchanged `octapro.protocol` builders.
 Re-tested the RC-knob/CH0-register identity claim (PROTOCOL.md "Volume
 terminology") directly, rather than relying on the earlier USB-side inference:
 
-- **Watch** (`scripts/ble_watch_master_volume.py`): polled CH0 `[9:13]` every
+- **Watch** (one-off script, not kept in the repo; `octaproctl --transport ble read master` repeats it): polled CH0 `[9:13]` every
   1.5s for 30s while the physical RC knob was turned. The decoded value moved
   in real time with the knob: `6.00 → 1.12 → −3.33 → −4.23 → −8.20 dB`. Direct
   live observation, not a static cross-check.
-- **Write + panel confirm** (`scripts/ble_set_master_volume.py`): wrote CH0 to
+- **Write + panel confirm** (one-off script, not kept; `octaproctl --transport ble write master` does the same): wrote CH0 to
   knob step 25 (target −3.33 dB, an exact anchor in
   `octapro.protocol.knob_vol.KNOB_CALIBRATION`) via `build_write_master_volume`
   (CMD `0x08` sub `0x0c`). Readback matched the target exactly
@@ -238,7 +238,7 @@ and the reasoning notes.
 - Note: the two live master-volume verification scripts referenced above
   (`ble_watch_master_volume.py`, `ble_set_master_volume.py`) were one-shot and
   not committed — their findings are recorded here and in PROTOCOL.md; use
-  `octaproctl read master --transport ble` / `write master --transport ble` to
+  `octaproctl --transport ble read master` / `octaproctl --transport ble write master` to
   reproduce them with the shipped CLI instead.
 - Optionally decode the CMD `0x90` car-preset table and the `01 fe` media namespace.
 

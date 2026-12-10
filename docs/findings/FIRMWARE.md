@@ -63,19 +63,23 @@ DP-X10 review](https://www.drive2.ru/c/563050010053194536/) comments together wi
 OctaPro.**
 
 ```
-[0..3]  'M' 'V' 'O' 0x12      magic
+[0..1]  'M' 'V'               magic
+[2]     chip id (0x4F = 'O')  -> the "MVO" in the magic is MV + chip 0x4F
+[3]     generation (0x12)
 [4]     package count
 then per package: [type u8][len u32 LE][payload len bytes]
-  type 1, 3  -> skipped by the updater (small; 3 B and 1972 B in the DP-X10 file)
+  type 1, 3  -> skipped by the updater (Command 3 B, FlashDriver 1972 B in the DP-X10 file)
   type 2     -> code package, code_len = len - 4
   type 4     -> const package, const_len = len - 4
 code_len must be > 0x10000
-file[-4], file[-3] = "FileCrc" the tool logs (algorithm not decoded)
+file[-4:-2] = "FileCrc" = CRC16-CCITT (poly 0x1021, init 0) over file[:-4], stored LE
 ```
 
-All packages are high-entropy (7.7–7.9 bits/byte): encrypted and/or compressed.
-`MVO` + the boot/code/const split suggests an MVSilicon (Mountain View
-Silicon) audio SoC as the MCU — a hypothesis, not verified.
+The code package (and FlashDriver) are encrypted with an address-keyed XOR
+cipher — **reverse-engineered for chip `0x4F`** in [`FW0x4F_CIPHER.md`](FW0x4F_CIPHER.md),
+which also confirms an MVsilicon SoC with an NDS32 core. That is verified for
+the DP-X10 sibling file only; whether *our* amp's sanded MCU is the same chip
+is still a hypothesis.
 
 ## Update protocol (confirmed in an emulator)
 
@@ -128,8 +132,8 @@ therefore streams an all-`0x55` status as input reports continuously (a
 
 - The image is encrypted; decryption happens on the amp. No key, no bootloader
   dump, no SDK. **Update:** the cipher for one MVsilicon chip family (`0x4F`)
-  has since been cracked from a public sibling-device `.FW` file alone, no
-  donor needed — see `docs/findings/FW0x4F_CRACK.md`. It only applies here if
+  has since been reverse-engineered from a public sibling-device `.FW` file alone, no
+  donor needed — see `docs/findings/FW0x4F_CIPHER.md`. It only applies here if
   our amp's sanded MCU turns out to be that same chip family; unconfirmed.
 - The MCU marking was removed on purpose, so the chip family (and its boot ROM
   / debug interface) is unknown.
@@ -152,7 +156,7 @@ removing the amp). In priority order:
    This is the most likely way to get readable DSP code for this unit. If the
    dump turns out to be an `MVO` container with chip id `0x4F`, run
    `scripts/mvo_0x4f_decrypt.py` on it directly — see
-   `docs/findings/FW0x4F_CRACK.md` §9.
+   `docs/findings/FW0x4F_CIPHER.md` §9.
 2. **Photograph** (well-lit, magnified): the sanded MCU (package/pin count),
    the flash marking, the Bluetooth module, the main board, and both headers;
    probe the headers with a multimeter for GND / 3V3 / TX / RX.
