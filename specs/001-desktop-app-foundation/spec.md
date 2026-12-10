@@ -105,7 +105,7 @@ The user sees the EQ graph of the selected channel, as in the original app: a re
 2. **Given** a band point, **When** the user drags it up by about 3 dB and releases, **Then** the curve follows the pointer while dragging and the last packet the amp receives for that band carries the released gain value.
 3. **Given** a band point, **When** the user drags it sideways, **Then** the band's frequency changes, stays within 20 Hz – 20.6 kHz and is sent to the amp.
 4. **Given** a selected point, **When** the user scrolls the mouse wheel, **Then** Q changes within 0.4–20 and the curve narrows or widens.
-5. **Given** a drag at full mouse speed, **When** many movement events arrive, **Then** the prototype limits the packets sent (no more than about 30 per second per band) and always sends the final value.
+5. **Given** a drag at full mouse speed, **When** many movement events arrive, **Then** the prototype limits the packets sent (at most 30 per second per band, i.e. one per 33 ms) and always sends the final value.
 6. **Given** the user types a value outside the range, **When** they confirm, **Then** the value is clamped to the range and the clamped value is sent.
 7. **Given** the user switches to CH5, **When** the graph redraws, **Then** it shows CH5's bands read from the amp.
 
@@ -152,7 +152,7 @@ The owner receives a short report comparing the two EQ-graph prototypes: bundle 
 - The engine's output contains a line that is not a valid message (for example a stray log line): the shell ignores it and logs it; engine diagnostics go to a separate stream.
 - A packet to channel 0 that is forbidden (real-time DSP write or channel flag, which would switch the input source or factory-reset the amp) must be impossible through the message interface, exactly as in the CLI.
 - Two EQ points dragged onto the same frequency: both remain selectable (the one on top wins the pointer; a band list/selector allows picking the other).
-- Very high display scaling or small windows: the graph stays readable down to the original app's minimum window size.
+- Display scaling: the prototype window has a fixed logical size of 1280×800 and renders sharply at any device-pixel ratio; resizable layouts are a later feature.
 - The emulator's log already exists in a place the root-run emulator cannot write: the harness removes or relocates it before starting (known VM gotcha).
 
 ## Requirements *(mandatory)*
@@ -187,7 +187,7 @@ The owner receives a short report comparing the two EQ-graph prototypes: bundle 
 - **FR-015**: The EQ graph MUST show a logarithmic frequency axis 20 Hz–20 kHz with decade/third-octave grid lines, a ±12 dB gain grid, the combined response curve and 31 draggable band points; dragging vertically changes gain, horizontally changes frequency; wheel/handles change Q; the selected band's values are shown and editable as numbers.
 - **FR-016**: The response curve MUST be computed from the band values with standard peaking-filter maths so that the drawn curve reflects what was set, and MUST include the channel's HPF/LPF (type, slope, frequency) as read from the amp; crossover points are not draggable in this feature.
 - **FR-016a**: EQ edits MUST apply only to the selected channel; channel link and bridge are ignored by the prototypes.
-- **FR-017**: While dragging, the prototype MUST redraw continuously and MUST limit outgoing writes to about 30 per second per band, always sending the final value on release.
+- **FR-017**: While dragging, the prototype MUST redraw continuously and MUST limit outgoing writes to at most 30 per second per band (one per 33 ms), always sending the final value on release.
 - **FR-018**: The EQ graph prototype MUST be built twice, once in each candidate UI technology, with identical behaviour and the same dark charcoal/green visual style.
 - **FR-019**: All visual assets MUST be drawn by this project; no image, icon, style sheet or text dump from vendor files may be copied (constitution Principle I).
 

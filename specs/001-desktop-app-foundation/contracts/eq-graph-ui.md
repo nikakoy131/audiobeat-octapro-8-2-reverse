@@ -13,7 +13,7 @@ in the prototype)
 | badge | 1100 | 10 | 160 | 28 | text `Connected` on green `#2fbf4a` / `Disconnect` on red `#d03a2f`, white text |
 | channel selector | 16 | 60 | 1248 | 32 | 10 toggle buttons `CH1`…`CH10`, each 112×32 with 12 px gap starting x=16; selected = green border + green text |
 | graph | 16 | 104 | 1248 | 480 | EQ graph (below) |
-| readout | 16 | 600 | 1248 | 48 | selected band: `Band NN`, editable fields `Freq (Hz)`, `Gain (dB)`, `Q`, at x = 120, 360, 600 (field 160×32, y=608) |
+| readout | 16 | 600 | 1248 | 48 | band selector: `◀` button (x=24, 32×32), band-number field `NN` (x=60, 48×32), `▶` button (x=112, 32×32) — selects any band 1–31 even when points overlap; editable fields `Freq (Hz)`, `Gain (dB)`, `Q` at x = 200, 440, 680 (field 160×32, y=608) |
 | status line | 16 | 760 | 1248 | 24 | engine/api version, last error (small grey text) |
 
 ## Graph mapping
@@ -44,6 +44,7 @@ in the prototype)
 | drag horizontal | freq from x (clamped 20..20600, rounded to 1 Hz) |
 | mouse wheel over the selected point or anywhere in the plot while a band is selected | Q × 1.1 per notch up / ÷ 1.1 per notch down, clamped 0.4..20, snapped to 0.1 |
 | click a point without moving | select only, no write |
+| click `◀`/`▶` or type a band number in the readout | select the previous/next/typed band (wraps 31→1), no write |
 | type in readout field + Enter (or focus out) | clamp to range, write, update graph |
 | arrow keys with a band selected | Up/Down gain ±0.1 dB, Left/Right freq ×/÷ 1/24-octave, PgUp/PgDn Q ±0.1 |
 | click `CHn` | `channel.read` for n, redraw with its bands; selection cleared |

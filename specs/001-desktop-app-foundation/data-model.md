@@ -17,6 +17,8 @@ disconnected ─────────────► connecting ────�
 - `state`: `"disconnected" | "connecting" | "connected"`.
 - Every state change emits `event.connection {state, transport, reason?}`.
 - Writes and reads while not `connected` → error `NOT_CONNECTED` (-32001).
+- `device_count`: number of matching amps the transport saw on the last connect (null before the
+  first connect); the engine uses `device_index` among them (spec edge case "two amps").
 
 ## Entities
 
@@ -93,4 +95,4 @@ sent (works while disconnected).
 `{"target", "metric", "value", "unit", "target_value"?, "environment": {"vm_vcpus", "vm_ram_mib",
 "display": "Xvfb 1600x1000x24", "renderer"}, "date"}`. Metrics: `bundle_bytes`, `bundle_tgz_bytes`,
 `engine_bytes`, `start_to_ready_ms` (median of 5), `rss_idle_kib`, `rss_drag_kib`, `cpu_idle_pct`,
-`cpu_drag_pct`, `fps_drag`, `release_to_packet_ms`.
+`cpu_drag_pct`, `fps_drag`, `release_to_packet_ms`, `build_seconds`.

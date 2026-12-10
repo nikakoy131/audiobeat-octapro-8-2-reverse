@@ -159,8 +159,8 @@ daemon + web UI split), SotF (GPL-3.0, EQ widgets). Biquad maths: RBJ Audio-EQ-C
   - `oshid_linux.py`: walk `/sys/class/hidraw/*/device/uevent`, match `HID_ID=0003:00008888:00001234`,
     then read `/sys/class/hidraw/*/device/report_descriptor` and pick the one whose first bytes
     declare usage page `0xFF00` (`06 00 ff`); `os.open(O_RDWR)`, `os.write(b"\x00"+payload)`,
-    `fcntl.ioctl(fd, HIDIOCGINPUT(257), buf)` with `buf[0]=0`; timeout via `select`-free blocking
-    ioctl guarded by the 1 s device timeout of the shim/kernel (`EIO`/`ETIMEDOUT` → `TransportTimeout`).
+    `fcntl.ioctl(fd, HIDIOCGINPUT(257), buf)` with `buf[0]=0`; the ioctl blocks until the device answers; the
+    kernel gives up after about 5 s with `EIO`/`ETIMEDOUT` → `TransportTimeout`.
   - `oshid_windows.py`: ctypes on `setupapi.dll` (`SetupDiGetClassDevsW`,
     `SetupDiEnumDeviceInterfaces`, `SetupDiGetDeviceInterfaceDetailW`) and `hid.dll`
     (`HidD_GetHidGuid`, `HidD_GetAttributes`, `HidD_GetPreparsedData`, `HidP_GetCaps`,

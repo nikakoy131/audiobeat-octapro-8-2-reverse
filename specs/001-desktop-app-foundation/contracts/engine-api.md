@@ -45,9 +45,9 @@ engine never builds packets itself.
 |---|---|---|---|
 | `engine.hello` | `{}` | `{api_version: 1, engine_version: str, methods: [str], transports: [str], platform: str}` | — |
 | `engine.shutdown` | `{}` | `{}` then the engine closes the device and exits 0 | — |
-| `device.connect` | `{transport: "usb"\|"hid"\|"fake", device_index?: int=0}` | `{state: "connected", transport, firmware: str\|null}` | transport `open()` (sends session-open) |
+| `device.connect` | `{transport: "usb"\|"hid"\|"fake", device_index?: int=0}` | `{state: "connected", transport, firmware: str\|null, device_count: int}` | transport `open()` (sends session-open) |
 | `device.disconnect` | `{}` | `{state: "disconnected"}` | transport `close()` |
-| `device.status` | `{}` | `{state, transport: str\|null, api_version: 1}` | — |
+| `device.status` | `{}` | `{state, transport: str\|null, api_version: 1, device_count: int\|null}` | — |
 | `channel.read` | `{ch: 1..10, include_raw?: bool}` | `ChannelState` | `build_read_channel` + `parse_channel_block` |
 | `master.read` | `{}` | `MasterState` | `build_read_channel(0)` + `parse_master_block` |
 | `eq.set_band` | `{ch: 1..10, band: 1..31, freq_hz, gain_db, q, dry_run?}` | `WriteResult` | `build_eq_band` |

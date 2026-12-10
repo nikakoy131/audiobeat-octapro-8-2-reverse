@@ -219,9 +219,9 @@ build time in the VM) plus the npm project in `app/tauri/`. `.gitignore` gains `
 
    CLAUDE.md Autoflow "Repos" table, same PR: check column adds `app/vm/check.sh` (runs in the
    VM); CI column becomes "ubuntu + macOS + windows".
-5. **CLAUDE.md "Project Layout"**: add `src/octapro/engine/`, `transport/oshid*.py`,
-   `transport/fake.py`, `protocol/response.py` and the `app/` tree — left to the owner with the
-   amendment PR (CLAUDE.md is configuration; the implement agent does not edit it).
+5. **CLAUDE.md**: the implement agent updates only the descriptive "Project Layout" and the
+   transport line of the protocol cheat-sheet (constitution IV: docs change with the code, task
+   T066). The **Autoflow** section (checks, CI column) changes only with the owner's amendment PR.
 
 ## Complexity Tracking
 
@@ -230,4 +230,5 @@ build time in the VM) plus the npm project in `app/tauri/`. `.gitignore` gains `
 | Rust/TS code without a constitution-defined gate | Owner chose Tauri + Slint prototypes | Waiting for the amendment would block the decision prototype; `app/vm/check.sh` enforces equivalent checks meanwhile |
 | Engine writes without `--commit` | A live UI must write immediately | A per-write confirmation defeats the app; CLI safety is unchanged; ranges and CH0 rules still enforced |
 | Two UI prototypes of the same screen | Owner wants a measured choice | Picking one without data contradicts decision 3 |
+| Bash harness scripts without unit tests | `vm.sh`/`sync.sh`/`provision.sh`/`run-scenario.sh` drive QEMU and ssh | Their logic is thin; pure-logic helpers (geom, packetcheck, pixel, procstat, report) are unit-tested and the scripts are exercised by the `harness-selftest` and all other scenarios |
 | `fake` transport in product code | Engine golden tests and off-VM UI work need a device stand-in inside the frozen engine | A tests-only fake cannot be used by the packaged engine |
