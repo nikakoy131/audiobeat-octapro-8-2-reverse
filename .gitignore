@@ -52,5 +52,6 @@ app/target/
 app/**/node_modules/
 app/tauri/dist/
 app/engine/build/
+app/engine/build-onefile/
 app/engine/dist/
 app/engine/dist-onefile/
