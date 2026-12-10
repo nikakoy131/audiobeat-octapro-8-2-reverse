@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Shared settings for the app/vm scripts. Source this file; it sets no shell options.
 # Configuration is by environment only (see specs/001-desktop-app-foundation/contracts/vm-harness.md).
+[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"  # user-space rustup toolchain (host builds)
 OCTAPRO_REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 # vendor/ is local-only and lives in the main checkout, also when this is a git worktree.
 _common=$(git -C "$OCTAPRO_REPO_ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
