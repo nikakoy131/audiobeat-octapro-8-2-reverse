@@ -3,6 +3,7 @@
 # the VM only receives the built artefacts (push-artifacts.sh) and runs them. Records each
 # target's build time as a Measurement in $OCTAPRO_VM_OUT/metrics/build-times.json.
 set -euo pipefail
+self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 . "$(dirname "$0")/common.sh"
 cd "$OCTAPRO_REPO_ROOT"
 metrics_file=$OCTAPRO_VM_OUT/metrics/build-times.json
@@ -34,6 +35,6 @@ case "${1:-}" in
   engine) timed engine build_engine ;;
   tauri)  timed tauri build_tauri ;;
   slint)  timed slint build_slint ;;
-  all)    for t in engine tauri slint; do "$0" "$t"; done ;;
+  all)    for t in engine tauri slint; do "$self" "$t"; done ;;
   *) echo "usage: build.sh engine|tauri|slint|all" >&2; exit 2 ;;
 esac

@@ -214,11 +214,11 @@ run happens on the first approved push.
 
 ## Phase 12: Polish & Cross-Cutting Concerns
 
-- [ ] T069 {harness} Full sequence: `vm.sh start`, `sync.sh`, `doctor.sh`, `build.sh all`, `check.sh`, `run-all.sh`; all our-app scenarios PASS; `summary.md` lists screenshots; `assert_untracked.sh` passes (repo `.`).
+- [X] T069 {harness} Full sequence: `vm.sh start`, `sync.sh`, `doctor.sh`, `build.sh all`, `check.sh`, `run-all.sh`; all our-app scenarios PASS; `summary.md` lists screenshots; `assert_untracked.sh` passes (repo `.`).
 - [X] T070 [P] {docs} Finish `app/README.md` (layout, prerequisites, harness commands, outputs, env vars, VM gotchas of research.md C12, "built for all three OSes, tested on Linux only", unsigned-build note, follow-ups of plan.md) and add a "Desktop app (prototype)" pointer section to `README.md` (repo `.`).
 - [X] T071 {docs} Constitution IV docs sync: update CLAUDE.md "Project Layout" (`src/octapro/engine/`, `transport/oshid.py`, `oshid_linux.py`, `fake.py`, `protocol/response.py`, the `app/` tree, the new workflow, new tests and scripts) and the transport line of its protocol cheat-sheet (`--transport hid`, Linux hidraw), and PROTOCOL.md "Transport" (Linux HID-layer path for the emulator; Windows `hid.dll` path described as a not-yet-built follow-up). Do **not** touch the CLAUDE.md Autoflow section or `.specify/memory/constitution.md` (plan.md "Waits for the owner") (repo `.`).
 - [X] T072 [P] {docs} Public-repo review of the branch diff (`git diff chore/speckit-setup...HEAD` + untracked files): no personal data, nothing from `vendor/`, no screenshots (ours or the original app's) or logs committed, no VM host/IP/key, wording rule; `ui-reference.md` words only; record the check in `decision-report.md` "Publication check" (repo `.`).
-- [ ] T073 {docs} Final gates: Python gate on the host, `app/vm/check.sh`, `quickstart.md` steps 1–2b; log `done` with `progress.sh` and stop — **no push, no PR**: the owner reviews screenshots, the UI reference and the decision report first (repo `.`).
+- [X] T073 {docs} Final gates: Python gate on the host, `app/vm/check.sh`, `quickstart.md` steps 1–2b; log `done` with `progress.sh` and stop — **no push, no PR**: the owner reviews screenshots, the UI reference and the decision report first (repo `.`).
 
 ---
 
