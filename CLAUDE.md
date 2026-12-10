@@ -40,8 +40,17 @@ src/octapro/
     routing.py         legacy routing parser (use packet.routing_levels instead)
     knob_vol.py        keepalive-echo parser (remote-knob volume + input source)
     gain.py            byte ↔ dB, mute=0x80
+  engine/              sidecar for the desktop app (`octapro-engine`, `python -m octapro.engine`):
+    rpc.py             JSON-RPC 2.0 line framing, error codes
+    methods.py         EngineCore: method table (every write uses an existing builder)
+    serialize.py       decoded blocks -> JSON shapes
+    poller.py          keepalive thread + `event.knob`, 3 timeouts -> disconnect
+  protocol/response.py reference EQ response curve (RBJ peaking + HP/LP), golden-file source
   transport/
-    __init__.py        open_transport() factory — USB/BLE selection via config.resolve_transport()
+    __init__.py        open_transport() factory — USB/BLE/HID selection via config.resolve_transport()
+    oshid.py           HidLayerTransport (`--transport hid`): OS HID layer, injectable backend
+    oshid_linux.py     Linux hidraw backend (write + HIDIOCGINPUT); what the uhid emulator exposes
+    fake.py            in-memory fake amp (`fake` transport; engine tests and UI development)
     base.py             Transport Protocol + KeepaliveMixin (shared lock/keepalive-thread)
     hid.py              HidTransport (pyusb, interface 4): open incl. session-open,
                         transact = SET_REPORT+GET_REPORT pair (lock-protected), keepalive thread
@@ -69,13 +78,23 @@ tests/
   test_ble_frame.py    BLE reassembly/normalization, offline (no bleak import)
   test_config.py       config load/save, transport-resolution precedence
   test_transport_factory.py   open_transport() selection, no device/bleak needed
+  test_engine_*.py     engine rpc/methods/poller/golden transcripts (tests/golden/engine/*.jsonl),
+                       smoke client, measure
+  test_transport_oshid*.py, test_transport_fake.py   HID-layer and fake transports
+  test_response_curve.py     curve maths vs RBJ/Butterworth/LR/Bessel facts
+  test_vm_*.py, test_app_build_workflow.py   harness helpers and the build-only CI workflow
+app/                   desktop app prototype (feature 001; see app/README.md): engine/ (PyInstaller
+                       spec, smoke client), crates/ (engine-client, eq-math), tauri/ (prototype A),
+                       proto-slint/ (prototype B), shared/ (layout.json, golden/), vm/ (QEMU harness)
+.github/workflows/app-build.yml   build-only matrix (ubuntu, macOS, Windows): engine + both prototypes
 ```
 
 Research scripts live in `scripts/` (not linted by CI): `uhid_shim.py` /
 `uhid_upgrade_shim.py` (fake devices), `diff_app_capture.py` (vendor app vs builders),
 `ble_scan.py` / `ble_enum.py` / `ble_probe.py` / `ble_snapshot.py` / `ble_mute_test.py`
 (BLE discovery), `catalog_pcap_commands.py` / `pair_pcap_requests_responses.py` /
-`build_replay_table.py` (pcap analysis), `mvo_0x4f_decrypt.py` (firmware cipher).
+`build_replay_table.py` (pcap analysis), `mvo_0x4f_decrypt.py` (firmware cipher),
+`gen_eq_golden.py` (writes `app/shared/golden/eq_curve.json` from `protocol/response.py`).
 
 ## Key Files
 
@@ -97,8 +116,10 @@ Research scripts live in `scripts/` (not linted by CI): `uhid_shim.py` /
 
 **Device:** VID=`0x8888`, PID=`0x1234`, USB Full Speed, HID CONTROL transfers (not Interrupt)
 
-**Transport:** interface 4 (no interrupt endpoints → OS HID stacks don't bind; must use
-pyusb/libusb, not hidapi). OUT = SET_REPORT (0x21/0x09/wValue 0x0200), IN = GET_REPORT
+**Transport:** interface 4 (no interrupt endpoints → real hardware is not bound by OS HID
+stacks; use pyusb/libusb, not hidapi). The **emulated** amp (uhid shim) *is* a HID device, so
+`--transport hid` (`HidLayerTransport`, Linux hidraw) talks to it; Windows `hid.dll` is a
+follow-up. OUT = SET_REPORT (0x21/0x09/wValue 0x0200), IN = GET_REPORT
 (0xA1/0x01/wValue 0x0100). A **session-open packet** (CMD `0x05` addr=`0x00b7` sub=`0x1103`)
 is mandatory after connect — otherwise READ_BLOCK returns a short `ee 55` refusal ACK.
 `HidTransport.open()` sends it automatically. Live-verified 2026-07-04 (fw

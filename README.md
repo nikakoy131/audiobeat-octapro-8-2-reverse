@@ -401,3 +401,9 @@ BLE (see [Transports](#transports)); these are directions for what to build
   but it only helps if our MCU is that chip. Next step is reading the SPI
   flash with the amp opened; see [`docs/findings/FIRMWARE.md`](docs/findings/FIRMWARE.md).
 
+## Desktop app (prototype)
+
+`app/` holds a work-in-progress desktop app: the Python core packaged as a sidecar engine
+(`octapro-engine`, JSON-RPC over stdio) and two UI prototypes of the EQ graph (Tauri + web canvas,
+Slint). Built for Linux, macOS and Windows, **tested on Linux only**, unsigned. See
+[`app/README.md`](app/README.md) and `specs/001-desktop-app-foundation/`.
