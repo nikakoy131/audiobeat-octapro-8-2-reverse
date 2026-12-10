@@ -80,7 +80,8 @@ def _root(
         str | None,
         typer.Option(
             "--transport",
-            help="Force the transport for this invocation only: usb or ble "
+            help="Force the transport for this invocation only: usb, ble or hid "
+            "(hid = Linux hidraw, used with the emulator) "
             "(overrides the saved config — see `octaproctl config show`).",
         ),
     ] = None,
@@ -93,8 +94,8 @@ def _root(
         ),
     ] = None,
 ) -> None:
-    if transport is not None and transport not in ("usb", "ble"):
-        typer.echo("--transport must be 'usb' or 'ble'", err=True)
+    if transport is not None and transport not in ("usb", "ble", "hid", "fake"):
+        typer.echo("--transport must be 'usb', 'ble' or 'hid'", err=True)
         raise typer.Exit(1)
     from octapro.transport import set_override
     set_override(transport, address)
@@ -873,8 +874,8 @@ def config_show_path() -> None:
 
 @config_app.command(name="set-transport")
 def config_set_transport(
-    transport: Annotated[str, typer.Argument(help="Default transport: usb or ble.")],
+    transport: Annotated[str, typer.Argument(help="Default transport: usb, ble or hid.")],
 ) -> None:
-    """Persist the default transport (usb or ble) to the config file."""
+    """Persist the default transport (usb, ble or hid) to the config file."""
     from octapro.commands.config_cmd import run_config_set_transport
     sys.exit(run_config_set_transport(transport=transport))

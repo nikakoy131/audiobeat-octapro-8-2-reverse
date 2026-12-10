@@ -91,3 +91,24 @@ class TestResolveTransport:
     def test_invalid_override_raises(self):
         with pytest.raises(ValueError):
             resolve_transport(override_transport="carrier-pigeon", cfg=Config())
+
+
+class TestHidAndFakeKinds:
+    def test_hid_accepted_and_persisted(self, tmp_path):
+        p = tmp_path / "config.json"
+        save_config(Config(transport="hid"), p)
+        assert load_config(p).transport == "hid"
+        assert resolve_transport(cfg=load_config(p)).kind == "hid"
+
+    def test_hid_override(self):
+        assert resolve_transport(override_transport="hid", cfg=Config()).kind == "hid"
+
+    def test_fake_only_as_override(self):
+        assert resolve_transport(override_transport="fake", cfg=Config()).kind == "fake"
+
+    def test_fake_never_saved_or_loaded(self, tmp_path):
+        p = tmp_path / "config.json"
+        with pytest.raises(ValueError):
+            save_config(Config(transport="fake"), p)
+        p.write_text('{"transport": "fake"}')
+        assert load_config(p).transport == "usb"
