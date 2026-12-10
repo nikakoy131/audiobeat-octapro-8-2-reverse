@@ -43,13 +43,20 @@ def epoch_to_ms_of_day(epoch_ms: int, utc_offset_s: int | None = None) -> int:
     return int((epoch_ms + off) % DAY_MS)
 
 
-def release_to_packet_ms(releases_ms_of_day: list[int], packets_ms_of_day: list[int]) -> list[int]:
-    """For each release the delay to the first packet at or after it (releases without one dropped)."""
+def release_to_packet_ms(
+    releases_ms_of_day: list[int], packets_ms_of_day: list[int], window_ms: int = 250
+) -> list[int]:
+    """Delay from each release until the last EQ write around it reached the wire.
+
+    Only packets within `window_ms` either side of the release count (the next drag's first
+    write comes later than that). A write already sent before the release gives 0: the final
+    value was on the wire when the button went up. Releases without any packet are dropped.
+    """
     out = []
     for r in releases_ms_of_day:
-        later = [p for p in packets_ms_of_day if p >= r]
-        if later:
-            out.append(min(later) - r)
+        near = [p for p in packets_ms_of_day if r - window_ms <= p < r + window_ms]
+        if near:
+            out.append(max(0, max(near) - r))
     return out
 
 

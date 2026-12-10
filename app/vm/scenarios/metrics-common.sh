@@ -39,6 +39,7 @@ run_metrics() { # target, command...
   python3 "$PROCSTAT" --pid "$pid" --seconds 10 >"$RUN/idle.json"
 
   python3 "$PROCSTAT" --pid "$pid" --seconds 10 >"$RUN/drag.json" &
+  export DRAG_STEPS=40 DRAG_SLEEP=0.02
   local sp=$! t_end=$((SECONDS + 10)) up=1
   read -r x0 y0 < <(xy point --freq 250 --gain 0)
   read -r x1 y1 < <(xy point --freq 250 --gain 6)
@@ -51,6 +52,6 @@ run_metrics() { # target, command...
   wait $sp
   "$ACT" "after the drag loop" drag || return 1
   stop_app "$pid"
-  python3 "$CALC" summarise "$RUN" "$target" "$RUN/metrics.json" || { note "FAIL: summarise"; return 1; }
+  PYTHONPATH=$PYTHONPATH_GUEST python3 "$CALC" summarise "$RUN" "$target" "$RUN/metrics.json" || { note "FAIL: summarise"; return 1; }
   note "metrics written to metrics.json"
 }

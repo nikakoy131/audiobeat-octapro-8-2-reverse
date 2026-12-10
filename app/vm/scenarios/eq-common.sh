@@ -7,12 +7,14 @@ ENGINE=$OCTAPRO_HOME/app/engine/dist/octapro-engine/octapro-engine
 
 xy() { python3 "$GEOM" "$@"; }
 
-# drag_args <x0> <y0> <x1> <y1> : xdotool chain for press, 8 interpolated moves, release
+# drag_args <x0> <y0> <x1> <y1> : xdotool chain for press, interpolated moves, release.
+# DRAG_STEPS / DRAG_SLEEP set the move count and pause (default 8 x 0.06 s; the metrics
+# scenarios use 40 x 0.02 s so the pointer, not the harness, limits the frame rate).
 drag_args() {
-  local x0=$1 y0=$2 x1=$3 y1=$4 i
+  local x0=$1 y0=$2 x1=$3 y1=$4 i n=${DRAG_STEPS:-8}
   printf '%s\n' mousemove "$x0" "$y0" sleep 0.15 mousedown 1 sleep 0.15
-  for i in 1 2 3 4 5 6 7 8; do
-    printf '%s\n' mousemove "$(( x0 + (x1 - x0) * i / 8 ))" "$(( y0 + (y1 - y0) * i / 8 ))" sleep 0.06
+  for ((i = 1; i <= n; i++)); do
+    printf '%s\n' mousemove "$(( x0 + (x1 - x0) * i / n ))" "$(( y0 + (y1 - y0) * i / n ))" sleep "${DRAG_SLEEP:-0.06}"
   done
   printf '%s\n' sleep 0.15 mouseup 1
 }

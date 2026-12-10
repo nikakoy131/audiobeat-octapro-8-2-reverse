@@ -28,12 +28,18 @@ def test_fps_is_total_frames_over_total_window():
     assert mc.fps([]) is None
 
 
-def test_release_to_packet_uses_first_packet_at_or_after_release():
+def test_release_to_packet_uses_the_last_packet_near_the_release():
     # release at 12:00:00.100 local; packets at .090 (before), .130, .500
     day = 12 * 3600 * 1000
     releases = [day + 100]
     packets = [day + 90, day + 130, day + 500]
     assert mc.release_to_packet_ms(releases, packets) == [30]
+
+
+def test_release_to_packet_is_zero_when_the_final_value_was_already_sent():
+    # last drag packet 20 ms before the release; the next drag's first packet (400 ms later)
+    # must not be taken for the flush
+    assert mc.release_to_packet_ms([1000], [800, 980, 1400]) == [0]
 
 
 def test_release_with_no_following_packet_is_dropped():
