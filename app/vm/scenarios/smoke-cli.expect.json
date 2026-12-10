@@ -1,0 +1,19 @@
+{
+  "last_eq_band": [
+    {
+      "ch": 1,
+      "band": 12,
+      "gain": 3.0,
+      "gain_tol": 0.05
+    }
+  ],
+  "present": [
+    "e0a20500b70301019c"
+  ],
+  "absent_addr": [
+    {
+      "cmd": "0x0a",
+      "addr": "0x00b7"
+    }
+  ]
+}

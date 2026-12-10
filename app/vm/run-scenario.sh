@@ -19,10 +19,11 @@ vm_ssh "tar -C ~/run/$run_id/$name -cf - ." | tar -xf - -C "$dest"
 python3 "$here/mksummary.py" "$dest" "$run_id" "$name" "$rc" "$(sed -n 's/^# target: *//p' "$here/scenarios/$name.sh" | head -1)"
 expect=$here/scenarios/$name.expect.json
 if [ -f "$expect" ]; then
-  python3 "$here/check_packets.py" "$dest" "$expect" || rc=1
+  (cd "$OCTAPRO_REPO_ROOT" && uv run --quiet python "$here/check_packets.py" "$dest" "$expect") || rc=1
 fi
 "$here/assert_untracked.sh" >/dev/null || rc=1
 result=$(python3 -c "import json,sys;print(json.load(open('$dest/summary.json'))['result'])")
 [ "$result" = pass ] || rc=1
+[ "$rc" = 0 ] || result=fail
 echo "scenario $name: $result (run_id $run_id) -> $dest"
 exit $rc

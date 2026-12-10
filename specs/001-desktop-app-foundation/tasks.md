@@ -90,8 +90,8 @@ the story label: `{setup}`, `{harness}`, `{ui-ref}`, `{py-transport}`, `{py-engi
 
 **Independent Test**: `smoke-cli` passes with screenshots and a MATCH-only packet check.
 
-- [ ] T021 [US6] {harness} Write `app/vm/scenarios/smoke-cli.sh` + `smoke-cli.expect.json`: in an xterm on `:99`, using the guest venv, run `octaproctl --transport hid info`, `read channel 1`, an EQ write for ch1 band 12 gain +3 and a mute write for ch3 with `--commit` (real option names from `src/octapro/cli.py`); screenshot after each; expectations: last EQ packet ch1 band 12 gain 3.0 ±0.05, mute packet ch3 present, no CH0 `0x0a` packet (repo `.`).
-- [ ] T022 [US6] {harness} Run `sync.sh && run-scenario.sh smoke-cli`; fix hidraw issues in `src/octapro/transport/oshid_linux.py` with regression tests in `tests/test_transport_oshid_linux.py`; log the result with `progress.sh` (repo `.`).
+- [x] T021 [US6] {harness} Write `app/vm/scenarios/smoke-cli.sh` + `smoke-cli.expect.json`: in an xterm on `:99`, using the guest venv, run `octaproctl --transport hid info`, `read channel 1`, an EQ write for ch1 band 12 gain +3 and a mute write for ch3 with `--commit` (real option names from `src/octapro/cli.py`); screenshot after each; expectations: last EQ packet ch1 band 12 gain 3.0 ±0.05, mute packet ch3 present, no CH0 `0x0a` packet (repo `.`).
+- [x] T022 [US6] {harness} Run `sync.sh && run-scenario.sh smoke-cli`; fix hidraw issues in `src/octapro/transport/oshid_linux.py` with regression tests in `tests/test_transport_oshid_linux.py`; log the result with `progress.sh` (repo `.`).
 - [ ] T023 [US6] {harness} Implement `app/vm/run-all.sh` (our-app scenarios `harness-selftest smoke-cli engine-linux shell-connect eq-web eq-slint` in order; missing artefacts → `skipped`; writes `summary.md`) and `app/vm/build.sh`/`app/vm/check.sh` stubs with the target lists of contracts/vm-harness.md; `build.sh` records each target's build and dependency-install time to `metrics/build-times.json` as data-model.md `Measurement` records (`Measurement.metric` = `build_seconds`) (repo `.`).
 
 **Checkpoint**: `smoke-cli` PASS with screenshots → US2 + US6 proven together.
