@@ -9,7 +9,6 @@ a subcommand runs — see `cli.py`.
 """
 
 from octapro.config import ResolvedTransport, resolve_transport
-from octapro.errors import UnsupportedTransport
 from octapro.transport.base import Transport
 
 _override_transport: str | None = None
@@ -40,7 +39,9 @@ def open_transport() -> Transport:
 
         return HidLayerTransport(device_index=resolved.device_index)
     if resolved.kind == "fake":
-        raise UnsupportedTransport("the 'fake' transport is not available yet")
+        from octapro.transport.fake import FakeTransport
+
+        return FakeTransport(device_index=resolved.device_index)
     from octapro.transport.hid import HidTransport
 
     return HidTransport(device_index=resolved.device_index)
