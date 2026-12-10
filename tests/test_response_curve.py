@@ -61,8 +61,7 @@ def test_crossover_attenuation_at_fc(kind, db, slope, hp):
 @pytest.mark.parametrize("slope", [6, 12, 24, 36, 48])
 @pytest.mark.parametrize("kind", [LR, BESSEL, BUTTER])
 def test_asymptotic_slope(slope, kind):
-    if kind == LR and (slope // 6) % 2:
-        pytest.skip("odd-order LR is drawn as Butterworth (research C7)")
+    # odd-order LR (slope 6, 18, 30, ...) is drawn as Butterworth: same asymptote
     lo1, lo2 = crossover_response_db(1000.0, slope, kind, False, [16000.0, 32000.0])
     assert lo1 - lo2 == pytest.approx(slope, abs=0.6)
     h1, h2 = crossover_response_db(1000.0, slope, kind, True, [62.5, 31.25])
