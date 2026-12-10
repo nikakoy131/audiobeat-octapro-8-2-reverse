@@ -46,7 +46,7 @@ the story label: `{setup}`, `{harness}`, `{ui-ref}`, `{py-transport}`, `{py-engi
 - [x] T001 {setup} Add ignore rules to `.gitignore`: `app/vm/out/`, `app/target/`, `app/**/node_modules/`, `app/tauri/dist/`, `app/engine/build/`, `app/engine/dist/`; verify with `git check-ignore -v app/vm/out/ui-reference/x.png app/target/x` (repo `.`).
 - [x] T002 {setup} Create the `app/` skeleton from plan.md "Source Code": `app/README.md` (purpose, layout, links to the spec folder, "built for Linux/macOS/Windows, tested on Linux only", "builds are unsigned", how to run `app/vm/*.sh`), `.gitkeep` in `app/shared/golden/`, `app/vm/scenarios/`, `app/vm/ref/` (repo `.`).
 - [x] T003 {setup} Add a `freeze` dependency group with `pyinstaller>=6.22,<7` to `pyproject.toml` `[dependency-groups]` (not installed by plain `uv sync`); gate green (repo `.`).
-- [ ] T004 [P] {setup} Create the initial `app/shared/layout.json` with every number of contracts/eq-graph-ui.md (window, regions, plot rect, axis ranges, grid frequencies, point radius, hit radius, handle offsets, band selector, colours); it is revised from the UI reference in T024 (repo `.`).
+- [x] T004 [P] {setup} Create the initial `app/shared/layout.json` with every number of contracts/eq-graph-ui.md (window, regions, plot rect, axis ranges, grid frequencies, point radius, hit radius, handle offsets, band selector, colours); it is revised from the UI reference in T024 (repo `.`).
 
 ---
 
