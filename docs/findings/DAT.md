@@ -1,5 +1,12 @@
 # DAT Preset File Format Analysis (dsp_m2.dat)
 
+> **Early decoding notes — the byte-offset sections below are superseded.** The
+> block is now fully decoded in `src/octapro/protocol/dat.py` (offsets verified
+> against an app export): routing `[0:30]`, gain `[30:34]`, delay `[34:38]`, HPF
+> freq `[38:42]` + slope `[42]` + type `[43]`, LPF freq `[44:48]` + slope `[48]` +
+> type `[49]`, speaker type `[51]`, EQ `[52:238]` = 31 bands × 6 bytes. EQ Q byte =
+> `round(Q × 10)`. The "TBD / still unknown" lists below are historical.
+
 ## File Info
 
 | Field | Value |

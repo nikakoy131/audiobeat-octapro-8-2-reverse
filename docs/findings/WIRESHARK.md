@@ -1,5 +1,12 @@
 # Wireshark USB Traffic Analysis
 
+> **Historical analysis of the first two captures — partly superseded.** For
+> current, verified protocol facts use [`PROTOCOL.md`](../../PROTOCOL.md).
+> Known-wrong items below: `addr=0x09b7 sub=0x26` is **EQ band 31 on CH9**, not a
+> channel gain (and `20000.0` is simply that band's frequency); `slope_code`
+> dB/oct = (code+1)×6; the "unknown" CMD 0x08/0x1c/preset/bridge/routing/delay/
+> sensitivity items in the checklists are all decoded now.
+
 ## Captures
 
 | File | Packets | Content |
@@ -121,7 +128,7 @@ e0 a2 0a 00  b7 07  05  [float32 LE freq]  [slope_code]  00  [CSUM]  00 10
 
 `slope_code = 0x05` — observed for 36 dB/oct filter (6th order).
 
-#### Channel GAIN — addr=0x09b7, sub=0x26
+#### Channel GAIN — addr=0x09b7, sub=0x26  *(⚠ superseded: this is EQ band 31 on CH9 — freq 20000.0 Hz + gain byte + Q byte)*
 
 Observed: user dragged gain from +0.1 to +10.0 dB and back.
 
@@ -212,9 +219,7 @@ Extrapolation (unverified):
 
 ### Ambiguous
 
-- `addr=0x09b7, sub=0x26` GAIN: what does fixed float `20000.0` mean?
-  Could be a LPF reference frequency embedded in the same command.
-- `slope_code=0x05` for 36dB/oct: need to capture other slopes (12, 24, 48 dB/oct)
-  to confirm mapping.
+- `addr=0x09b7, sub=0x26` GAIN: ~~what does fixed float `20000.0` mean?~~ **Resolved:** it is EQ band 31's centre frequency (20 kHz); the packet is an EQ band write.
+- `slope_code=0x05` for 36dB/oct: **resolved** — dB/oct = (code+1)×6 for codes 0x00..0x07.
 - Last bytes `00 10` in 0x0a packets — meaning unknown (flags? padding?).
 - CH0 "master" block format differs from CH1-10 — not yet decoded.

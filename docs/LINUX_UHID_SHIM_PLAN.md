@@ -1,5 +1,12 @@
 # Plan: Linux `uhid` virtual-amplifier shim (capture the Main-volume write)
 
+> **Status: DONE (kept for context).** The shim exists as `scripts/uhid_shim.py`
+> (plus `scripts/uhid_upgrade_shim.py` for the update-mode device) and captured the
+> Main-volume write (CMD 0x08 sub 0x0c) and every other write command; see
+> [`PROTOCOL.md`](../PROTOCOL.md) and the "Differential check" section there. The
+> "UNSOLVED" retraction referred to below was resolved, and the `fix/pyusb-…`
+> branch mentioned in this plan has long been merged.
+
 Goal: get the vendor Windows app (`Audiobeat OctaPro 8.2 V1.0.7_250801.exe`,
 under wine on Linux) to connect to a **fake** amplifier we control, so that
 dragging the PC software's Main-volume fader sends its write packet to us

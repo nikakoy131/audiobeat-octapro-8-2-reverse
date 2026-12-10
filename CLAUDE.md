@@ -38,6 +38,7 @@ src/octapro/
                        HPF/LPF freq+slope+type, speaker type[51], EQ[52:238])
     eq.py              31-band × 6-byte EQ block parser
     routing.py         legacy routing parser (use packet.routing_levels instead)
+    knob_vol.py        keepalive-echo parser (remote-knob volume + input source)
     gain.py            byte ↔ dB, mute=0x80
   transport/
     __init__.py        open_transport() factory — USB/BLE selection via config.resolve_transport()
@@ -70,6 +71,12 @@ tests/
   test_transport_factory.py   open_transport() selection, no device/bleak needed
 ```
 
+Research scripts live in `scripts/` (not linted by CI): `uhid_shim.py` /
+`uhid_upgrade_shim.py` (fake devices), `diff_app_capture.py` (vendor app vs builders),
+`ble_scan.py` / `ble_enum.py` / `ble_probe.py` / `ble_snapshot.py` / `ble_mute_test.py`
+(BLE discovery), `catalog_pcap_commands.py` / `pair_pcap_requests_responses.py` /
+`build_replay_table.py` (pcap analysis), `mvo_0x4f_decrypt.py` (firmware cipher).
+
 ## Key Files
 
 | File | Purpose |
@@ -78,6 +85,7 @@ tests/
 | `docs/context_user.md` | Device feature inventory and capture log (complete — all parameters reverse-engineered) |
 | `docs/findings/*.md` | Analysis notes from Wireshark, EXE, DAT, BLE investigation |
 | `docs/findings/FIRMWARE.md` | Firmware update protocol + custom-firmware feasibility (blocked until the SPI flash is read) |
+| `docs/findings/FW0x4F_CIPHER.md` | MVsilicon chip-0x4F `.FW` cipher reverse-engineered (sibling DP-X10 image); reusable `scripts/mvo_0x4f_decrypt.py` |
 | `usb1.pcapng` | 2736 packets — enumeration + full channel readback |
 | `usb2.pcapng` | 566 packets — live EQ/filter parameter changes |
 | `dsp_m2.dat` | Preset export (US002 format, 2387 bytes, 10×238-byte channel blocks) |
