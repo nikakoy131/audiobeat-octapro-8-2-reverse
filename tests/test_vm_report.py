@@ -28,7 +28,10 @@ SOURCES = {
         rec("proto-slint", "fps_drag", 60, "fps"),
         rec("proto-slint", "release_to_packet_ms", 150, "ms"),
     ],
-    "build-times.json": [rec("tauri", "build_seconds", 480.0, "s"), rec("slint", "build_seconds", 200.0, "s")],
+    "build-times.json": [
+        rec("tauri", "build_seconds", 480.0, "s"),
+        rec("slint", "build_seconds", 200.0, "s"),
+    ],
     "engine-linux.json": [rec("engine-linux", "size_disk_bytes", 27_070_123, "bytes")],
 }
 
@@ -60,7 +63,8 @@ def test_every_number_names_its_source_file():
 def test_update_replaces_only_between_markers():
     text = "intro\n<!-- metrics:begin -->\nOLD\n<!-- metrics:end -->\nnarrative stays\n"
     out = report.update_report(text, "NEW TABLE")
-    assert out == "intro\n<!-- metrics:begin -->\nNEW TABLE\n<!-- metrics:end -->\nnarrative stays\n"
+    expect = "intro\n<!-- metrics:begin -->\nNEW TABLE\n<!-- metrics:end -->\nnarrative stays\n"
+    assert out == expect
     assert report.update_report(out, "NEW TABLE") == out  # idempotent
 
 
