@@ -119,3 +119,19 @@ def test_check_packets_cli_writes_files(tmp_path):
     expect.write_text(json.dumps({"last_eq_band": [{"ch": 1, "band": 12, "gain": 9.0}]}))
     assert check_packets.main([str(run), str(expect)]) == 1
     assert json.loads((run / "summary.json").read_text())["result"] == "fail"
+
+
+def test_diff_app_capture_accepts_ms_log(tmp_path):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "dac", ROOT / "scripts" / "diff_app_capture.py"
+    )
+    dac = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(dac)
+    for ms in (False, True):
+        f = tmp_path / f"log{ms}.txt"
+        f.write_text(_log([("###", "a"), (1, EQ)], ms=ms))
+        loaded = dac.load_packets(f)
+        assert loaded[0] == "### a" and loaded[1][:13] == bytes(EQ[:13])
+        assert dac.classify(loaded[1])[0] == "MATCH"

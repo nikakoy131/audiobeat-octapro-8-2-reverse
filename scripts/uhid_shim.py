@@ -249,8 +249,14 @@ class ReplayTable:
 
 class UhidShim:
     def __init__(
-        self, device_path: str, report_descriptor: bytes, table: ReplayTable, log_path: Path
+        self,
+        device_path: str,
+        report_descriptor: bytes,
+        table: ReplayTable,
+        log_path: Path,
+        ms_timestamps: bool = False,
     ):
+        self.ms_timestamps = ms_timestamps
         self.table = table
         # Mutable per-signature response state, seeded from the static replay
         # table. Writes we understand (currently: master volume) patch this
@@ -301,7 +307,11 @@ class UhidShim:
         self.log_file.close()
 
     def _log(self, msg: str) -> None:
-        line = f"[{time.strftime('%H:%M:%S')}] {msg}"
+        now = time.time()
+        stamp = time.strftime("%H:%M:%S", time.localtime(now))
+        if self.ms_timestamps:
+            stamp += f".{int(now * 1000) % 1000:03d}"
+        line = f"[{stamp}] {msg}"
         print(line, flush=True)
         self.log_file.write(line + "\n")
         self.log_file.flush()
@@ -636,11 +646,16 @@ def main() -> None:
     p.add_argument("--report-descriptor", default=str(REPORT_DESCRIPTOR_PATH))
     p.add_argument("--replay-table", default=str(REPLAY_TABLE_PATH))
     p.add_argument("--log", default=str(LOG_PATH))
+    p.add_argument(
+        "--ms-timestamps",
+        action="store_true",
+        help="log times as HH:MM:SS.mmm (default HH:MM:SS)",
+    )
     args = p.parse_args()
 
     rd = Path(args.report_descriptor).read_bytes()
     table = ReplayTable(Path(args.replay_table))
-    shim = UhidShim(args.device, rd, table, Path(args.log))
+    shim = UhidShim(args.device, rd, table, Path(args.log), args.ms_timestamps)
     try:
         shim.run()
     finally:
