@@ -193,6 +193,7 @@ The owner receives a short report comparing the two EQ-graph prototypes: bundle 
 - **FR-008**: The project MUST gain an additional device access method that reaches the amp's control interface through the Linux HID layer (HID device nodes), selectable via the existing transport configuration and the CLI's transport option; the existing USB and Bluetooth methods MUST keep working unchanged and USB MUST remain the default.
 - **FR-009**: The HID-layer method MUST select the control interface (not the media-key interface of the same device) and MUST send the session-open packet on connect, like the USB method.
 - **FR-010**: The design MUST keep the access method replaceable per operating system so a Windows variant using only the built-in HID functions (never a driver replacement) can be added later; that variant is documented, not built, in this feature.
+- **FR-011**: (Moved out of this feature: the Windows configuration-file location belongs to the Windows HID follow-up F-005 in plan.md.)
 
 **Packaged engine**
 
@@ -216,9 +217,9 @@ The owner receives a short report comparing the two EQ-graph prototypes: bundle 
 - **FR-022**: Size, start time, memory and CPU for both prototypes MUST be measured by script, in the same VM, virtual screen and scripted scenario for both, and written to machine-readable files; the decision report MUST be generated from those files and reference the harness screenshots.
 - **FR-023**: Any step that cannot run without the owner (for example installing packages in the VM when it has no network access) MUST be listed as such and not silently skipped.
 - **FR-024**: All new Python code MUST pass the project's quality gate (lint, types, offline tests); all new app code MUST have its own automated build/test command documented in the feature's quickstart.
-- **FR-027**: A build-only CI matrix (Linux, macOS, Windows) MUST compile and bundle the app shell, both prototypes and the packaged engine with each framework's standard build/bundle steps on native runners; these jobs MUST NOT run tests or scenarios, and MUST NOT require platform-specific implementation work beyond the frameworks' own configuration.
 - **FR-025**: A scripted walk MUST run the original vendor app under wine in the existing VM against the emulated amp and screenshot every screen, channel tab, panel and dialog in a walk list into a local-only, git-ignored folder; dialogs that change device state are only opened and cancelled.
 - **FR-026**: For each walked screen a words-only UI-structure analysis MUST be written to the feature folder; it MUST NOT contain images, copied strings dumps or other vendor material, and the EQ-graph layout numbers in the UI contract MUST be derived from it.
+- **FR-027**: A build-only CI matrix (Linux, macOS, Windows) MUST compile and bundle the app shell, both prototypes and the packaged engine with each framework's standard build/bundle steps on native runners; these jobs MUST NOT run tests or scenarios, and MUST NOT require platform-specific implementation work beyond the frameworks' own configuration.
 
 ### Key Entities
 
@@ -241,8 +242,8 @@ The owner receives a short report comparing the two EQ-graph prototypes: bundle 
 - **SC-005**: Idle CPU of each prototype (shell plus engine, connected, no interaction) stays under 3% of one core; memory at idle and while dragging is measured and reported.
 - **SC-006**: Every harness scenario produces at least one screenshot per scripted step and a pass/fail packet comparison; all scenarios pass before the owner is asked for approval.
 - **SC-007**: The decision report compares both prototypes on at least: bundle size, start time, idle memory, memory and CPU while dragging, visual faithfulness (screenshots, compared with the original-app reference), build steps on Linux and expected effort for Windows/macOS; every number traces to a measurement file.
-- **SC-009**: The build-only matrix definition covers all three operating systems for the shell, both prototypes and the engine, and passes a static workflow check locally; its first real run happens on the first push the owner approves.
 - **SC-008**: The CLI's existing offline tests stay green and the new code adds offline tests for the HID-layer method, the message interface (golden request/reply files) and the response-curve maths.
+- **SC-009**: The build-only matrix definition covers all three operating systems for the shell, both prototypes and the engine, and passes a static workflow check locally; its first real run happens on the first push the owner approves.
 
 ## Assumptions
 
