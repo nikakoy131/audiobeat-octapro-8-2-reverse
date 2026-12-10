@@ -127,7 +127,7 @@ fn fmt(v: f64) -> String {
     format!("{v:.2}")
 }
 
-/// SVG path of the summed curve in window coordinates, clamped to the plot rectangle.
+/// SVG path of the summed curve in window coordinates, clipped to the plot rectangle.
 pub fn curve_commands(
     bands: &[EqBand],
     hpf: Option<Crossover>,
@@ -144,15 +144,23 @@ pub fn curve_commands(
         })
         .collect();
     let resp = channel_response_db(&eq, hpf, lpf, freqs, eq_math::FS_DEFAULT);
+    // Points outside the plot are left out (the path restarts on re-entry), like the canvas
+    // clip of prototype A; clamping them would draw a misleading line along the plot edge.
     let mut s = String::new();
-    for (i, (f, r)) in freqs.iter().zip(resp).enumerate() {
-        let y = ax.gain_to_y(r).clamp(ax.y0, ax.y0 + ax.h);
+    let mut pen_down = false;
+    for (f, r) in freqs.iter().zip(resp) {
+        let y = ax.gain_to_y(r);
+        if y < ax.y0 || y > ax.y0 + ax.h {
+            pen_down = false;
+            continue;
+        }
         s.push_str(&format!(
             "{} {} {} ",
-            if i == 0 { "M" } else { "L" },
+            if pen_down { "L" } else { "M" },
             fmt(ax.freq_to_x(*f)),
             fmt(y)
         ));
+        pen_down = true;
     }
     s
 }
@@ -331,6 +339,22 @@ mod tests {
             cmds.matches(" L ").count() + cmds.matches("M ").count(),
             400
         );
+        assert!(cmds.starts_with("M "));
+    }
+
+    #[test]
+    fn curve_leaves_out_points_below_the_plot() {
+        let ax = axis();
+        let freqs = log_freqs(10.6, 28500.0, 400);
+        let hpf = Crossover {
+            freq_hz: 3000.0,
+            slope_db_oct: 24,
+            kind: 2,
+        };
+        let cmds = curve_commands(&[], Some(hpf), None, &ax, &freqs);
+        let n = cmds.matches('M').count() + cmds.matches('L').count();
+        assert!(n < 400, "stopband points must be dropped, got {n}");
+        assert!(n > 100);
         assert!(cmds.starts_with("M "));
     }
 }

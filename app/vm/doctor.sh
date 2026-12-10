@@ -26,7 +26,7 @@ report "shim script + replay table" "test -f $lab/uhid_shim.py || test -f ~/octa
 report "original app" "ls $lab/*.exe"
 report "guest site-packages" "test -d ~/octapro/.guest-site/typer"
 missing=()
-for pkg in libwebkit2gtk-4.1-0:amd64 libgtk-3-0t64:amd64 librsvg2-2:amd64; do
+for pkg in libwebkit2gtk-4.1-0:amd64 libgtk-3-0t64:amd64 librsvg2-2:amd64 libxkbcommon-x11-0:amd64; do
   report "runtime lib $pkg" "dpkg -s $pkg" || missing+=("$pkg")
 done
 if [ "$install" = 1 ] && [ ${#missing[@]} -gt 0 ]; then

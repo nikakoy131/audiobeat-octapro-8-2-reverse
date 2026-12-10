@@ -253,6 +253,17 @@ fn init_static(ui: &MainWindow, l: &Layout, ax: &Axis) {
             color: label,
         });
     }
+    let step = l.doc["axis"]["label_gain_step_db"].as_f64().unwrap_or(3.0);
+    let mut g = ax.gain_max;
+    while g >= ax.gain_min - 1e-9 {
+        marks.push(Mark {
+            text: format!("{g:.0}dB").into(),
+            x: (ax.x0 - 22.0) as f32,
+            y: (ax.gain_to_y(g) - 7.0) as f32,
+            color: label,
+        });
+        g -= step;
+    }
     ui.set_grid_labels(ModelRc::new(VecModel::from(marks)));
 }
 
@@ -397,7 +408,17 @@ fn run(rx: Receiver<Event>, client: EngineClient) {
     }
     {
         let (st, weak) = (st.clone(), weak.clone());
+        // winit on X11 reports one wheel notch as two events (legacy button + XInput2 scroll);
+        // a notch is therefore only counted when 40 ms have passed since the previous one.
+        let last = std::cell::Cell::new(None::<std::time::Instant>);
         ui.on_plot_wheel(move |dir| {
+            let now = std::time::Instant::now();
+            if last
+                .replace(Some(now))
+                .is_some_and(|t| now.duration_since(t) < Duration::from_millis(40))
+            {
+                return;
+            }
             let (mut s, Some(u)) = (st.borrow_mut(), weak.upgrade()) else {
                 return;
             };

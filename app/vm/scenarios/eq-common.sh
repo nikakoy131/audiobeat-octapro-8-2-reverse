@@ -29,15 +29,18 @@ launch_and_wait() { # command... ; waits for window and green badge, then CH1 to
   APP=$!
   wid=$(wait_window 'OctaPro \(prototype' 20) || { note "FAIL: no window"; return 1; }
   xdotool windowmove "$wid" 0 0 2>/dev/null
+  xdotool windowfocus "$wid" 2>/dev/null # no window manager: give the toolkit keyboard focus
   wait_badge "$GREEN" 10 >/dev/null || { "$ACT" "badge not green" fail; note "FAIL: badge not green"; return 1; }
   sleep 1.5
+  # Slint/winit without a window manager drops the first button press; spend it on an inert spot.
+  xdotool mousemove 1200 700 sleep 0.2 mousedown 1 sleep 0.1 mouseup 1 sleep 0.3
 }
 
 eq_steps() {
   "$ACT" "open: CH1 graph drawn" open || return 1
 
   read -r px py < <(xy point --freq 250 --gain 0)
-  "$ACT" "select band 12" select12 -- mousemove "$px" "$py" click 1 || return 1
+  "$ACT" "select band 12" select12 -- mousemove "$px" "$py" sleep 0.15 mousedown 1 sleep 0.1 mouseup 1 || return 1
 
   drag_band "drag band 12 up 3 dB" drag12 250 0 250 3 || return 1
 
@@ -45,15 +48,15 @@ eq_steps() {
   drag_band "drag band 20 right 1/3 octave" drag20 1600 0 2016 0 || return 1
 
   read -r px py < <(xy point --freq 50 --gain 0)
-  "$ACT" "select band 5" select5 -- mousemove "$px" "$py" click 1 || return 1
-  "$ACT" "wheel x3 on band 5 (Q up)" wheel5 -- mousemove "$px" "$py" click 4 sleep 0.3 click 4 sleep 0.3 click 4 || return 1
+  "$ACT" "select band 5" select5 -- mousemove "$px" "$py" sleep 0.15 mousedown 1 sleep 0.1 mouseup 1 || return 1
+  "$ACT" "wheel x3 on band 5 (Q up)" wheel5 -- mousemove "$px" "$py" sleep 0.15 click 4 sleep 0.3 click 4 sleep 0.3 click 4 || return 1
 
   read -r gx gy < <(xy field gain)
-  "$ACT" "type gain -4.5 into the readout" typegain -- mousemove "$gx" "$gy" click --repeat 3 --delay 80 1 \
-    key ctrl+a type --delay 60 -- "-4.5" key Return || return 1
+  "$ACT" "type gain -4.5 into the readout" typegain -- mousemove "$gx" "$gy" sleep 0.15 click --repeat 3 --delay 80 1 \
+    key ctrl+a type --delay 60 -- "$(printf -- '-4.5\r')" || return 1
 
   read -r cx cy < <(xy channel 5)
-  "$ACT" "switch to CH5" ch5 -- mousemove "$cx" "$cy" click 1 || return 1
+  "$ACT" "switch to CH5" ch5 -- mousemove "$cx" "$cy" sleep 0.15 mousedown 1 sleep 0.1 mouseup 1 || return 1
   sleep 1.0
 
   drag_band "drag CH5 band 8 down 6 dB" drag8 100 0 100 -6 || return 1

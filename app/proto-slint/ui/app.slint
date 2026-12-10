@@ -25,7 +25,7 @@ component Field inherits Rectangle {
     LineEdit {
         width: parent.width;
         height: parent.height;
-        text: root.value;
+        text <=> root.value;
         accepted(t) => { root.accepted(t); }
     }
 }
@@ -154,10 +154,10 @@ export component MainWindow inherits Window {
         Text { text: "\u{25B6}"; color: white; }
         TouchArea { clicked => { band-step(1); } }
     }
-    Field { r: band-rect; value <=> band-text; accepted(t) => { field-accepted("band", t); } }
-    Field { r: freq-rect; label: "Freq (Hz)"; value <=> freq-text; accepted(t) => { field-accepted("freq", t); } }
-    Field { r: gain-rect; label: "Gain (dB)"; value <=> gain-text; accepted(t) => { field-accepted("gain", t); } }
-    Field { r: q-rect; label: "Q"; value <=> q-text; accepted(t) => { field-accepted("q", t); } }
+    Field { r: band-rect; value <=> band-text; accepted(t) => { field-accepted("band", t); key-handler.focus(); } }
+    Field { r: freq-rect; label: "Freq (Hz)"; value <=> freq-text; accepted(t) => { field-accepted("freq", t); key-handler.focus(); } }
+    Field { r: gain-rect; label: "Gain (dB)"; value <=> gain-text; accepted(t) => { field-accepted("gain", t); key-handler.focus(); } }
+    Field { r: q-rect; label: "Q"; value <=> q-text; accepted(t) => { field-accepted("q", t); key-handler.focus(); } }
 
     // channel row
     for c[i] in channels: Rectangle {
@@ -165,7 +165,13 @@ export component MainWindow inherits Window {
         background: c.selected ? accent-color : panel-color;
         border-radius: 2px;
         Text { text: c.text; color: white; font-size: 14px; }
-        TouchArea { clicked => { channel-clicked(i + 1); } }
+        TouchArea {
+            pointer-event(e) => {
+                if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                    channel-clicked(i + 1);
+                }
+            }
+        }
     }
 
     // status line

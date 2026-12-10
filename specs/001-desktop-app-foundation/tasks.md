@@ -186,7 +186,7 @@ contracts/eq-graph-ui.md (as updated by T028) identically.
 - [X] T059 [US5] {web-ui} Implement `app/tauri/src/metrics.ts` + Rust side: with `OCTAPRO_METRICS_FILE`, append `ready`, per-second `frames` while dragging and `release` (wall ms) lines (research.md C11); vitest for the frame counter (repo `.`).
 - [X] T060 [US5] {slint} Implement prototype B in `app/proto-slint/` (`slint` with `renderer-software`, `backend-winit`; `build.rs`; `ui/app.slint` with top bar, badge, CH selector, graph, readout with band selector, status line; `src/graph.rs` Path commands from `eq-math` incl. HPF/LPF read-only (FR-016), point positions; `src/main.rs` uses `engine-client` like the Tauri shell incl. coalescing, restart-once, metrics hooks; edits only the selected channel (FR-016a); window 1280×800 fixed; `SLINT_BACKEND=winit-software` default) with `#[cfg(test)]` tests in `src/graph.rs` mirroring T057's value rules (repo `.`).
 - [X] T061 [US5] {harness} Add `slint` to `app/vm/build.sh` and write `app/vm/scenarios/eq-common.sh` (contract steps using `geom.py` coordinates; screenshot after each), `eq-web.sh`, `eq-slint.sh` and `eq.expect.json` (tolerances of the contract; CH5 packets addr `0x05b7`; no CH0 packet; all writes MATCH) (repo `.`).
-- [ ] T062 [US5] {harness} Build `tauri` and `slint` in the VM one at a time (`cargo clean -p` between if free disk < 3 GiB) and run `eq-web` and `eq-slint`; fix defects with regression tests; both PASS with screenshots (repo `.`).
+- [X] T062 [US5] {harness} Build `tauri` and `slint` in the VM one at a time (`cargo clean -p` between if free disk < 3 GiB) and run `eq-web` and `eq-slint`; fix defects with regression tests; both PASS with screenshots (repo `.`).
 
 ---
 
