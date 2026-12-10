@@ -375,6 +375,28 @@ impl EngineClient {
         });
     }
 
+    /// Keep the device connected: once a second, when the engine reports `disconnected`
+    /// (start, unplug, engine restart), connect again and subscribe to knob/connection events.
+    /// Stops when the client shuts down.
+    pub fn supervise(&self, transport: &str) {
+        let me = self.clone();
+        let transport = transport.to_string();
+        thread::spawn(move || {
+            while !me.shared.shutting_down.load(Ordering::SeqCst) {
+                let state = me
+                    .call("device.status", json!({}))
+                    .ok()
+                    .and_then(|v| v["state"].as_str().map(str::to_owned));
+                if state.as_deref() == Some("disconnected")
+                    && me.connect(&transport).is_ok()
+                {
+                    let _ = me.subscribe(&["knob", "connection"]);
+                }
+                thread::sleep(Duration::from_millis(1000));
+            }
+        });
+    }
+
     /// `engine.shutdown`, then kill the process if it has not exited within the grace period.
     pub fn shutdown(&self) {
         let s = &self.shared;

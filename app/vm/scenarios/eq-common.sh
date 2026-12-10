@@ -1,0 +1,60 @@
+# eq-common.sh — shared steps of the eq-web / eq-slint scenarios (sourced; runs INSIDE the guest).
+# Contract: specs/001-desktop-app-foundation/contracts/vm-harness.md "Scenarios". All pixel
+# coordinates come from geom.py (app/shared/layout.json); the shim's replay table has bands at
+# 50 Hz (5), 100 Hz (8), 250 Hz (12) and 1600 Hz (20), all at 0 dB, Q 1.0, on every channel.
+. "$OCTAPRO_HOME/app/vm/guest-lib.sh"
+ENGINE=$OCTAPRO_HOME/app/engine/dist/octapro-engine/octapro-engine
+
+xy() { python3 "$GEOM" "$@"; }
+
+# drag_args <x0> <y0> <x1> <y1> : xdotool chain for press, 8 interpolated moves, release
+drag_args() {
+  local x0=$1 y0=$2 x1=$3 y1=$4 i
+  printf '%s\n' mousemove "$x0" "$y0" sleep 0.15 mousedown 1 sleep 0.15
+  for i in 1 2 3 4 5 6 7 8; do
+    printf '%s\n' mousemove "$(( x0 + (x1 - x0) * i / 8 ))" "$(( y0 + (y1 - y0) * i / 8 ))" sleep 0.06
+  done
+  printf '%s\n' sleep 0.15 mouseup 1
+}
+
+drag_band() { # label shot freq gain freq2 gain2
+  read -r x0 y0 < <(xy point --freq "$3" --gain "$4")
+  read -r x1 y1 < <(xy point --freq "$5" --gain "$6")
+  mapfile -t args < <(drag_args "$x0" "$y0" "$x1" "$y1")
+  WAIT=1.5 "$ACT" "$1" "$2" -- "${args[@]}"
+}
+
+launch_and_wait() { # command... ; waits for window and green badge, then CH1 to be drawn
+  "$@" >"$RUN/app.log" 2>&1 &
+  APP=$!
+  wid=$(wait_window 'OctaPro \(prototype' 20) || { note "FAIL: no window"; return 1; }
+  xdotool windowmove "$wid" 0 0 2>/dev/null
+  wait_badge "$GREEN" 10 >/dev/null || { "$ACT" "badge not green" fail; note "FAIL: badge not green"; return 1; }
+  sleep 1.5
+}
+
+eq_steps() {
+  "$ACT" "open: CH1 graph drawn" open || return 1
+
+  read -r px py < <(xy point --freq 250 --gain 0)
+  "$ACT" "select band 12" select12 -- mousemove "$px" "$py" click 1 || return 1
+
+  drag_band "drag band 12 up 3 dB" drag12 250 0 250 3 || return 1
+
+  # band 20: 1600 Hz -> one third of an octave to the right (2016 Hz)
+  drag_band "drag band 20 right 1/3 octave" drag20 1600 0 2016 0 || return 1
+
+  read -r px py < <(xy point --freq 50 --gain 0)
+  "$ACT" "select band 5" select5 -- mousemove "$px" "$py" click 1 || return 1
+  "$ACT" "wheel x3 on band 5 (Q up)" wheel5 -- mousemove "$px" "$py" click 4 sleep 0.3 click 4 sleep 0.3 click 4 || return 1
+
+  read -r gx gy < <(xy field gain)
+  "$ACT" "type gain -4.5 into the readout" typegain -- mousemove "$gx" "$gy" click --repeat 3 --delay 80 1 \
+    key ctrl+a type --delay 60 -- "-4.5" key Return || return 1
+
+  read -r cx cy < <(xy channel 5)
+  "$ACT" "switch to CH5" ch5 -- mousemove "$cx" "$cy" click 1 || return 1
+  sleep 1.0
+
+  drag_band "drag CH5 band 8 down 6 dB" drag8 100 0 100 -6 || return 1
+}

@@ -4,7 +4,6 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
 
 use engine_client::{default_engine_path, ClientConfig, EngineClient, Error, Event};
 use serde_json::{json, Value};
@@ -123,14 +122,6 @@ fn engine_program(app: &tauri::AppHandle) -> PathBuf {
     default_engine_path()
 }
 
-/// Connect the device and subscribe; used at start, after an engine restart and by the
-/// reconnect loop.
-fn connect_and_subscribe(c: &EngineClient, transport: &str) -> Result<(), Error> {
-    c.connect(transport)?;
-    c.subscribe(&["knob", "connection"])?;
-    Ok(())
-}
-
 fn start_engine(app: tauri::AppHandle) {
     let transport = std::env::var("OCTAPRO_TRANSPORT").unwrap_or_else(|_| "usb".into());
     let (client, rx) = match EngineClient::spawn(ClientConfig::new(engine_program(&app))) {
@@ -147,32 +138,15 @@ fn start_engine(app: tauri::AppHandle) {
     let hello = client.hello();
     let _ = app.emit("engine-event", json!({"kind": "hello", "hello": hello}));
 
-    // Event forwarder (also reconnects after an engine restart).
-    let (a, c, t) = (app.clone(), client.clone(), transport.clone());
+    // Event forwarder.
+    let a = app.clone();
     thread::spawn(move || {
         for ev in rx {
             let _ = a.emit("engine-event", event_json(&ev));
-            if matches!(ev, Event::Restarted) {
-                let _ = connect_and_subscribe(&c, &t);
-            }
         }
     });
-
-    // Reconnect loop: whenever the engine reports disconnected, try again once a second.
-    let (a, c, t) = (app, client, transport);
-    thread::spawn(move || loop {
-        let state = c
-            .call("device.status", json!({}))
-            .ok()
-            .and_then(|v| v["state"].as_str().map(str::to_owned));
-        if state.as_deref() == Some("disconnected") {
-            let _ = connect_and_subscribe(&c, &t);
-        }
-        if a.get_webview_window("main").is_none() {
-            return;
-        }
-        thread::sleep(Duration::from_millis(1000));
-    });
+    // Connects at start and again after an unplug or an engine restart.
+    client.supervise(&transport);
 }
 
 fn main() {

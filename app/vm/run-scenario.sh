@@ -18,6 +18,7 @@ rc=${PIPESTATUS[0]}
 vm_ssh "tar -C ~/run/$run_id/$name -cf - ." | tar -xf - -C "$dest"
 python3 "$here/mksummary.py" "$dest" "$run_id" "$name" "$rc" "$(sed -n 's/^# target: *//p' "$here/scenarios/$name.sh" | head -1)"
 expect=$here/scenarios/$name.expect.json
+[ -f "$expect" ] || expect=$here/scenarios/${name%%-*}.expect.json
 if [ -f "$expect" ]; then
   (cd "$OCTAPRO_REPO_ROOT" && uv run --quiet python "$here/check_packets.py" "$dest" "$expect") || rc=1
 fi

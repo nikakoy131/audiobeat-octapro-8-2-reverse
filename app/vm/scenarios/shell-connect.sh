@@ -13,7 +13,7 @@ SHIM=$OCTAPRO_HOME/app/vm/shim.sh
 env OCTAPRO_TRANSPORT=hid OCTAPRO_ENGINE="$ENGINE" WEBKIT_DISABLE_DMABUF_RENDERER=1 \
   LIBGL_ALWAYS_SOFTWARE=1 "$BIN" >"$RUN/app.log" 2>&1 &
 APP=$!
-wid=$(wait_window 'OctaPro' 15) || { note "FAIL: no window"; exit 1; }
+wid=$(wait_window 'OctaPro \(prototype' 15) || { note "FAIL: no window"; exit 1; }
 xdotool windowmove "$wid" 0 0 2>/dev/null
 t=$(wait_badge "$GREEN" 3) || { "$ACT" "badge not green" fail; note "FAIL: badge not green within 3 s"; exit 1; }
 note "badge green after $t s"
@@ -39,8 +39,8 @@ t=$(wait_badge "$GREEN" 15) || { "$ACT" "badge not green after engine restart" f
 note "engine restarted (pid $old -> $new), badge green after $t s"
 "$ACT" "engine killed and restarted: badge green" restarted || exit 1
 
-xdotool windowclose "$wid" 2>/dev/null || xdotool key --window "$wid" alt+F4
+python3 "$OCTAPRO_HOME/app/vm/wm_close.py" "$wid"
 for _ in $(seq 1 15); do pgrep -f 'dist/octapro-engine/octapro-engine' >/dev/null || break; sleep 0.2; done
-pgrep -f 'dist/octapro-engine/octapro-engine' >/dev/null && { note "FAIL: engine still running 3 s after close"; kill "$APP" 2>/dev/null; exit 1; }
+pgrep -f 'dist/octapro-engine/octapro-engine' >/dev/null && { ps -eo pid,ppid,stat,cmd | grep -E "octapro|Xvfb" | grep -v grep >"$RUN/ps-after-close.txt"; note "FAIL: engine still running 3 s after close"; kill "$APP" 2>/dev/null; exit 1; }
 note "no engine process after window close"
 "$ACT" "window closed: no engine process" closed || exit 1

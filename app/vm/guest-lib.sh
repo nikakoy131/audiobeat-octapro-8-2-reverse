@@ -25,7 +25,7 @@ print(r["x"] + 4, r["y"] + r["h"] // 2)
 PY
 )
   read -r px py <<<"$rect"
-  import -window root -crop 6x6+$((px-3))+$((py-3)) +repage "$RUN/badge-probe.png" 2>/dev/null || return 1
+  import -window root -crop 6x6+$((px-3))+$((py-3)) +repage -depth 8 -define png:color-type=2 "$RUN/badge-probe.png" 2>/dev/null || return 1
   python3 "$PIXEL" "$RUN/badge-probe.png" 3 3 --expect "$1" --tol 24 >/dev/null
 }
 
