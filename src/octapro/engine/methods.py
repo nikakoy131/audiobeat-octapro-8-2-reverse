@@ -12,6 +12,7 @@ from typing import Any
 
 from octapro import __version__
 from octapro.engine import API_VERSION, rpc, serialize
+from octapro.engine.poller import Poller
 from octapro.errors import DeviceNotFound, TransportTimeout, UnsupportedTransport
 from octapro.logging import warn_unknown
 from octapro.protocol import packet as P
@@ -109,7 +110,10 @@ class EngineCore:
         self,
         writer: rpc.MessageWriter | None = None,
         transport_factory: TransportFactory = default_factory,
+        poll_interval_s: float | None = None,
     ) -> None:
+        self._poll_interval = poll_interval_s
+        self._poller: Poller | None = None
         self.writer = writer
         self.stop_requested = False
         self._factory = transport_factory
@@ -154,6 +158,7 @@ class EngineCore:
 
     def close(self) -> None:
         """Release the device (also on engine exit)."""
+        self._on_disconnecting()  # stop the poller before taking the lock (it needs it)
         with self._lock:
             self._drop_transport()
             self._state = "disconnected"
@@ -233,6 +238,7 @@ class EngineCore:
         return fw or None
 
     def disconnect(self, params: Params) -> Params:
+        self._on_disconnecting()
         with self._lock:
             was = self._state
             self._drop_transport()
@@ -256,12 +262,30 @@ class EngineCore:
             return {"state": self._state, "transport": self._kind if self._state != "disconnected"
                     else None, "api_version": API_VERSION, "device_count": self._device_count}
 
-    # hooks for the poller (added in a later task)
+    # --- poller (keepalive + knob events; the engine never calls start_keepalive) ---------
+
     def _on_connected(self) -> None:
-        pass
+        t = self._transport
+        interval = self._poll_interval
+        if interval is None:
+            interval = getattr(t, "keepalive_interval_s", 0.45)
+        self._poller = Poller(self._xact, self.emit, interval, lambda: set(self.topics),
+                              self._lost)
+        self._poller.start()
 
     def _on_disconnecting(self) -> None:
-        pass
+        p, self._poller = self._poller, None
+        if p is not None:
+            p.stop()
+
+    def _lost(self, reason: str) -> None:
+        """Called from the poller thread after repeated keepalive timeouts."""
+        with self._lock:
+            if self._state != "connected":
+                return
+            self._drop_transport()
+            self._state = "disconnected"
+            self._emit_connection("disconnected", reason=reason)
 
     # --- device access ------------------------------------------------------------------
 
@@ -367,4 +391,7 @@ class EngineCore:
         return {"topics": list(topics)}
 
     def _on_subscribed(self) -> None:
-        pass
+        p = self._poller
+        if p is not None:
+            p.reset()
+            p.tick()  # emit the current knob state right away
