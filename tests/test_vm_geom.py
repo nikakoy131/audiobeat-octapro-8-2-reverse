@@ -1,6 +1,7 @@
 """Offline tests for app/vm/geom.py (pixel coordinates from app/shared/layout.json)."""
 
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -15,15 +16,28 @@ LAYOUT = json.loads((ROOT / "app" / "shared" / "layout.json").read_text())
 PLOT = LAYOUT["plot"]
 
 
-def test_freq_edges_and_middle():
-    assert geom.freq_to_x(20) == pytest.approx(PLOT["x0"])
-    assert geom.freq_to_x(20000) == pytest.approx(PLOT["x0"] + PLOT["w"])
-    # 1 kHz is log10(50)/log10(1000) of the width
-    assert geom.freq_to_x(1000) == pytest.approx(PLOT["x0"] + PLOT["w"] * 0.5663, abs=0.5)
+AXIS = LAYOUT["axis"]
 
 
-def test_freq_clamps_to_right_edge():
-    assert geom.freq_to_x(20600) == pytest.approx(PLOT["x0"] + PLOT["w"])
+def test_axis_matches_original_proportions():
+    # the original shows ~10.6 Hz .. ~28.5 kHz; 20 Hz sits inside the left edge, 20 kHz inside
+    # the right edge, about 290 px per decade at the prototype scale
+    px_per_decade = PLOT["w"] / math.log10(AXIS["freq_max_hz"] / AXIS["freq_min_hz"])
+    assert px_per_decade == pytest.approx(290, rel=0.02)
+    assert geom.freq_to_x(20) - PLOT["x0"] == pytest.approx(80, abs=4)
+    assert PLOT["x0"] + PLOT["w"] - geom.freq_to_x(20000) == pytest.approx(45, abs=4)
+
+
+def test_freq_axis_ends_and_decades():
+    x20, x200 = geom.freq_to_x(20), geom.freq_to_x(200)
+    assert x200 - x20 == pytest.approx(PLOT["w"] / math.log10(AXIS["freq_max_hz"]
+                                       / AXIS["freq_min_hz"]), rel=1e-6)
+    assert geom.freq_to_x(1000) == pytest.approx(x20 + 1.69897 * (x200 - x20), abs=0.5)
+
+
+def test_freq_clamps_to_parameter_range():
+    assert geom.freq_to_x(20600) == geom.freq_to_x(99999)
+    assert geom.freq_to_x(5) == geom.freq_to_x(20)
 
 
 def test_gain_rows():
@@ -59,7 +73,7 @@ def test_badge_centre():
 
 
 def test_band_selector_and_fields():
-    ro = LAYOUT["readout"]
+    ro = LAYOUT["readout_fields"]
     px, py = geom.band_prev()
     nx, ny = geom.band_next()
     assert px == ro["band_prev"]["x"] + ro["band_prev"]["w"] // 2

@@ -27,9 +27,9 @@ def _centre(rect: dict) -> tuple[int, int]:
 def freq_to_x(freq: float) -> float:
     lay = _layout()
     p, a = lay["plot"], lay["axis"]
-    f = min(max(freq, a["freq_min_hz"]), a["freq_clamp_hz"])
+    f = min(max(freq, a["param_min_hz"]), a["param_max_hz"])
     frac = math.log10(f / a["freq_min_hz"]) / math.log10(a["freq_max_hz"] / a["freq_min_hz"])
-    return p["x0"] + p["w"] * min(frac, 1.0)
+    return p["x0"] + p["w"] * frac
 
 
 def gain_to_y(gain: float) -> float:
@@ -66,7 +66,7 @@ def badge() -> tuple[int, int]:
 
 
 def field(name: str) -> tuple[int, int]:
-    ro = _layout()["readout"]
+    ro = _layout()["readout_fields"]
     key = f"{name}_field"
     if key not in ro:
         raise ValueError(f"unknown field {name!r}")
@@ -74,11 +74,11 @@ def field(name: str) -> tuple[int, int]:
 
 
 def band_prev() -> tuple[int, int]:
-    return _centre(_layout()["readout"]["band_prev"])
+    return _centre(_layout()["readout_fields"]["band_prev"])
 
 
 def band_next() -> tuple[int, int]:
-    return _centre(_layout()["readout"]["band_next"])
+    return _centre(_layout()["readout_fields"]["band_next"])
 
 
 def main(argv: list[str] | None = None) -> int:
