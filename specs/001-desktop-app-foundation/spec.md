@@ -6,7 +6,7 @@
 
 **Status**: Draft
 
-**Input**: User description: "Cross-platform desktop app for the OctaPro amp (foundation + EQ-graph prototype)." The long-term goal is a fast, small desktop app for macOS, Linux and Windows that reproduces the layout, dark/green look and workflow of the original vendor Windows tuning app (all artwork redrawn by us), built on this project's protocol knowledge. This feature delivers only the foundation and a decision prototype: the device engine that the app will talk to, the emulated-device test path, a minimal app shell, the interactive EQ graph built twice (once per candidate UI technology), automated verification in the local emulator VM, and a decision report for the owner.
+**Input**: User description: "Cross-platform desktop app for the OctaPro amp (foundation + EQ-graph prototype)." The long-term goal is a fast, small desktop app for macOS, Linux and Windows that reproduces the layout, dark/green look and workflow of the original vendor Windows tuning app (all artwork redrawn by us), built on this project's protocol knowledge. This feature delivers only the foundation and a decision prototype, **built for Linux, macOS and Windows but tested on Linux only**: the device engine that the app will talk to, the emulated-device test path, a minimal app shell, a screenshot reference of the original app's screens (captured in the existing VM, kept local), the interactive EQ graph built twice (once per candidate UI technology), automated verification in the existing local emulator VM, and a decision report for the owner.
 
 Background facts and the owner's decisions are recorded in [research.md](./research.md), so this folder stands on its own.
 
@@ -16,11 +16,13 @@ Background facts and the owner's decisions are recorded in [research.md](./resea
 
 Answered by the spec agent from the owner's final decisions (non-interactive run).
 
-- Q: Which Windows parts must run in this feature? → A: Only the engine (with the Windows HID access method), packaged for Windows and run under the Windows compatibility layer (wine) in the VM against the emulated amp; the shell and prototypes are built and measured on Linux only.
+- Q: Which Windows and macOS parts are in this feature? → A: (owner corrections, 2026-12-10) Build only: the app shell, both prototypes and the packaged engine are built and bundled for macOS and Windows by a build-only CI matrix using the frameworks' standard build/bundle steps; nothing is tested on macOS or Windows. Tests, VM scenarios and screenshots are Linux-only. Hard platform-specific work (Windows HID access method, macOS permissions, udev packaging, signing) is a documented follow-up. Wine in the VM is used only to run the original vendor app as a UI reference.
 - Q: Should the EQ graph also show the channel's high-pass/low-pass crossover? → A: Yes, read-only: the drawn curve includes the channel's HPF/LPF as read from the amp; dragging crossover points is a later feature.
 - Q: Should EQ edits follow channel link or bridge settings? → A: No; the prototype edits exactly the selected channel. Link/bridge behaviour is a later feature.
 - Q: Which message format does the engine use? → A: JSON-RPC 2.0, one JSON object per line on standard input/output, with a separate format version number reported by the version request.
 - Q: Where are the prototype metrics measured so the two are comparable? → A: Both in the same VM on the same virtual screen (software rendering), same scripted scenario; bundle sizes are measured from the Linux release builds.
+- Q: Does this feature provision or build the VM? → A: No (owner correction). The existing local QEMU VM already has the emulated amp and wine; the harness is a thin start/sync/run wrapper. Build tools for our own app may be installed inside it only if missing; without network that step needs the owner.
+- Q: What is the VM used for? → A: Exactly two things: (a) run our app on Linux against the emulated amp and take screenshots; (b) run the original vendor app under wine against the emulated amp and screenshot every screen, tab and dialog as a local-only UI reference for the clone.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -43,11 +45,11 @@ The future desktop app must not reimplement the amp protocol. Instead, the exist
 
 ---
 
-### User Story 2 - The engine can talk to the emulated amp and to the Windows HID stack (Priority: P1)
+### User Story 2 - The engine can talk to the emulated amp through the Linux HID layer (Priority: P1)
 
-The project tests everything against an emulated amp in a local virtual machine. That emulator appears to the operating system as a HID device node, which the current USB access method cannot see. The engine needs a second, selectable way to reach the device through the operating system's HID layer. The same method is what Windows needs, because on Windows the operating system's built-in HID driver owns the amp's control interface (the vendor app uses it; no driver replacement is ever installed).
+The project tests everything against an emulated amp in a local virtual machine. That emulator appears to the operating system as a HID device node, which the current USB access method cannot see. The engine needs a second, selectable way to reach the device through the Linux HID layer (HID device nodes). The same idea is what Windows will need later (the built-in Windows HID driver owns the amp's control interface); that Windows variant is a documented follow-up, not part of this feature.
 
-**Why this priority**: Without it nothing in this feature can be verified end to end, and Windows cannot be supported later.
+**Why this priority**: Without it nothing in this feature can be verified end to end.
 
 **Independent Test**: Unit tests with a fake HID device layer (offline) prove the framing (report ID, 256-byte payload, request/response pairing, timeouts); an emulator run in the VM proves a real read and write round-trip.
 
@@ -56,13 +58,12 @@ The project tests everything against an emulated amp in a local virtual machine.
 1. **Given** the configuration selects the HID-layer access method, **When** the engine connects, **Then** it finds the amp's control interface by vendor/product ID and interface/usage (not the media-key interface), sends the mandatory session-open packet and reports "connected".
 2. **Given** the emulated amp is running in the VM, **When** the CLI or engine reads channel 1 through the HID-layer method, **Then** the decoded block matches what the emulator serves.
 3. **Given** no matching device, **When** the engine connects, **Then** it reports "device not found" without crashing.
-4. **Given** the engine runs on Windows (exercised under a Windows compatibility layer with the emulator), **When** it connects and reads, **Then** it uses only the operating system's built-in HID functions.
 
 ---
 
 ### User Story 3 - The engine ships as one small, self-contained program (Priority: P1)
 
-The app must bundle the engine so users do not install a language runtime. The engine is packaged as a self-contained program per operating system, and its size and start time are measured.
+The app must bundle the engine so users do not install a language runtime. The engine is packaged as a self-contained program; it is built for all three operating systems (macOS and Windows by build-only CI jobs) and tested and measured on Linux.
 
 **Why this priority**: The owner's main goals are "fast" and "small"; the packaged engine is the largest single part of the bundle.
 
@@ -72,6 +73,22 @@ The app must bundle the engine so users do not install a language runtime. The e
 
 1. **Given** a clean build machine, **When** the packaging command runs, **Then** a self-contained engine is produced that answers a version request without any installed language runtime.
 2. **Given** the packaged engine, **When** the measurement script runs, **Then** it records size on disk, compressed size, time to first reply and resident memory in a machine-readable file.
+
+---
+
+### User Story 8 - Screenshot reference of the original app (Priority: P2)
+
+To copy the original app's layout faithfully without copying any of its files, the original vendor Windows app is run under wine in the existing VM against the emulated amp, and a script walks through every screen, tab and dialog, taking a screenshot of each. The screenshots are proprietary and stay in a local-only, git-ignored folder. For each screen a short written analysis (words only: regions, controls, order, sizes and colours in plain terms) is added to the feature folder and feeds the shared UI layout contract.
+
+**Why this priority**: The prototypes' layout depends on it, so it runs before them; it is not needed by the engine work.
+
+**Independent Test**: Run the walk scenario in the VM: it must produce one screenshot per listed screen/tab/dialog in the local-only folder, nothing of it inside the repository's tracked files, and a written analysis entry per screen.
+
+**Acceptance Scenarios**:
+
+1. **Given** the VM with wine, the original app and the emulated amp, **When** the walk scenario runs, **Then** the original app connects to the emulated amp and a screenshot is saved for each screen, channel tab, panel and dialog in the walk list.
+2. **Given** the screenshots, **When** the analysis is written, **Then** each screen has a words-only description and the EQ-graph region measurements used by the UI contract are taken from it.
+3. **Given** the walk finished, **When** the repository is checked, **Then** no screenshot, vendor file or text dump from the original app is tracked or staged.
 
 ---
 
@@ -146,7 +163,7 @@ The owner receives a short report comparing the two EQ-graph prototypes: bundle 
 
 - The amp (or emulator) disappears mid-drag: writes fail with a "disconnected" event; the graph keeps the user's values; on reconnect the graph re-reads the channel rather than replaying stale writes.
 - Two amps attached: the engine uses the configured device index and reports how many were found.
-- On Linux and macOS both access methods may be available; the configured one wins; the default stays the current USB method so the CLI behaviour does not change.
+- On Linux both access methods may be available; the configured one wins; the default stays the current USB method so the CLI behaviour does not change.
 - A packet is not answered within the timeout: the engine reports a timeout error for that request only and keeps the session.
 - The shell starts an engine that speaks an incompatible message-format version: the shell refuses to continue and shows the version mismatch.
 - The engine's output contains a line that is not a valid message (for example a stray log line): the shell ignores it and logs it; engine diagnostics go to a separate stream.
@@ -154,6 +171,8 @@ The owner receives a short report comparing the two EQ-graph prototypes: bundle 
 - Two EQ points dragged onto the same frequency: both remain selectable (the one on top wins the pointer; a band list/selector allows picking the other).
 - Display scaling: the prototype window has a fixed logical size of 1280×800 and renders sharply at any device-pixel ratio; resizable layouts are a later feature.
 - The emulator's log already exists in a place the root-run emulator cannot write: the harness removes or relocates it before starting (known VM gotcha).
+- The original app does not connect on its own: the walk clicks its connection badge once (known VM gotcha); keyboard focus in the original app is unreliable, so the walk uses mouse actions.
+- A dialog of the original app would change the emulated amp's state (for example factory reset or firmware upgrade): the walk only opens such dialogs and cancels them; it never confirms them.
 
 ## Requirements *(mandatory)*
 
@@ -171,14 +190,13 @@ The owner receives a short report comparing the two EQ-graph prototypes: bundle 
 
 **HID-layer access method**
 
-- **FR-008**: The project MUST gain an additional device access method that reaches the amp's control interface through the operating system's HID layer (Linux HID device nodes, Windows built-in HID functions), selectable via the existing transport configuration and the CLI's transport option; the existing USB and Bluetooth methods MUST keep working unchanged and USB MUST remain the default.
+- **FR-008**: The project MUST gain an additional device access method that reaches the amp's control interface through the Linux HID layer (HID device nodes), selectable via the existing transport configuration and the CLI's transport option; the existing USB and Bluetooth methods MUST keep working unchanged and USB MUST remain the default.
 - **FR-009**: The HID-layer method MUST select the control interface (not the media-key interface of the same device) and MUST send the session-open packet on connect, like the USB method.
-- **FR-010**: On Windows the method MUST use only the operating system's built-in HID functions; it MUST NOT require or install any driver replacement.
-- **FR-011**: The configuration file location MUST be defined for Windows as well as Linux and macOS.
+- **FR-010**: The design MUST keep the access method replaceable per operating system so a Windows variant using only the built-in HID functions (never a driver replacement) can be added later; that variant is documented, not built, in this feature.
 
 **Packaged engine**
 
-- **FR-012**: The engine MUST be packaged as a self-contained program that runs without an installed language runtime, for Linux and for Windows (the Windows build produced and run under wine in the VM), with the build steps for macOS written down.
+- **FR-012**: The engine MUST be packaged as a self-contained program that runs without an installed language runtime, built for Linux, macOS and Windows; only the Linux build is run, tested and measured (macOS/Windows builds come from build-only CI jobs).
 - **FR-013**: A measurement step MUST record the packaged engine's size on disk, compressed size, time to first reply and resident memory to a machine-readable file.
 
 **App shell and EQ-graph prototypes**
@@ -193,11 +211,14 @@ The owner receives a short report comparing the two EQ-graph prototypes: bundle 
 
 **Verification and decision**
 
-- **FR-020**: An automated harness MUST run the CLI, the shell and each prototype inside the local emulator VM against the emulated amp on a virtual screen, drive them with scripted input, store screenshots and logs in a git-ignored folder, and compare the emulator's packet log with the expected builder output.
+- **FR-020**: An automated harness, a thin start/sync/run wrapper over the existing local VM (no VM provisioning or image building), MUST run the CLI, the shell and each prototype inside the local emulator VM against the emulated amp on a virtual screen, drive them with scripted input, store screenshots and logs in a git-ignored folder, and compare the emulator's packet log with the expected builder output.
 - **FR-021**: The harness MUST never run the emulator on the host machine; it MUST stop with a clear message when the VM is unavailable.
 - **FR-022**: Size, start time, memory and CPU for both prototypes MUST be measured by script, in the same VM, virtual screen and scripted scenario for both, and written to machine-readable files; the decision report MUST be generated from those files and reference the harness screenshots.
 - **FR-023**: Any step that cannot run without the owner (for example installing packages in the VM when it has no network access) MUST be listed as such and not silently skipped.
 - **FR-024**: All new Python code MUST pass the project's quality gate (lint, types, offline tests); all new app code MUST have its own automated build/test command documented in the feature's quickstart.
+- **FR-027**: A build-only CI matrix (Linux, macOS, Windows) MUST compile and bundle the app shell, both prototypes and the packaged engine with each framework's standard build/bundle steps on native runners; these jobs MUST NOT run tests or scenarios, and MUST NOT require platform-specific implementation work beyond the frameworks' own configuration.
+- **FR-025**: A scripted walk MUST run the original vendor app under wine in the existing VM against the emulated amp and screenshot every screen, channel tab, panel and dialog in a walk list into a local-only, git-ignored folder; dialogs that change device state are only opened and cancelled.
+- **FR-026**: For each walked screen a words-only UI-structure analysis MUST be written to the feature folder; it MUST NOT contain images, copied strings dumps or other vendor material, and the EQ-graph layout numbers in the UI contract MUST be derived from it.
 
 ### Key Entities
 
@@ -205,8 +226,8 @@ The owner receives a short report comparing the two EQ-graph prototypes: bundle 
 - **Request / Reply / Event**: messages on the interface; a request has an ID, a method and parameters; a reply echoes the ID with a result or an error; an event has a name and data and no ID.
 - **Channel state**: decoded state of one output channel (gain, delay, mute, phase, speaker type, HPF/LPF, 31 EQ bands, EQ bypass).
 - **EQ band**: band number 1–31, frequency (Hz), gain (dB), Q.
-- **Access method**: USB (current), HID layer (new; emulator and Windows), Bluetooth (existing, not used by the app in v1).
-- **Scenario run**: one harness execution: name, target (CLI/shell/prototype A/prototype B), screenshots, packet log, comparison result, metrics.
+- **Access method**: USB (current), HID layer (new; Linux, used with the emulator), Bluetooth (existing, not used by the app in v1).
+- **Scenario run**: one harness execution: name, target (CLI/engine/shell/prototype A/prototype B/original app), screenshots, packet log, comparison result, metrics.
 - **Measurement**: metric name, value, unit, target, environment, date.
 
 ## Success Criteria *(mandatory)*
@@ -219,15 +240,16 @@ The owner receives a short report comparing the two EQ-graph prototypes: bundle 
 - **SC-004**: While a point is dragged, the curve visibly follows the pointer without stutter (at least 30 redraws per second measured in the VM) and the amp receives the released value within 100 ms of release.
 - **SC-005**: Idle CPU of each prototype (shell plus engine, connected, no interaction) stays under 3% of one core; memory at idle and while dragging is measured and reported.
 - **SC-006**: Every harness scenario produces at least one screenshot per scripted step and a pass/fail packet comparison; all scenarios pass before the owner is asked for approval.
-- **SC-007**: The decision report compares both prototypes on at least: bundle size, start time, idle memory, memory and CPU while dragging, visual faithfulness (screenshots), build steps per OS; every number traces to a measurement file.
+- **SC-007**: The decision report compares both prototypes on at least: bundle size, start time, idle memory, memory and CPU while dragging, visual faithfulness (screenshots, compared with the original-app reference), build steps on Linux and expected effort for Windows/macOS; every number traces to a measurement file.
+- **SC-009**: The build-only matrix definition covers all three operating systems for the shell, both prototypes and the engine, and passes a static workflow check locally; its first real run happens on the first push the owner approves.
 - **SC-008**: The CLI's existing offline tests stay green and the new code adds offline tests for the HID-layer method, the message interface (golden request/reply files) and the response-curve maths.
 
 ## Assumptions
 
-- **Owner decisions (2026-12-10, final)**: app = desktop shell + the existing Python protocol core as a packaged background engine; a native port of the protocol is deferred. UI technology is undecided between a web UI inside the shell and a native declarative UI toolkit; this feature builds the EQ graph in both and ends with a report. v1 of the full app (later features) is USB only on all three OSes, Bluetooth in v2, no firmware-update screen. Builds are unsigned at first. App code lives in this repository under `app/`. See [research.md](./research.md) for the named technologies.
+- **Owner decisions (2026-12-10, final)**: app = desktop shell + the existing Python protocol core as a packaged background engine; a native port of the protocol is deferred. UI technology is undecided between a web UI inside the shell and a native declarative UI toolkit; this feature builds the EQ graph in both and ends with a report. v1 of the full app (later features) is USB only and is tested on Linux only (owner correction 2026-12-10), Bluetooth in v2, no firmware-update screen. Builds are unsigned at first. App code lives in this repository under `app/`. See [research.md](./research.md) for the named technologies.
 - Only the EQ graph and the connection badge are built here; the other screens (channel strips, crossover panel, routing matrix, delay panel, presets, source panels, options menu) are later features.
-- Installers, code signing, a CI matrix for all three operating systems and a Windows CI runner are later features; this feature builds and measures the shell and prototypes on Linux (host and VM), builds the Windows engine under wine, and documents the macOS build steps. The Windows HID path is exercised under a Windows compatibility layer in the VM only; real Windows hardware testing is recorded as unverified.
+- This feature builds for all three operating systems (macOS/Windows via build-only CI, using only what the frameworks provide) and tests and measures on Linux in the existing VM only. Signing, notarisation, installers polish, udev-rule packaging, macOS permission plumbing, the Windows HID access method and any macOS/Windows testing are later features listed in plan.md.
 - No real amp is connected; all verification uses the emulated amp in the local VM. Hardware behaviour is recorded as unverified until the owner confirms it.
-- Installing build dependencies inside the VM may need network access; if the VM has none, the step is listed as needing the owner.
-- The constitution currently only defines the Python quality gate; amending it for the app's own checks and a Windows CI runner is proposed to the owner, not done here.
+- The existing local VM already has the emulated amp, wine and the original app set up (local-only, outside the repository); it is reused as is. Installing build tools for our own app inside it may need network access; if the VM has none, the step is listed as needing the owner.
+- The constitution currently only defines the Python quality gate; amending it for the app's own checks and build-only macOS/Windows CI jobs is proposed to the owner, not done here.
 - The development machine has 4 cores; heavy builds run one at a time.

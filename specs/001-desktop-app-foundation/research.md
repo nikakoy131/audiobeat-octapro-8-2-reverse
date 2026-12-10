@@ -18,7 +18,7 @@ Nothing here is copied from vendor files; the original UI is described in words 
 | Packet builders `src/octapro/protocol/packet.py` | Every write the vendor app sends (master, gain, delay, mute, phase, bridge, link, speaker type, 31-band EQ, EQ pass/reset, HPF/LPF, source, routing, sensitivity, presets, noise gate), with the vendor app's value ranges (`constants.*_RANGE_*`) and channel-0 safety guards | The engine calls these builders; it never re-encodes packets |
 | Parsers `channel.py` (242-byte block → `ChannelBlock`, `MasterBlock`), `eq.py` (31 × 6-byte bands), `packet.parse_keepalive_knob_vol` / `parse_keepalive_source`, `gain.py`, `knob_vol.db_to_knob`, `dat.py` | Complete | Engine replies and events are built from these |
 | Transports `transport/hid.py` (pyusb, interface 4), `ble.py` (bleak), `base.py` (`Transport` protocol + `KeepaliveMixin` lock/keepalive thread) | USB on Linux/macOS, BLE everywhere | New HID-layer transport plugs into the same factory |
-| Config `config.py` | JSON per user; Linux and macOS paths only; kinds `usb`/`ble` | Add kind `hid` and a Windows path |
+| Config `config.py` | JSON per user; Linux and macOS paths only; kinds `usb`/`ble` | Add kind `hid` (a Windows path is a follow-up) |
 | Tests | 227 offline tests (0.33 s); golden packet bytes in `tests/test_packet.py` | Conformance suite; engine golden tests extend it |
 | Emulator `scripts/uhid_shim.py` + `docs/iface4_report_descriptor.bin` + `docs/replay_table.json` | Fake amp on `/dev/uhid` inside the local QEMU VM | End-to-end target for every scenario |
 | Differential check `scripts/diff_app_capture.py <shim.log> [-v]` | Classifies every logged OUT packet as MATCH / MATCH* / MISMATCH / NO-BUILDER against the builders | Packet comparison step of the VM harness |
@@ -64,15 +64,15 @@ selected band) are built in this feature.
 
 | OS | How the amp's control interface (USB interface 4) is reached | Notes |
 |---|---|---|
-| **Windows** | The **in-box HID class driver** binds interface 4. The vendor app uses `hid.dll` (`HidD_SetOutputReport` / `HidD_GetInputReport`, 257-byte buffers = report ID 0 + 256 bytes) and SetupAPI enumeration. **No WinUSB, no Zadig, no driver install** — replacing the driver would break the vendor app. | Interface 3 (media keys) is also HID with the same VID/PID; pick the vendor usage page `0xFF00` (or `MI_04` in the path). The Python `hidapi` 0.16 wheel has `get_input_report` but **no `send_output_report`**, so use ctypes on `hid.dll` + `setupapi.dll`. Not hardware-verified; pre-test under wine with the emulator. |
+| **Windows** | The **in-box HID class driver** binds interface 4. The vendor app uses `hid.dll` (`HidD_SetOutputReport` / `HidD_GetInputReport`, 257-byte buffers = report ID 0 + 256 bytes) and SetupAPI enumeration. **No WinUSB, no Zadig, no driver install** — replacing the driver would break the vendor app. | Interface 3 (media keys) is also HID with the same VID/PID; pick the vendor usage page `0xFF00` (or `MI_04` in the path). The Python `hidapi` 0.16 wheel has `get_input_report` but **no `send_output_report`**, so use ctypes on `hid.dll` + `setupapi.dll`. Not hardware-verified. **Follow-up feature, not built or tested here** (owner correction). |
 | **Linux** | usbhid does not bind (no interrupt-IN endpoint), so libusb/pyusb as today. | Needs a udev rule (`ATTRS{idVendor}=="8888", ATTRS{idProduct}=="1234", TAG+="uaccess"`) — later installer feature. |
 | **macOS** | Not claimed by IOKit HID → libusb/pyusb works without a kext (verified live 2026-07-04). | Bluetooth (v2) would need `NSBluetoothAlwaysUsageDescription`. |
 | **Browser (WebHID/WebUSB)** | Not viable (WebHID only sees OS-bound interfaces; WebUSB blocks HID class). | |
 
-**Emulator**: the shim creates a **hidraw** node, not a USB device, so libusb cannot see it. Two
-clean test paths, both used here: (1) a Linux hidraw backend (same shape as the Windows backend),
-(2) the Windows build under **wine**, whose `hid.dll` maps to hidraw (this is how the vendor app
-was captured against the shim).
+**Emulator**: the shim creates a **hidraw** node, not a USB device, so libusb cannot see it. This
+feature therefore adds a Linux hidraw backend (the same shape a later Windows backend will have).
+Wine's `hid.dll` also maps to hidraw, which is how the **original vendor app** runs against the
+shim in the VM — used here only to capture UI reference screenshots.
 
 Interface-4 HID report descriptor (from `docs/iface4_report_descriptor.bin`): usage page `0xFF00`,
 usage 1, one 256-byte input report, one 256-byte output report, one 1-byte feature report, **no
@@ -125,6 +125,26 @@ daemon + web UI split), SotF (GPL-3.0, EQ widgets). Biquad maths: RBJ Audio-EQ-C
    ("Waits for the owner").
 7. **Approval**: nothing is pushed or merged without the owner's approval, and only after full
    testing in the VM on the USB emulator with screenshots shown to the owner.
+8. **Corrections (2026-12-10, later the same day)**:
+   - The QEMU VM already exists with the uhid shim and wine installed (local-only notes and image
+     under `vendor/vm` and `vendor/notes`, ssh alias in the local ssh config). Do not provision or
+     build a VM image and do not install wine or the shim; the harness is a thin
+     start/sync/run wrapper. Build tools for our own app (Rust, Node, WebKitGTK, …) may be
+     installed inside the guest only if missing; without network → `needs-owner`.
+   - The VM has exactly two purposes: (a) run **our** app on Linux against the shim and take
+     screenshots; (b) run the **original** vendor Windows app under wine with the shim and
+     screenshot every screen, tab and dialog as a UI reference (local-only, git-ignored, never
+     committed), with a words-only UI-structure analysis per screen feeding the UI contract.
+   - Version 1 is **built for Linux, macOS and Windows but tested on Linux only**. Cross-platform
+     build support is kept wherever the frameworks give it for free: Tauri bundle targets for all
+     three OSes, a GitHub Actions **build-only** matrix (ubuntu, macos, windows) with the standard
+     tauri-action/cargo/npm steps, and a PyInstaller build per OS on its native runner. Build jobs
+     only compile/package: no tests or VM scenarios on macOS/Windows, no wine/Windows VM, no
+     wine-built engine.
+   - Hard platform-specific work — the Windows `hid.dll` ctypes transport, macOS permission
+     plumbing, udev packaging, signing — is a documented follow-up (plan.md).
+   - The constitution amendment proposal may include the build-only macOS/Windows CI jobs (they
+     build, they do not test); the transport bullet does not mention `hid.dll`.
 
 ---
 
@@ -161,22 +181,18 @@ daemon + web UI split), SotF (GPL-3.0, EQ widgets). Biquad maths: RBJ Audio-EQ-C
     declare usage page `0xFF00` (`06 00 ff`); `os.open(O_RDWR)`, `os.write(b"\x00"+payload)`,
     `fcntl.ioctl(fd, HIDIOCGINPUT(257), buf)` with `buf[0]=0`; the ioctl blocks until the device answers; the
     kernel gives up after about 5 s with `EIO`/`ETIMEDOUT` → `TransportTimeout`.
-  - `oshid_windows.py`: ctypes on `setupapi.dll` (`SetupDiGetClassDevsW`,
-    `SetupDiEnumDeviceInterfaces`, `SetupDiGetDeviceInterfaceDetailW`) and `hid.dll`
-    (`HidD_GetHidGuid`, `HidD_GetAttributes`, `HidD_GetPreparsedData`, `HidP_GetCaps`,
-    `HidD_SetOutputReport`, `HidD_GetInputReport`, `HidD_FreePreparsedData`), `kernel32.CreateFileW`.
-    Match VID/PID and caps `UsagePage == 0xFF00` and `OutputReportByteLength == 257`; fall back
-    to `mi_04` in the path. DLLs loaded via `getattr(ctypes, "WinDLL")` only on `win32` so mypy
-    and tests stay clean on Linux/macOS.
+  - Windows backend (`oshid_windows.py`, ctypes on `setupapi.dll` + `hid.dll`, match on caps
+    usage page `0xFF00` / output length 257 or `mi_04`): **follow-up feature F-005, not built in
+    this feature**. The `HidBackend` protocol is shaped so it can be added without changing
+    `HidLayerTransport`.
   - The transport strips the leading report-ID byte from the 257-byte input and returns 256 bytes
     (same shape as `HidTransport.transact`), sends session-open on `open()`.
 - **Selection**: `TransportKind` becomes `usb | ble | hid`; `--transport hid` on the CLI and
   `config set-transport hid`; `transport="hid"` in the engine's `device.connect`. Default stays
-  `usb`. Windows config path: `%APPDATA%\octapro\config.json`.
+  `usb`. (Windows config path `%APPDATA%\octapro\config.json` is part of follow-up F-005.)
 - **Tests**: offline, with a fake backend object (records writes, serves canned inputs) for the
-  transport, and with monkeypatched sysfs (tmp_path tree) and a fake ioctl for the Linux backend;
-  the Windows backend is tested through an injected fake `HidDll`/`SetupApi` facade so the
-  matching and buffer logic run on Linux CI.
+  transport, and with monkeypatched sysfs (tmp_path tree) and a fake ioctl for the Linux backend.
+  On a non-Linux platform `default_backend()` raises a clear "use --transport usb" error.
 - **Alternatives**: `hidapi` Python wheel (no `send_output_report`; `write()` goes to the
   interrupt-OUT path that interface 4 does not have); `hid` crate in a Rust helper (contradicts
   the deferred Rust port).
@@ -196,12 +212,12 @@ daemon + web UI split), SotF (GPL-3.0, EQ widgets). Biquad maths: RBJ Audio-EQ-C
 - **Decision**: PyInstaller **one-dir** build (`app/engine/octapro-engine.spec`, entry
   `octapro.engine.__main__:main`), excluding `bleak`, `typer`, `scapy`, `capstone`, `pefile` and
   test modules; PyInstaller pinned in a new `freeze` dependency group (not installed by plain
-  `uv sync`). Linux build runs in the VM (Debian 13) for the measured artefact; Windows build runs
-  under wine with Windows CPython 3.11 (x64) + PyInstaller in a dedicated wine prefix. One-file
-  mode is measured once for comparison only.
+  `uv sync`). Linux build runs in the VM (Debian 13) for the measured, tested artefact. macOS and
+  Windows builds run the same spec on their native GitHub Actions runners in the build-only matrix
+  (C17); they are produced, not run or tested. One-file mode is measured once for comparison only.
 - **Rationale**: one-dir measured 0.2 s start (one-file unpacks on every launch); excluding the
   research dependencies keeps the size near or below the measured 30 MB.
-- **Measurement**: `app/engine/measure.py` → `metrics/engine-<os>.json` with `size_disk_bytes`,
+- **Measurement**: `app/engine/measure.py` → `metrics/engine-linux.json` with `size_disk_bytes`,
   `size_tgz_bytes`, `first_reply_ms` (median of 5 cold-ish runs of `engine.hello`), `rss_kb`.
 
 ### C6. Shared Rust code
@@ -233,6 +249,9 @@ daemon + web UI split), SotF (GPL-3.0, EQ widgets). Biquad maths: RBJ Audio-EQ-C
   The harness computes band point positions from the band values with the same mapping.
 - **Rationale**: xdotool needs pixel coordinates; keyboard focus is flaky in the VM, so the
   scenarios are mouse-first.
+- **Source of the numbers**: the proportions, order and placement of regions come from the
+  original-app UI reference (C16, `ui-reference.md`); the contract's initial numbers are a
+  placeholder that task T028 updates before any prototype is built.
 
 ### C9. Prototype A — Tauri 2 web UI
 - **Decision**: `app/tauri/` = Vite + TypeScript (no UI framework), canvas 2D for the graph (one
@@ -261,32 +280,45 @@ daemon + web UI split), SotF (GPL-3.0, EQ widgets). Biquad maths: RBJ Audio-EQ-C
   Process-tree RSS/CPU is sampled from `/proc` by the harness (shell + WebKit helper processes +
   engine).
 
-### C12. VM harness
-- **Decision**: all app builds, app checks and all scenarios run **inside the local QEMU VM**
-  (Debian 13, existing image in the local-only `vendor/vm/`), driven from the host by scripts in
-  `app/vm/`. Host stays clean (no system packages installed on the host). Config by env with local
-  defaults: `OCTAPRO_VM_DIR` (default `vendor/vm`), `OCTAPRO_VM_SSH_CONFIG`
-  (`$OCTAPRO_VM_DIR/ssh_config`), `OCTAPRO_VM_HOST` (the alias in that ssh config). Outputs to the
-  git-ignored `app/vm/out/<run-id>/<scenario>/` (screenshots `NN-step.png`, `shim.log`,
-  `packets.txt`, `summary.json`, metrics JSON).
-- **Known gotchas carried over** (from the earlier vendor-app diff session): start Xvfb first
-  (`:99`, 1600×1000×24), start the shim as root **with the project venv's python** (then the
-  `scapy` import in `pair_pcap_requests_responses.py` resolves; otherwise a stub `scapy/all.py`
-  is needed on its path), never pre-create the shim log under `/tmp` (root cannot write a
-  user-owned file there; the harness writes it under the run folder and deletes stale copies),
-  `chmod 666 /dev/hidraw*` after the node appears, keyboard focus is flaky (click into the target
-  first, prefer mouse actions, `xdotool windowactivate --sync`).
-- **Never** run the shim on the host; never touch other VMs on the host; the harness only
-  starts/stops the QEMU process it started (own pidfile).
-- **VM sizing**: 2 vCPU, 4 GiB RAM (Rust builds), one heavy job at a time; disk image is 16 GiB
-  virtual (enough for rustup + node + two release targets; `cargo clean` between prototypes if
-  free space < 3 GiB).
-- **Packages installed in the VM** (needs network from the VM; if absent → `needs-owner`):
-  apt `build-essential pkg-config curl file libssl-dev libwebkit2gtk-4.1-dev librsvg2-dev
-  libxdo-dev libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev
-  libwayland-dev xvfb xdotool imagemagick xterm nodejs npm wine wine64 python3-venv rsync`;
-  user-local `rustup` (stable) and `uv`; Windows CPython 3.11 x64 installer from python.org into
-  the wine prefix `~/.wine-engine` (win64).
+### C12. VM harness (thin wrapper over the existing VM)
+- **Decision**: reuse the existing local QEMU VM **as is** (Debian 13; image, ssh key and ssh config
+  in the local-only `vendor/vm/`; earlier session notes in `vendor/notes/app_diff_2026-12-09/`).
+  The VM already has the uhid shim files, wine (32-bit prefix `~/.wine`) and the original vendor
+  app under `~/lab/`. No VM image building, no wine or shim installation. Host-side scripts in
+  `app/vm/` only: start/stop the VM, sync the working tree, run a scenario, copy results back.
+  Config by env with local defaults: `OCTAPRO_VM_DIR` [`vendor/vm`], `OCTAPRO_VM_SSH_CONFIG`
+  [`$OCTAPRO_VM_DIR/ssh_config`], `OCTAPRO_VM_HOST` [`fwlab`], `OCTAPRO_VM_LAB` [`~/lab`, in the
+  guest], `OCTAPRO_VM_VENDOR_APP` [first `*.exe` in `$OCTAPRO_VM_LAB`], `OCTAPRO_VM_WINEPREFIX`
+  [`~/.wine`]. Outputs to the git-ignored `app/vm/out/<run-id>/<scenario>/` (screenshots
+  `NN-step.png`, `shim.log`, `packets.txt`, `summary.json`, metrics JSON).
+- **Purposes (exactly two)**: (a) run our app (CLI, engine, shell, prototypes) on Linux against the
+  shim with screenshots; (b) run the original vendor app under wine against the shim and capture
+  the UI reference (C16).
+- **Shim**: the harness runs the repo's synced `scripts/uhid_shim.py` (it needs the new
+  `--ms-timestamps` option) as root with the guest's `python3` and `PYTHONPATH=$OCTAPRO_VM_LAB`
+  (the existing stub `scapy/all.py` there satisfies the import in
+  `pair_pcap_requests_responses.py`), with `docs/iface4_report_descriptor.bin` and
+  `docs/replay_table.json` from the synced tree.
+- **Known gotchas carried over**: start Xvfb first (`:99`, 1600×1000×24); never pre-create the shim
+  log under `/tmp` (root cannot write a user-owned file there; the harness writes it under the run
+  folder and deletes stale copies); `chmod 666 /dev/hidraw*` after the node appears; the original
+  app must be clicked on its "Disconnect" badge once to connect; its EQ sliders send only on
+  keyboard arrows; keyboard focus is flaky (click first, prefer mouse actions,
+  `xdotool windowactivate --sync`).
+- **Never** run the shim on the host; never touch other VMs on the host (another unrelated QEMU VM
+  runs there); `vm.sh` only starts/stops the QEMU process it started (own pidfile) and is a
+  no-op when ssh already answers.
+- **Guest prerequisites for our app** (`app/vm/doctor.sh`): checks what is present (python3 +
+  venv/pip, Xvfb, xdotool, ImageMagick `import`, xterm, wine, shim files, original app, Rust,
+  Node/npm, WebKitGTK 4.1 dev, Slint system libs) and installs only what is **missing for our own
+  app's build/run**: apt `build-essential pkg-config curl file libssl-dev libwebkit2gtk-4.1-dev
+  librsvg2-dev libxdo-dev libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev
+  libx11-xcb-dev nodejs npm python3-venv rsync` (+ `xdotool imagemagick xterm xvfb` only if
+  absent), user-local `rustup` stable, a guest venv `~/octapro/.venv-vm` with
+  `pip install -e . pyinstaller`. No network → exit 3, `needs-owner`.
+- **VM sizing**: as configured today; if Rust builds run out of memory, `vm.sh` accepts
+  `OCTAPRO_VM_RAM`/`OCTAPRO_VM_CPUS` overrides (defaults 4096 MiB / 2) — one heavy job at a time;
+  `cargo clean` between prototypes if free disk < 3 GiB.
 
 ### C13. Packet comparison
 - **Decision**: `app/vm/check_packets.py` runs `scripts/diff_app_capture.py` on the scenario's shim
@@ -303,7 +335,47 @@ daemon + web UI split), SotF (GPL-3.0, EQ widgets). Biquad maths: RBJ Audio-EQ-C
   the git-ignored output folder and are referenced by relative path; the root agent shows them to
   the owner.
 
-### C15. Things recorded as unverified
-- Windows `hid.dll` path on real Windows with real hardware (only wine + emulator here).
+### C15. Things recorded as unverified / deferred
+- Windows: built by CI only; never run or tested here; `hid.dll` transport is a follow-up.
+- macOS: built by CI only; never run or tested here; permissions/notarisation are follow-ups.
 - DSP sample rate (48 kHz) and odd-order LR curves used for drawing.
-- macOS build of shell/prototypes (steps documented only).
+
+### C17. Build-only CI matrix (macOS, Windows, Linux)
+- **Decision**: new workflow `.github/workflows/app-build.yml`, trigger on push/PR touching `app/`,
+  `src/`, `pyproject.toml`; matrix `ubuntu-22.04`, `macos-latest`, `windows-latest`; steps only
+  from the frameworks' own tooling: checkout, `astral-sh/setup-uv`, `uv sync --group freeze`,
+  `uv run pyinstaller app/engine/octapro-engine.spec` (engine one-dir per OS), `actions/setup-node`
+  + `npm ci` in `app/tauri`, `dtolnay/rust-toolchain@stable`, Linux-only apt deps for WebKitGTK,
+  `tauri-apps/tauri-action` (or `npm run tauri build`) for prototype A with the bundle targets of
+  `tauri.conf.json` (`deb`, `appimage`, `dmg`/`app`, `msi`/`nsis`), `cargo build --release -p
+  proto-slint` for prototype B, `actions/upload-artifact` for the outputs. **No test step, no
+  scenario, no signing** in this workflow. The existing `ci.yml` (Python gate, ubuntu + macOS) is
+  unchanged.
+- **Local verification**: the workflow cannot run before a push (the owner approves pushes), so
+  locally it is checked with `actionlint` (downloaded binary) and a Python test that reads the
+  YAML as text and asserts the matrix, the absence of test steps and the artefact names. Its first real run
+  is the first approved push; failures there are fixed in a follow-up commit on the same branch.
+- **Tauri config**: `bundle.targets: "all"`; Windows/macOS-specific keys only where the bundler
+  requires them (identifier, icons drawn by us). The engine resource is resolved per OS
+  (`octapro-engine` / `octapro-engine.exe`).
+- **Not included** (follow-ups): signing/notarisation, the Windows HID transport (so the Windows
+  engine starts but cannot reach an amp yet), macOS USB/Bluetooth permission plumbing, udev rule.
+
+### C16. Original-app UI reference (VM purpose b)
+- **Decision**: scenario `ref-original` runs the original vendor app under wine
+  (`$OCTAPRO_VM_WINEPREFIX`, `WINEARCH=win32`) against the shim on Xvfb, clicks the badge to
+  connect, and walks a scripted list (`app/vm/ref/walk.json`: step name + xdotool actions +
+  "cancel" actions) through every screen, channel tab, panel, drop-down and dialog, taking one
+  screenshot per step. Dialogs that change device state (factory reset, firmware upgrade, preset
+  save, bridge) are opened and **cancelled**, never confirmed. Coordinates in `walk.json` are
+  plain numbers (not vendor material) and are found by looking at the first screenshots.
+- **Storage**: screenshots go to `app/vm/out/ui-reference/<run_id>/` (git-ignored, local-only,
+  proprietary — never committed, never published). A check (`app/vm/assert_untracked.sh`) fails
+  if any file under `app/vm/out/` is tracked or staged.
+- **Analysis**: `specs/001-desktop-app-foundation/ui-reference.md` (committed) — per screen a
+  words-only description: regions, controls, order, approximate proportions of the 1600×1000
+  capture, colours in plain words/our own hex approximations; no images, no copied strings dumps.
+  The EQ-graph section produces the numbers written into `app/shared/layout.json` and
+  [contracts/eq-graph-ui.md](./contracts/eq-graph-ui.md).
+- **Rationale**: faithful clone of layout and workflow without copying proprietary assets.
+

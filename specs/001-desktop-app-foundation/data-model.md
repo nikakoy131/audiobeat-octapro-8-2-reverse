@@ -23,8 +23,8 @@ disconnected ─────────────► connecting ────�
 ## Entities
 
 ### TransportKind
-`"usb" | "hid" | "ble" | "fake"`. `usb` default (pyusb). `hid` = OS HID layer (Linux hidraw,
-Windows hid.dll). `ble` exists in the CLI but the engine rejects it in this feature
+`"usb" | "hid" | "ble" | "fake"`. `usb` default (pyusb). `hid` = OS HID layer (Linux hidraw in this
+feature; a Windows hid.dll backend is a follow-up). `ble` exists in the CLI but the engine rejects it in this feature
 (`UNSUPPORTED_TRANSPORT`, -32007) — v1 app is USB only. `fake` = in-memory amp; never persisted.
 
 ### Request / Reply / Event (JSON-RPC 2.0)
@@ -86,7 +86,7 @@ sent (works while disconnected).
 |---|---|
 | `run_id` | str (UTC timestamp) |
 | `scenario` | str |
-| `target` | `"cli" \| "engine-linux" \| "engine-wine" \| "shell" \| "proto-web" \| "proto-slint"` |
+| `target` | `"none" \| "cli" \| "engine-linux" \| "shell" \| "proto-web" \| "proto-slint" \| "original-app"` |
 | `steps` | list of `{n, name, screenshot, ok, note}` |
 | `packet_check` | `{match, match_star, mismatch, no_builder, expectations: [{name, ok, detail}]}` |
 | `result` | `"pass" \| "fail"` |

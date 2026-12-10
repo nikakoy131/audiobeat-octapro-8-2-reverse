@@ -4,6 +4,13 @@ Both prototypes MUST implement exactly this geometry, behaviour and look so the 
 drive them with the same pixel coordinates and the decision report compares like with like.
 The numbers live in `app/shared/layout.json` (single source); this file explains them.
 
+**Origin of the numbers**: the values below are the initial plan. Before any prototype is built,
+the original-app UI reference (`ui-reference.md`, research.md C16) is captured and analysed, and
+the region order, proportions and EQ-graph details here and in `layout.json` are updated to
+follow it (scaled to the 1280×800 prototype window). The update is recorded in a "Changes from
+the UI reference" list at the end of this file. Behaviour rules below stay as written unless the
+reference shows the original behaves differently; any such difference is noted there too.
+
 ## Window and regions (logical pixels, scale factor 1, default window 1280×800, not resizable
 in the prototype)
 

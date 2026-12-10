@@ -26,22 +26,35 @@ Expected: three result lines (plus `event.connection` lines); `api_version` is 1
 CLI over the new HID-layer method (only meaningful in the VM): `octaproctl --transport hid read
 channel 1`.
 
-## 2. VM (emulated amp)
+## 2. Existing VM (emulated amp) — Linux only
+
+The VM already exists with the shim and wine; nothing is provisioned.
 
 ```bash
-app/vm/vm.sh start          # boots the local QEMU VM (local-only image under vendor/vm)
+app/vm/vm.sh start          # no-op if the existing VM already answers on ssh
 app/vm/sync.sh
-app/vm/provision.sh         # first time only; exit 3 = VM has no network → owner must fix
-app/vm/build.sh all         # engine-linux, engine-windows, tauri, slint (sequential)
+app/vm/doctor.sh            # report; add --install for missing app build tools (exit 3 = no network → owner)
+app/vm/run-scenario.sh ref-original   # original app under wine → app/vm/out/ui-reference/<run_id>/ (local only)
+app/vm/assert_untracked.sh
+app/vm/build.sh all         # engine, tauri, slint (Linux, sequential)
 app/vm/check.sh             # cargo fmt/clippy/test + npm typecheck/test
-app/vm/run-all.sh           # all scenarios; screenshots + packet checks
-app/vm/measure.sh proto-web && app/vm/measure.sh proto-slint && app/vm/measure.sh engine
-uv run python app/vm/report.py app/vm/out/<run_id> > /dev/null   # refresh report tables
+app/vm/run-all.sh           # our-app scenarios; screenshots + packet checks
+app/vm/measure.sh engine && app/vm/measure.sh proto-web && app/vm/measure.sh proto-slint
+uv run python app/vm/report.py app/vm/out/<run_id>   # refresh decision-report tables
 ```
 
-Expected: `run-all.sh` prints `PASS` for `smoke-cli`, `engine-linux`, `engine-wine`,
-`shell-connect`, `eq-web`, `eq-slint`; `app/vm/out/<run_id>/summary.md` lists the screenshots;
-`specs/001-desktop-app-foundation/decision-report.md` has both prototypes' numbers filled in.
+Expected: `run-all.sh` prints `PASS` for `harness-selftest`, `smoke-cli`, `engine-linux`,
+`shell-connect`, `eq-web`, `eq-slint`; `ui-reference.md` has a section per walked screen;
+`decision-report.md` has both prototypes' numbers filled in.
+
+## 2b. Build-only matrix (macOS, Windows, Linux)
+
+```bash
+uv run pytest tests/test_app_build_workflow.py      # structure: 3 OSes, no test steps
+actionlint .github/workflows/app-build.yml          # static check (binary fetched by the task)
+```
+
+The workflow itself first runs on the first push the owner approves; it only builds and bundles.
 
 ## 3. Success-criteria checks
 
@@ -55,8 +68,9 @@ Expected: `run-all.sh` prints `PASS` for `smoke-cli`, `engine-linux`, `engine-wi
 | SC-006 | every `summary.json` has `result: pass` and ≥ 1 screenshot per step |
 | SC-007 | decision-report.md tables complete, each number cites its metrics file |
 | SC-008 | step 1 green |
+| SC-009 | step 2b green |
 
 ## 4. Before asking the owner for approval
 
-Show the owner: `summary.md`, the screenshots of `eq-web`, `eq-slint`, `shell-connect`, and the
-decision report. Nothing is pushed or merged before the owner approves.
+Show the owner: `summary.md`, the screenshots of `eq-web`, `eq-slint`, `shell-connect`, the
+local original-app reference folder, `ui-reference.md` and the decision report. Nothing is pushed or merged before the owner approves.
