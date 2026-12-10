@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Smoke client for the octapro engine (stdlib only, so it runs next to a frozen engine).
+
+    smoke_client.py [--transport usb|hid|fake] [--script default|metrics] [--json-out F]
+                    [--engine CMD ...]          (--engine consumes the rest of the line)
+
+Starts the engine, runs a short scripted conversation, prints one line per step
+(`ok|FAIL <step> <ms> ms <detail>`), optionally writes a JSON report and exits 0 only if every
+step succeeded.
+"""
+
+import argparse
+import json
+import subprocess
+import sys
+import threading
+import time
+from queue import Empty, Queue
+from typing import Any
+
+TIMEOUT_S = 15.0
+
+SCRIPTS: dict[str, list[tuple[str, str, dict[str, Any]]]] = {
+    "default": [
+        ("hello", "engine.hello", {}),
+        ("connect", "device.connect", {}),
+        ("channel.read", "channel.read", {"ch": 1}),
+        ("eq.set_band", "eq.set_band",
+         {"ch": 1, "band": 12, "freq_hz": 1000.0, "gain_db": 3.0, "q": 1.0}),
+        ("channel.set_mute", "channel.set_mute", {"ch": 3, "on": True}),
+        ("shutdown", "engine.shutdown", {}),
+    ],
+    "metrics": [
+        ("hello", "engine.hello", {}),
+        ("connect", "device.connect", {}),
+        ("channel.read", "channel.read", {"ch": 1}),
+        ("shutdown", "engine.shutdown", {}),
+    ],
+}
+
+
+class Engine:
+    def __init__(self, cmd: list[str]) -> None:
+        self.proc = subprocess.Popen(
+            cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            text=True, encoding="utf-8", bufsize=1,
+        )
+        self.lines: Queue[str | None] = Queue()
+        self.events: list[dict[str, Any]] = []
+        self._next_id = 1
+        threading.Thread(target=self._pump, daemon=True).start()
+
+    def _pump(self) -> None:
+        assert self.proc.stdout is not None
+        for line in self.proc.stdout:
+            self.lines.put(line)
+        self.lines.put(None)
+
+    def call(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
+        rid, self._next_id = self._next_id, self._next_id + 1
+        assert self.proc.stdin is not None
+        msg = {"jsonrpc": "2.0", "id": rid, "method": method, "params": params}
+        self.proc.stdin.write(json.dumps(msg, separators=(",", ":")) + "\n")
+        self.proc.stdin.flush()
+        end = time.monotonic() + TIMEOUT_S
+        while True:
+            try:
+                line = self.lines.get(timeout=max(0.01, end - time.monotonic()))
+            except Empty:
+                raise TimeoutError(f"no reply to {method} within {TIMEOUT_S} s") from None
+            if line is None:
+                raise EOFError("engine closed stdout")
+            try:
+                obj = json.loads(line)
+            except ValueError:
+                raise ValueError(f"engine wrote a non-JSON line: {line.strip()[:80]!r}") from None
+            if obj.get("id") == rid:
+                return dict(obj)
+            if "id" not in obj:
+                self.events.append(obj)
+
+    def close(self) -> None:
+        try:
+            if self.proc.stdin:
+                self.proc.stdin.close()
+            self.proc.wait(timeout=5)
+        except Exception:
+            self.proc.kill()
+
+
+def detail(step: str, result: dict[str, Any]) -> str:
+    if step == "hello":
+        return f"api_version={result['api_version']} engine={result['engine_version']}"
+    if step == "connect":
+        return f"{result['state']} firmware={result['firmware']}"
+    if step == "channel.read":
+        eq = result["eq"][11]
+        return f"ch={result['ch']} band12 {eq['freq_hz']} Hz {eq['gain_db']} dB q={eq['q']}"
+    if step in ("eq.set_band", "channel.set_mute"):
+        return f"sent={result['sent']} {json.dumps(result['applied'], separators=(',', ':'))}"
+    return ""
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    ap.add_argument("--transport", default="fake", choices=["usb", "hid", "fake"])
+    ap.add_argument("--script", default="default", choices=sorted(SCRIPTS))
+    ap.add_argument("--json-out")
+    ap.add_argument("--engine", nargs=argparse.REMAINDER,
+                    help="engine command line (default: python -m octapro.engine)")
+    args = ap.parse_args(argv)
+    cmd = args.engine or [sys.executable, "-m", "octapro.engine"]
+
+    report: list[dict[str, Any]] = []
+    ok_all = True
+    try:
+        eng = Engine(cmd)
+    except OSError as exc:
+        print(f"FAIL start 0 ms {exc}")
+        return 1
+    try:
+        for step, method, params in SCRIPTS[args.script]:
+            if method == "device.connect":
+                params = {"transport": args.transport}
+            t0 = time.monotonic()
+            try:
+                reply = eng.call(method, params)
+                ms = (time.monotonic() - t0) * 1000
+                if "error" in reply:
+                    raise RuntimeError(json.dumps(reply["error"], separators=(",", ":")))
+                info = detail(step, reply["result"])
+                ok = True
+            except Exception as exc:
+                ms = (time.monotonic() - t0) * 1000
+                info, ok = f"{type(exc).__name__}: {exc}", False
+            print(f"{'ok' if ok else 'FAIL'} {step} {ms:.1f} ms {info}".rstrip(), flush=True)
+            report.append({"step": step, "ok": ok, "ms": round(ms, 1), "detail": info})
+            if not ok:
+                ok_all = False
+                break
+    finally:
+        eng.close()
+    if args.json_out:
+        with open(args.json_out, "w", encoding="utf-8") as f:
+            json.dump({"ok": ok_all, "transport": args.transport, "steps": report}, f, indent=2)
+    return 0 if ok_all else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
