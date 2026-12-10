@@ -30,6 +30,7 @@ class Step:
     actions: list[list[str]]
     cancel: list[list[str]] = field(default_factory=list)
     state_changing: bool = False
+    wait: float | None = None
 
 
 def load(path: Path) -> list[Step]:
@@ -45,7 +46,7 @@ def load(path: Path) -> list[Step]:
         seen.add(name)
         step = Step(name, [[str(a) for a in act] for act in s.get("actions", [])],
                     [[str(a) for a in act] for act in s.get("cancel", [])],
-                    bool(s.get("state_changing", False)))
+                    bool(s.get("state_changing", False)), s.get("wait"))
         if step.state_changing:
             if not step.cancel:
                 raise WalkError(f"{name}: state_changing step needs cancel actions")
@@ -68,7 +69,8 @@ def render(steps: list[Step], act: str) -> list[str]:
             label = s.name if last else f"{s.name} {j}/{n}"
             shot = shlex.quote(s.name) if last else "-"
             args = " ".join(shlex.quote(a) for a in action)
-            cmds.append(f"{act} {shlex.quote(label)} {shot} -- {args}".rstrip())
+            prefix = f"WAIT={s.wait} " if s.wait is not None else ""
+            cmds.append(f"{prefix}{act} {shlex.quote(label)} {shot} -- {args}".rstrip())
         for action in s.cancel:
             args = " ".join(shlex.quote(a) for a in action)
             cmds.append(f"{act} {shlex.quote(s.name + ' cancel')} - -- {args}")

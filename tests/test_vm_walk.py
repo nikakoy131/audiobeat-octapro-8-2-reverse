@@ -87,3 +87,9 @@ def test_shipped_walk_is_valid():
     p = ROOT / "app" / "vm" / "ref" / "walk.json"
     if p.exists():
         walk.load(p)
+
+
+def test_wait_prefix(tmp_path):
+    step = {"name": "slow", "actions": [["key", "a"]], "wait": 12}
+    cmds = walk.render(walk.load(_write(tmp_path, [step])), act="a.sh")
+    assert shlex.split(cmds[0])[0] == "WAIT=12"

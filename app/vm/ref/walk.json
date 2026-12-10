@@ -1,0 +1,772 @@
+{
+ "steps": [
+  {
+   "name": "connecting",
+   "actions": [
+    [
+     "mousemove",
+     "473",
+     "188",
+     "click",
+     "1"
+    ]
+   ],
+   "wait": 12
+  },
+  {
+   "name": "connected",
+   "actions": [
+    [
+     "search",
+     "--name",
+     "^Audiobeat_OctaPro_8$",
+     "windowunmap",
+     "%@"
+    ]
+   ],
+   "wait": 1.5
+  },
+  {
+   "name": "channel-01",
+   "actions": [
+    [
+     "mousemove",
+     "327",
+     "631",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "channel-02",
+   "actions": [
+    [
+     "mousemove",
+     "415",
+     "631",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "channel-03",
+   "actions": [
+    [
+     "mousemove",
+     "503",
+     "631",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "channel-04",
+   "actions": [
+    [
+     "mousemove",
+     "591",
+     "631",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "channel-05",
+   "actions": [
+    [
+     "mousemove",
+     "679",
+     "631",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "channel-06",
+   "actions": [
+    [
+     "mousemove",
+     "767",
+     "631",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "channel-07",
+   "actions": [
+    [
+     "mousemove",
+     "855",
+     "631",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "channel-08",
+   "actions": [
+    [
+     "mousemove",
+     "943",
+     "631",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "channel-09",
+   "actions": [
+    [
+     "mousemove",
+     "1031",
+     "631",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "channel-10",
+   "actions": [
+    [
+     "mousemove",
+     "1119",
+     "631",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "channel-01-again",
+   "actions": [
+    [
+     "mousemove",
+     "327",
+     "631",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "eq-band-selected",
+   "actions": [
+    [
+     "mousemove",
+     "700",
+     "299",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "eq-pass-on",
+   "actions": [
+    [
+     "mousemove",
+     "229",
+     "514",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "eq-pass-off",
+   "actions": [
+    [
+     "mousemove",
+     "229",
+     "514",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "peq-button",
+   "actions": [
+    [
+     "mousemove",
+     "229",
+     "410",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "peq-button-again",
+   "actions": [
+    [
+     "mousemove",
+     "229",
+     "410",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "eq-channel-list-ch3",
+   "actions": [
+    [
+     "mousemove",
+     "1203",
+     "257",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "eq-channel-list-ch1",
+   "actions": [
+    [
+     "mousemove",
+     "1203",
+     "225",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "hpf-type-dropdown",
+   "actions": [
+    [
+     "mousemove",
+     "1285",
+     "269",
+     "click",
+     "1"
+    ]
+   ],
+   "cancel": [
+    [
+     "key",
+     "Escape"
+    ]
+   ]
+  },
+  {
+   "name": "hpf-slope-dropdown",
+   "actions": [
+    [
+     "mousemove",
+     "1310",
+     "374",
+     "click",
+     "1"
+    ]
+   ],
+   "cancel": [
+    [
+     "key",
+     "Escape"
+    ]
+   ]
+  },
+  {
+   "name": "lpf-type-dropdown",
+   "actions": [
+    [
+     "mousemove",
+     "1285",
+     "483",
+     "click",
+     "1"
+    ]
+   ],
+   "cancel": [
+    [
+     "key",
+     "Escape"
+    ]
+   ]
+  },
+  {
+   "name": "lpf-slope-dropdown",
+   "actions": [
+    [
+     "mousemove",
+     "1310",
+     "588",
+     "click",
+     "1"
+    ]
+   ],
+   "cancel": [
+    [
+     "key",
+     "Escape"
+    ]
+   ]
+  },
+  {
+   "name": "device-dropdown",
+   "actions": [
+    [
+     "mousemove",
+     "595",
+     "187",
+     "click",
+     "1"
+    ]
+   ],
+   "cancel": [
+    [
+     "key",
+     "Escape"
+    ]
+   ]
+  },
+  {
+   "name": "high-source-dropdown",
+   "actions": [
+    [
+     "mousemove",
+     "850",
+     "190",
+     "click",
+     "1"
+    ]
+   ],
+   "cancel": [
+    [
+     "key",
+     "Escape"
+    ]
+   ]
+  },
+  {
+   "name": "low-source-dropdown",
+   "actions": [
+    [
+     "mousemove",
+     "1060",
+     "190",
+     "click",
+     "1"
+    ]
+   ],
+   "cancel": [
+    [
+     "key",
+     "Escape"
+    ]
+   ]
+  },
+  {
+   "name": "speaker-type-dropdown",
+   "actions": [
+    [
+     "mousemove",
+     "327",
+     "656",
+     "click",
+     "1"
+    ]
+   ],
+   "cancel": [
+    [
+     "key",
+     "Escape"
+    ]
+   ]
+  },
+  {
+   "name": "main-volume-field",
+   "actions": [
+    [
+     "mousemove",
+     "246",
+     "807",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "delay-unit-cm",
+   "actions": [
+    [
+     "mousemove",
+     "1255",
+     "628",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "delay-unit-in",
+   "actions": [
+    [
+     "mousemove",
+     "1340",
+     "628",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "delay-unit-ms",
+   "actions": [
+    [
+     "mousemove",
+     "1171",
+     "628",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "routing-matrix",
+   "actions": [
+    [
+     "mousemove",
+     "1220",
+     "162",
+     "click",
+     "1"
+    ]
+   ],
+   "cancel": [
+    [
+     "mousemove",
+     "1220",
+     "162",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "link-row",
+   "actions": [
+    [
+     "mousemove",
+     "240",
+     "834",
+     "click",
+     "1"
+    ]
+   ],
+   "cancel": [
+    [
+     "mousemove",
+     "240",
+     "834",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "option-menu",
+   "actions": [
+    [
+     "mousemove",
+     "1172",
+     "189",
+     "click",
+     "1"
+    ]
+   ],
+   "cancel": [
+    [
+     "key",
+     "Escape"
+    ]
+   ]
+  },
+  {
+   "name": "option-language",
+   "actions": [
+    [
+     "mousemove",
+     "1172",
+     "189",
+     "click",
+     "1"
+    ],
+    [
+     "mousemove",
+     "1195",
+     "213",
+     "click",
+     "1"
+    ]
+   ],
+   "cancel": [
+    [
+     "key",
+     "Escape"
+    ],
+    [
+     "key",
+     "Escape"
+    ]
+   ]
+  },
+  {
+   "name": "dialog-factory-reset",
+   "actions": [
+    [
+     "mousemove",
+     "1172",
+     "189",
+     "click",
+     "1"
+    ],
+    [
+     "mousemove",
+     "1207",
+     "237",
+     "click",
+     "1"
+    ]
+   ],
+   "cancel": [
+    [
+     "mousemove",
+     "859",
+     "512",
+     "click",
+     "1"
+    ]
+   ],
+   "state_changing": true
+  },
+  {
+   "name": "dialog-sensitivity",
+   "actions": [
+    [
+     "mousemove",
+     "1172",
+     "189",
+     "click",
+     "1"
+    ],
+    [
+     "mousemove",
+     "1190",
+     "259",
+     "click",
+     "1"
+    ]
+   ],
+   "cancel": [
+    [
+     "mousemove",
+     "905",
+     "390",
+     "click",
+     "1"
+    ]
+   ],
+   "state_changing": true
+  },
+  {
+   "name": "dialog-noise-gate",
+   "actions": [
+    [
+     "mousemove",
+     "1172",
+     "189",
+     "click",
+     "1"
+    ],
+    [
+     "mousemove",
+     "1215",
+     "281",
+     "click",
+     "1"
+    ]
+   ],
+   "cancel": [
+    [
+     "mousemove",
+     "923",
+     "400",
+     "click",
+     "1"
+    ]
+   ],
+   "state_changing": true
+  },
+  {
+   "name": "dialog-firmware-version",
+   "actions": [
+    [
+     "mousemove",
+     "1172",
+     "189",
+     "click",
+     "1"
+    ],
+    [
+     "mousemove",
+     "1210",
+     "303",
+     "click",
+     "1"
+    ]
+   ],
+   "cancel": [
+    [
+     "mousemove",
+     "944",
+     "415",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "dialog-software-version",
+   "actions": [
+    [
+     "mousemove",
+     "1172",
+     "189",
+     "click",
+     "1"
+    ],
+    [
+     "mousemove",
+     "1210",
+     "324",
+     "click",
+     "1"
+    ]
+   ],
+   "cancel": [
+    [
+     "mousemove",
+     "920",
+     "414",
+     "click",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "dialog-bridge",
+   "actions": [
+    [
+     "mousemove",
+     "1250",
+     "189",
+     "click",
+     "1"
+    ]
+   ],
+   "cancel": [
+    [
+     "mousemove",
+     "866",
+     "521",
+     "click",
+     "1"
+    ]
+   ],
+   "state_changing": true
+  },
+  {
+   "name": "dialog-save",
+   "actions": [
+    [
+     "mousemove",
+     "1311",
+     "189",
+     "click",
+     "1"
+    ]
+   ],
+   "cancel": [
+    [
+     "mousemove",
+     "945",
+     "364",
+     "click",
+     "1"
+    ]
+   ],
+   "state_changing": true
+  },
+  {
+   "name": "dialog-load",
+   "actions": [
+    [
+     "mousemove",
+     "1369",
+     "189",
+     "click",
+     "1"
+    ]
+   ],
+   "cancel": [
+    [
+     "mousemove",
+     "945",
+     "364",
+     "click",
+     "1"
+    ]
+   ],
+   "state_changing": true
+  },
+  {
+   "name": "dialog-load-import",
+   "actions": [
+    [
+     "mousemove",
+     "1369",
+     "189",
+     "click",
+     "1"
+    ],
+    [
+     "mousemove",
+     "890",
+     "535",
+     "click",
+     "1"
+    ]
+   ],
+   "cancel": [
+    [
+     "mousemove",
+     "1341",
+     "817",
+     "click",
+     "1"
+    ],
+    [
+     "mousemove",
+     "945",
+     "364",
+     "click",
+     "1"
+    ]
+   ],
+   "state_changing": true
+  }
+ ]
+}

@@ -21,14 +21,14 @@ cleanup() {
 trap cleanup EXIT
 
 pkill -f "Xvfb :99" 2>/dev/null; sudo -n pkill -f 'scripts/uhid_shim.py' 2>/dev/null; sleep 0.5
-Xvfb :99 -screen 0 1600x1000x24 >"$RUN/xvfb.log" 2>&1 &
+Xvfb :99 -screen 0 1600x1000x24 >"$RUN/xvfb.log" 2>&1 </dev/null &
 sleep 1.5
 
 before=$(ls /sys/class/hidraw 2>/dev/null | sort)
 sudo -n rm -f "$RUN/shim.log"
 (cd "$OCTAPRO_HOME" && sudo -n env PYTHONPATH="$OCTAPRO_VM_LAB" python3 scripts/uhid_shim.py \
   --report-descriptor docs/iface4_report_descriptor.bin --replay-table docs/replay_table.json \
-  --log "$RUN/shim.log" --ms-timestamps >"$RUN/shim.out" 2>&1) &
+  --log "$RUN/shim.log" --ms-timestamps >"$RUN/shim.out" 2>&1) >/dev/null 2>&1 &
 node=""
 for _ in $(seq 1 50); do
   after=$(ls /sys/class/hidraw 2>/dev/null | sort)
