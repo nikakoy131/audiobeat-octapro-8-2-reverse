@@ -35,6 +35,20 @@ every control, and diffed each packet with our builders
 - `scripts/uhid_upgrade_shim.py`: fake update-mode HID device for running a
   vendor flasher in a VM.
 
+### Added — firmware cipher crack (2026-12-10)
+- `docs/findings/FW0x4F_CRACK.md`: cracked the address-keyed XOR cipher for
+  MVsilicon chip family `0x4F`, using only a public sibling-device `.FW` file
+  (no donor corpus or device dump) — known-plaintext anchors from zero padding,
+  then an NDS32 opcode-model bootstrap, reaching 94.4% real-instruction
+  disassembly. Verified via a recovered jump table and readable debug strings.
+  Cross-checked the decrypted code against `PROTOCOL.md`'s command magics
+  (`e0a2`/`a515`/`9909`/`80f0`): none found, confirming this chip handles the
+  container/USB/SPI transport layer, not our device's HID command protocol.
+- `scripts/mvo_0x4f_decrypt.py`: packages the whole pipeline (container parse,
+  chip-ID check, key derivation, anchor solve, opcode-model bootstrap) as one
+  reusable command, for use the moment a real SPI flash dump exists — only
+  applies if our amp's sanded MCU is the same `0x4F` chip family, unconfirmed.
+
 ### Changed
 - **Breaking CLI restructure**: unified file (`parse-dat`/`import-dat`/`export-dat`) and
   device-slot (`write preset-save`/`write preset-recall`) presets into one `preset` group
