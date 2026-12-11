@@ -10,7 +10,7 @@ run_id=${OCTAPRO_RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)}
 export OCTAPRO_RUN_ID=$run_id
 out=$OCTAPRO_VM_OUT/$run_id
 mkdir -p "$out"
-scenarios=(harness-selftest smoke-cli engine-linux shell-connect eq-web eq-slint)
+scenarios=(harness-selftest smoke-cli emulator-state engine-linux shell-connect eq-web eq-slint)
 fail=0
 {
   echo "# Scenario run $run_id"
