@@ -62,7 +62,7 @@ here from feature 001 so this folder stands on its own; additions are marked **n
 | `user_disconnected` | bool | false; true after the user clicks the button while connected |
 | `device_index` | int | 0 (device selector) |
 | `device_count` | int | 1 until a connect reports it |
-| `master` | `{volume_db, muted, low_source, high_source}` | `master.read`, `event.knob`; `muted` = false, `high_source` = `"bluetooth"` (session-only) |
+| `master` | `{volume_db, muted, low_source, high_source}` | `master.read`, `event.knob`; `volume_db` −60..+6 (−60 = OFF), 0.1 dB steps; `muted` = false, `high_source` = `"bluetooth"` (session-only); `low_source`/`high_source` use the Enumerations names |
 | `delay_unit` | `"ms" \| "cm" \| "inch"` | `"ms"` (session-only) |
 | `channels` | ChannelView[10] | `channel.read_all` |
 | `groups` | int[][] | `[]` (session-only) |

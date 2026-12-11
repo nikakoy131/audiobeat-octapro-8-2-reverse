@@ -96,8 +96,11 @@ src/octapro/
 tests/
 ├── test_engine_methods.py, test_engine_golden.py, test_transport_fake.py   (extended)
 ├── golden/engine/mixer_writes.jsonl, mixer_solo.jsonl, mixer_errors.jsonl, mixer_read_all.jsonl
-├── test_vm_fidelity.py, test_vm_crop.py, test_vm_expected_values.py         (new)
-├── test_vm_packetcheck.py, test_vm_geom.py                                   (extended)
+│   (+ hello_connect_read.jsonl updated for the longer method list)
+├── test_vm_fidelity.py, test_vm_crop.py, test_vm_expected_values.py,
+│   test_vm_delaymap.py, test_layout_json.py                                  (new)
+├── test_vm_packetcheck.py, test_vm_geom.py, test_engine_smoke_client.py,
+│   test_vm_metrics*.py                                                       (extended)
 └── test_app_build_workflow.py                                                (Slint assertion removed)
 app/
 ├── Cargo.toml, Cargo.lock                       # members: engine-client, tauri/src-tauri
@@ -105,17 +108,21 @@ app/
 ├── shared/layout.json                            # version 3 (1200×700, elements + ref rects)
 ├── tauri/
 │   ├── index.html, src/main.ts, src/theme.css
-│   ├── src/store.ts, writer.ts, format.ts, scales.ts, layout.ts, layout-dump.ts, engine.ts,
-│   │   eq-math.ts, metrics.ts
+│   ├── src/store.ts, writer.ts, connection.ts, format.ts, scales.ts, layout.ts,
+│   │   layout-dump.ts, engine.ts, eq-math.ts, metrics.ts
 │   ├── src/views/topbar.ts, eq-graph.ts, eq-table.ts, eq-sliders.ts, xover.ts, strips.ts,
 │   │   main-strip.ts, link-row.ts, car.ts, dropdown.ts, assets.ts
-│   ├── tests/*.test.ts
+│   ├── tests/format, scales, store, writer, connection, layout, dropdown, assets, topbar,
+│   │   display, strips, eq-graph, eq-table, eq-sliders, xover, sources, car, link-row .test.ts
 │   └── src-tauri/src/main.rs, tauri.conf.json   # 1200×700, title "OctaPro 8.2", write_coalesced
+├── engine/smoke_client.py                        # + --mixer mode
 ├── vm/geom.py, packetcheck.py, check_packets.py, fidelity.py, crop.py, expected_values.py,
-│   build.sh, push-artifacts.sh, measure.sh, run-all.sh, doctor.sh
-└── vm/scenarios/mixer-*.sh + .expect.json, metrics-app.sh, ref-delay-map.sh
+│   delaymap.py, build.sh, push-artifacts.sh, measure.sh, run-all.sh, doctor.sh
+└── vm/scenarios/mixer-common.sh, mixer-*.sh + .expect.json, metrics-app.sh, ref-delay-map.sh
+specs/002-main-mixer-screen/review.md             # public-repo review result (T067)
 REMOVED: app/proto-slint/, app/crates/eq-math/, app/vm/scenarios/eq-slint.sh, metrics-slint.sh,
-         eq-web.sh, metrics-web.sh, shell-connect.sh (+ its expect file; folded into mixer-connect),
+         eq-web.sh, eq-common.sh, eq.expect.json, metrics-web.sh, metrics-common.sh,
+         shell-connect.sh (+ its expect file; folded into mixer-connect),
          app/tauri/src/graph-view.ts, eq-graph.ts, badge.ts (moved into views/)
 .github/workflows/app-build.yml                  # Slint steps removed
 CLAUDE.md (Project Layout section only), app/README.md, PROTOCOL.md (pointer only)

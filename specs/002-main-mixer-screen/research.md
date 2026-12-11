@@ -383,7 +383,9 @@ CI matrix, Linux-only tests, and a VM end-to-end run with screenshots before mer
   logarithmic 20..20600 Hz. Value boxes: channel gain 1 decimal ("-7.0"), Main "6.0dB", filter box
   "4000.0Hz" or "OFF", delays 3/2 decimals by unit, EQ table Q and gain 1 decimal, Freq as in the
   original (one decimal below 1000 Hz, integer above). Snapping: gain 0.1 dB, Q 0.1, frequency
-  1 Hz (0.1 Hz below 100 Hz).
+  1 Hz (0.1 Hz below 100 Hz). The ◀ ▶ step buttons of the type and slope drop-downs stop at the
+  first/last entry (no wrap; the original's behaviour at the ends was not observed, this is our
+  choice).
 - **Rationale**: tick spacing in the reference is close to linear in dB; formats copy the
   original's look.
 

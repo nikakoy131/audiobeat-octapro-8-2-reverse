@@ -44,6 +44,10 @@ selector: "0x01"}` absent).
 | `metrics-app` | SC-003..005 | 5 launches, idle 10 s, drag loop 10 s | `metrics/app.json` within targets |
 | `ref-delay-map` | research C9 | original app under wine: connect (click its button, close the tips window), for k = 1..10 double-click marker k's value, type `k/10` (MS), Enter; tick IN, type 1 into marker 1, Enter; tick MS | log gives channel per marker and the ms value for 1 inch; result written to `delay-map.json` (local) and copied by hand into `layout.json` as plain numbers |
 
+Note for `mixer-eq`: the emulator does not flatten the bands on RST (it only logs the packet), so
+the re-read after RST shows the unchanged bands; the scenario checks the reset packet and the
+following READ_BLOCK of the channel, not a flat curve.
+
 Original-app scenarios (`ref-original`, `ref-delay-map`) never confirm a dialog that changes
 device state (factory reset, bridge, save, call, firmware upgrade); their screenshots go to
 `app/vm/out/ui-reference/<run_id>/` and are never committed.
