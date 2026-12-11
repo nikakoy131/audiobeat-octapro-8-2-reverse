@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# measure.sh <engine|proto-web> — run the measurement for a target in the guest and
+# measure.sh <engine|app> — run the measurement for a target in the guest and
 # collect the Measurement records into $OCTAPRO_VM_OUT/metrics/<target>.json (git-ignored copy;
 # the committed numbers go through report.py into the decision report).
 set -euo pipefail
 . "$(dirname "$0")/common.sh"
 vm_require
 here=$OCTAPRO_REPO_ROOT/app/vm
-target=${1:?usage: measure.sh engine|proto-web}
+target=${1:?usage: measure.sh engine|app}
 mkdir -p "$OCTAPRO_VM_OUT/metrics"
 
 measure_engine() {
@@ -28,26 +28,27 @@ p.write_text(json.dumps(cur+json.load(sys.stdin),indent=2)+'\n')" "$out"
   echo "measure: engine -> $out"
 }
 
-measure_proto() { # proto-web
-  local t=$1 out=$OCTAPRO_VM_OUT/metrics/$1.json
+measure_app() {
+  local t=app out=$OCTAPRO_VM_OUT/metrics/app.json
   "$here/push-artifacts.sh"
   rm -f "$out"
-  OCTAPRO_RUN_ID=${OCTAPRO_RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)} "$here/run-scenario.sh" "metrics-${t#proto-}" || true
-  local d; d=$(ls -dt "$OCTAPRO_VM_OUT"/*/metrics-"${t#proto-}" | head -1)
+  OCTAPRO_RUN_ID=${OCTAPRO_RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)} "$here/run-scenario.sh" metrics-app || true
+  local d; d=$(ls -dt "$OCTAPRO_VM_OUT"/*/metrics-app | head -1)
   [ -f "$d/metrics.json" ] || { echo "measure: no metrics.json in $d" >&2; return 1; }
   cp "$d/metrics.json" "$out"
-  # bundle sizes (host-side artefacts)
-  local bin=app/target/release/octapro-tauri
-  python3 "$here/metrics.py" "$out" "$t" bundle_bytes "$(stat -c %s "$OCTAPRO_REPO_ROOT/$bin")" bytes
-  if [ "$t" = proto-web ]; then
-    deb=$(ls "$OCTAPRO_REPO_ROOT"/app/target/release/bundle/deb/*.deb 2>/dev/null | head -1 || true)
-    [ -n "$deb" ] && python3 "$here/metrics.py" "$out" "$t" deb_bytes "$(stat -c %s "$deb")" bytes
+  # bundle size: the deb plus the engine directory (host-side artefacts)
+  local deb eng
+  deb=$(ls "$OCTAPRO_REPO_ROOT"/app/target/release/bundle/deb/*.deb 2>/dev/null | head -1 || true)
+  eng=$OCTAPRO_REPO_ROOT/app/engine/dist/octapro-engine
+  if [ -n "$deb" ] && [ -d "$eng" ]; then
+    python3 "$here/metrics.py" "$out" "$t" bundle_bytes \
+      "$(( $(stat -c %s "$deb") + $(du -sb "$eng" | cut -f1) ))" bytes
   fi
   echo "measure: $t -> $out"
 }
 
 case "$target" in
   engine) measure_engine ;;
-  proto-web) measure_proto "$target" ;;
-  *) echo "usage: measure.sh engine|proto-web" >&2; exit 2 ;;
+  app) measure_app ;;
+  *) echo "usage: measure.sh engine|app" >&2; exit 2 ;;
 esac

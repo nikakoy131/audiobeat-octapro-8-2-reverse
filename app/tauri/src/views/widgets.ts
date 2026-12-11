@@ -1,6 +1,7 @@
 // Small interactive building blocks: inactive buttons, editable boxes, pointer drags.
 import { el } from "../dom";
 import type { Rect } from "../layout";
+import { metrics } from "../metrics";
 
 export function localPoint(e: MouseEvent, root: HTMLElement): { x: number; y: number } {
   const r = root.getBoundingClientRect();
@@ -69,12 +70,14 @@ export function dragOn(
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
+    metrics.dragStart();
     onMove(localPoint(e, root), false);
     const move = (ev: PointerEvent): void => onMove(localPoint(ev, root), false);
     const up = (ev: PointerEvent): void => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       onMove(localPoint(ev, root), true);
+      metrics.dragEnd();
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);

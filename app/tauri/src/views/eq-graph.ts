@@ -226,7 +226,6 @@ export function mountEqGraph(ctx: Ctx): View & { draw(s: MixerState): void } {
   function draw(s: MixerState): void {
     const g = canvas.getContext?.("2d") ?? null;
     if (!g) return;
-    metrics.frame();
     g.setTransform(dpr, 0, 0, dpr, -area.x * dpr, -area.y * dpr);
     const C = L.colors;
     const { x0, y0, w, h } = ax;

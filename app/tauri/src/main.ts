@@ -59,6 +59,7 @@ async function start(): Promise<void> {
   let populated = false;
   const render = (s: typeof store.state): void => {
     for (const v of views) v.update(s);
+    metrics.frame();
     if (s.connection === "connected" && s.channels[0].eq.length > 0 && !populated) {
       populated = true;
       metrics.ready();
