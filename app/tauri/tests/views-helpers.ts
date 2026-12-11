@@ -46,3 +46,24 @@ export const val = (m: Mounted, id: string): string => {
   const e = q(m, id) as HTMLElement & { value?: string };
   return typeof e.value === "string" ? e.value : (e.textContent ?? "");
 };
+
+export function pointer(type: "pointerdown" | "pointermove" | "pointerup", x: number, y: number, target: EventTarget): void {
+  const ev = new MouseEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true, cancelable: true });
+  target.dispatchEvent(ev);
+}
+
+/** press on `el` at (x0,y0), move through the points, release at the last one */
+export function dragThrough(el: HTMLElement, from: [number, number], ...to: Array<[number, number]>): void {
+  pointer("pointerdown", from[0], from[1], el);
+  for (const [x, y] of to.slice(0, -1)) pointer("pointermove", x, y, window);
+  const last = to[to.length - 1];
+  pointer("pointerup", last[0], last[1], window);
+}
+
+export function typeInto(el: HTMLElement, text: string, key: "Enter" | "blur" = "Enter"): void {
+  const input = el as HTMLInputElement;
+  input.focus();
+  input.value = text;
+  if (key === "Enter") input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  else input.blur();
+}

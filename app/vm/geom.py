@@ -9,6 +9,8 @@ Stdlib only. CLI (prints "x y"):
     geom.py slider --band N --db X    point on an EQ band slider
     geom.py xslider --kind hpf|lpf --hz F   point on a filter frequency slider (log scale)
     geom.py cell --row q|gain|freq|num --band N
+    geom.py bottom <id>               centre x and bottom edge y of an element (drop-down lists start there)
+    geom.py arrow --freq F --gain G --q Q --side left|right   arrow handle of a band numeral
     geom.py marker --k K              centre of car marker K (delay value: --value)
 """
 from __future__ import annotations
@@ -141,6 +143,20 @@ def marker(k: int, value: bool = False) -> tuple[int, int]:
     raise ValueError("marker must be 1..10")
 
 
+def bottom(eid: str) -> tuple[int, int]:
+    r = element_rect(eid)
+    return r["x"] + r["w"] // 2, r["y"] + r["h"]
+
+
+def arrow(freq: float, gain: float, q: float, side: str) -> tuple[float, float]:
+    """Arrow handle at the band's -3 dB end, at least 12 px from the numeral (UI contract)."""
+    half = (2 / math.log(2)) * math.asinh(1 / (2 * q)) / 2
+    cx, y = point(freq, gain)
+    if side == "left":
+        return min(freq_to_x(freq / 2**half), cx - 12), y
+    return max(freq_to_x(freq * 2**half), cx + 12), y
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -161,6 +177,13 @@ def main(argv: list[str] | None = None) -> int:
     ce = sub.add_parser("cell")
     ce.add_argument("--row", choices=["num", "q", "gain", "freq"], required=True)
     ce.add_argument("--band", type=int, required=True)
+    bt = sub.add_parser("bottom")
+    bt.add_argument("id")
+    ar = sub.add_parser("arrow")
+    ar.add_argument("--freq", type=float, required=True)
+    ar.add_argument("--gain", type=float, required=True)
+    ar.add_argument("--q", type=float, required=True)
+    ar.add_argument("--side", choices=["left", "right"], required=True)
     mk = sub.add_parser("marker")
     mk.add_argument("--k", type=int, required=True)
     mk.add_argument("--value", action="store_true")
@@ -178,6 +201,10 @@ def main(argv: list[str] | None = None) -> int:
             xy = xslider(a.kind, a.hz)
         elif a.cmd == "cell":
             xy = cell(a.row, a.band)
+        elif a.cmd == "bottom":
+            xy = bottom(a.id)
+        elif a.cmd == "arrow":
+            xy = arrow(a.freq, a.gain, a.q, a.side)
         else:
             xy = marker(a.k, a.value)
     except ValueError as e:

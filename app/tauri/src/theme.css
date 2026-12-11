@@ -49,7 +49,7 @@ canvas { position: absolute; }
 /* views */
 .logo { color: #cfe6fa; display: flex; align-items: center; gap: 6px; }
 .logo svg { display: block; }
-.logo-text { font-style: italic; font-size: 18px; font-weight: 600; }
+.logo-text { font-style: italic; font-size: 17px; font-weight: 600; white-space: nowrap; }
 .status { color: var(--label); font-size: 11px; text-align: right; line-height: 24px; overflow: hidden; white-space: nowrap; }
 .btn.plain { background: transparent; border: 0; text-align: left; color: var(--label); }
 .btn.chbtn { background: var(--chbtn); color: #111; border-color: #9aa0a6; line-height: 21px; }

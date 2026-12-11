@@ -104,3 +104,18 @@ def test_cli_prints_point(capsys):
     assert geom.main(["point", "--freq", "1000", "--gain", "0"]) == 0
     x, y = map(int, capsys.readouterr().out.split())
     assert (x, y) == tuple(round(v) for v in geom.point(1000, 0))
+
+
+def test_bottom_and_arrow_commands():
+    import geom
+
+    x, y = geom.bottom("spk_5")
+    r = geom.element_rect("spk_5")
+    assert (x, y) == (r["x"] + r["w"] // 2, r["y"] + r["h"])
+    cx, cy = geom.point(250, 3)
+    lx, ly = geom.arrow(250, 3, 1.0, "left")
+    rx, ry = geom.arrow(250, 3, 1.0, "right")
+    assert ly == ry == cy
+    assert cx - lx > 12 and rx - cx > 12
+    lx2, _ = geom.arrow(250, 3, 20.0, "left")  # very narrow band: clamped to 12 px
+    assert cx - lx2 == 12

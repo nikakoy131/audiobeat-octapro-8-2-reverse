@@ -67,7 +67,7 @@ drag() {
 type_into() {
   read -r x y < <(xy element "$3")
   WAIT=0.3 "$ACT" "$1 select" - -- mousemove "$x" "$y" sleep 0.3 click --repeat 2 --delay 120 1 sleep 0.4 key ctrl+a
-  WAIT=0.3 "$ACT" "$1 type" - -- type --delay 100 "$4"
+  WAIT=0.3 "$ACT" "$1 type" - -- type --delay 100 -- "$4"
   WAIT=0.8 "$ACT" "$1" "$2" -- key Return
 }
 
@@ -75,13 +75,16 @@ type_into() {
 # entries are 18 px high and start right below the head (theme.css .dd-item)
 pick() {
   read -r x y < <(xy element "$3")
-  rect_y=$(python3 -c "import json;r=json.load(open('$OCTAPRO_HOME/app/shared/layout.json'))['elements']['$3'];print(r['y']+r['h'])")
+  read -r _ by < <(xy bottom "$3")
   WAIT=0.4 "$ACT" "$1 open" - -- mousemove "$x" "$y" sleep 0.2 click 1
-  WAIT=0.8 "$ACT" "$1" "$2" -- mousemove "$x" $((rect_y + 18 * $4 + 9)) sleep 0.2 click 1
+  WAIT=0.8 "$ACT" "$1" "$2" -- mousemove "$x" $((by + 18 * $4 + 9)) sleep 0.2 click 1
 }
 
 # close_app : ask the window to close like a window manager and wait for the engine to go away
 close_app() {
-  python3 "$OCTAPRO_HOME/app/vm/wm_close.py" "$wid"
+  # GTK creates more than one window with the title; ask each (only the toplevel handles it)
+  for w in $(xdotool search --name '^OctaPro' 2>/dev/null); do
+    python3 "$OCTAPRO_HOME/app/vm/wm_close.py" "$w"
+  done
   for _ in $(seq 1 15); do pgrep -f 'dist/octapro-engine/octapro-engine' >/dev/null || break; sleep 0.2; done
 }

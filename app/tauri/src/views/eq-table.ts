@@ -45,6 +45,7 @@ export function mountEqTable(ctx: Ctx): View {
     });
   }
   const pass = button("pass", element("pass"), "Pass", () => ctx.dispatch({ type: "toggle_pass", ch: latest?.selected_ch ?? 1 }));
+  pass.title = "EQ bypass (the amp does not report this state back)";
   const rst = button("rst", element("rst"), "RST", () => ctx.dispatch({ type: "reset_eq", ch: latest?.selected_ch ?? 1 }));
   ctx.root.append(inactiveButton("peq", element("peq"), "PEQ"), pass, rst);
   return {

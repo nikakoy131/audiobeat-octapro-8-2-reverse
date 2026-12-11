@@ -15,7 +15,7 @@ export function mountMainStrip(ctx: Ctx): View {
   const knob = el("div", { cls: "knob" });
   fader.append(el("div", { cls: "track" }), knob);
   dragOn(fader, ctx.root, (p, commit) => ctx.dispatch({ type: "set_master", db: mainYToDb(p.y), commit }));
-  const mute = el("div", { id: "main_mute", cls: "icon", rect: element("main_mute") });
+  const mute = el("div", { id: "main_mute", cls: "icon", rect: element("main_mute"), title: "Master mute (the amp does not report this state back)" });
   mute.addEventListener("click", () => ctx.dispatch({ type: "toggle_master_mute" }));
   const box = inputBox("main_box", element("main_box"), (t) => {
     const db = parseMaster(t);

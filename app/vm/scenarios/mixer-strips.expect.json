@@ -1,0 +1,93 @@
+{
+  "builder_packets": [
+    {
+      "builder": "build_channel_gain",
+      "args": [
+        2,
+        -7.5
+      ]
+    },
+    {
+      "builder": "build_mute",
+      "args": [
+        3,
+        true
+      ]
+    },
+    {
+      "builder": "build_mute",
+      "args": [
+        3,
+        false
+      ]
+    },
+    {
+      "helper": "solo_packets",
+      "args": [
+        3,
+        true
+      ]
+    },
+    {
+      "helper": "solo_packets",
+      "args": [
+        3,
+        false
+      ]
+    },
+    {
+      "builder": "build_phase",
+      "args": [
+        6,
+        true
+      ]
+    },
+    {
+      "builder": "build_speaker_type",
+      "args": [
+        5,
+        4
+      ]
+    },
+    {
+      "builder": "build_write_master_volume",
+      "args": [
+        3.0
+      ]
+    },
+    {
+      "builder": "build_mute",
+      "args": [
+        0,
+        true
+      ]
+    },
+    {
+      "builder": "build_mute",
+      "args": [
+        0,
+        false
+      ]
+    }
+  ],
+  "count_cmd": [
+    {
+      "cmd": "0x08",
+      "addr": "0x02b7",
+      "selector": "0x03",
+      "max": 1,
+      "window_ms": 30
+    }
+  ],
+  "absent_addr": [
+    {
+      "cmd": "0x0a",
+      "addr": "0x00b7"
+    },
+    {
+      "cmd": "0x05",
+      "addr": "0x00b7",
+      "selector": "0x01"
+    }
+  ]
+}

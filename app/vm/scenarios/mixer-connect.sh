@@ -38,6 +38,10 @@ note "button green after the click, $t s"
 sleep 1
 
 close_app
-pgrep -f 'dist/octapro-engine/octapro-engine' >/dev/null && { note "FAIL: engine still running after close"; kill "$APP" 2>/dev/null; exit 1; }
+if pgrep -f 'dist/octapro-engine/octapro-engine' >/dev/null; then
+  ps -eo pid,ppid,stat,etimes,cmd | grep -E "octapro|Xvfb" | grep -v grep >"$RUN/ps-after-close.txt"
+  xdotool search --name '^OctaPro' >"$RUN/windows-after-close.txt" 2>&1
+  note "FAIL: engine still running after close"; kill "$APP" 2>/dev/null; exit 1
+fi
 note "no engine process after window close"
 "$ACT" "window closed: no engine process" closed || exit 1
