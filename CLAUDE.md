@@ -51,6 +51,8 @@ src/octapro/
     oshid.py           HidLayerTransport (`--transport hid`): OS HID layer, injectable backend
     oshid_linux.py     Linux hidraw backend (write + HIDIOCGINPUT); what the uhid emulator exposes
     fake.py            in-memory fake amp (`fake` transport; engine tests and UI development)
+    amp_state.py       AmpState: stateful device-free amp model (applies every OUT builder, serves
+                       READ_BLOCK/keepalive); shared by fake.py and scripts/uhid_shim.py
     base.py             Transport Protocol + KeepaliveMixin (shared lock/keepalive-thread)
     hid.py              HidTransport (pyusb, interface 4): open incl. session-open,
                         transact = SET_REPORT+GET_REPORT pair (lock-protected), keepalive thread
@@ -81,6 +83,7 @@ tests/
   test_engine_*.py     engine rpc/methods/poller/golden transcripts (tests/golden/engine/*.jsonl),
                        smoke client, measure
   test_transport_oshid*.py, test_transport_fake.py   HID-layer and fake transports
+  test_amp_state.py, test_uhid_shim_state.py   stateful amp model round trips; shim served from it
   test_response_curve.py     curve maths vs RBJ/Butterworth/LR/Bessel facts
   test_vm_*.py, test_app_build_workflow.py   harness helpers and the build-only CI workflow
 app/                   desktop app prototype (feature 001; see app/README.md): engine/ (PyInstaller

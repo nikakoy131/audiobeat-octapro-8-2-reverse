@@ -223,6 +223,9 @@ works unchanged over every link.
   `app/vm/`) exposes: `octaproctl --transport hid info`. The `hid` method needs
   read/write access to the node (udev rule or `chmod`). A Windows `hid.dll`
   backend is a planned follow-up; off Linux `--transport hid` explains to use `usb`.
+  The emulator is **stateful**: every write is applied to a shared in-memory amp model
+  (`octapro.transport.amp_state`, also behind `--transport fake`), so the next read shows it.
+  `scripts/uhid_shim.py --stateless` restores the old static replay.
 
 **Selecting a transport, in precedence order:**
 

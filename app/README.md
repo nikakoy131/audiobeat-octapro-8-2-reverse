@@ -10,7 +10,9 @@ contracts, tasks).
 - Built for Linux, macOS and Windows; **tested on Linux only**.
 - Builds are unsigned (no signing, no notarisation).
 - Verification runs against the emulated amp (`scripts/uhid_shim.py`) in a local QEMU VM; see
-  `app/vm/*.sh`. Output (screenshots, logs, metrics) goes to the git-ignored `app/vm/out/`.
+  `app/vm/*.sh`. The emulator is stateful (writes show up on the next read, shared model
+  `src/octapro/transport/amp_state.py`; `--stateless` on the shim restores the static replay;
+  scenario `emulator-state` proves it). Output (screenshots, logs, metrics) goes to the git-ignored `app/vm/out/`.
 
 ## Layout
 

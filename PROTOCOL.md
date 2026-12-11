@@ -1266,6 +1266,19 @@ selectors, bridge, link, save/recall, RST current/all, routing, delay + units,
 sensitivity, factory reset) ends with **every packet matching** after the
 fixes above, except factory reset, which deliberately has no builder.
 
+**Emulator state (2026-12-11).** The shim is stateful: it feeds every write to
+`octapro.transport.amp_state.AmpState` (the same model behind `--transport fake`), which
+patches the CH0..CH10 READ_BLOCK responses and the keepalive echo, so the app (or CLI) reads
+back what it wrote. It models only what the real amp reports: routing row, mute, phase,
+fader, delay, HPF/LPF, speaker type, 31 EQ bands, active preset slot, master volume, noise-gate
+threshold (blocks) and input source / per-source volume (keepalive). EQ pass, master mute, high
+source, link/bridge groups, delay unit, sensitivity and noise-gate on/off are accepted and kept
+internally (tests only), like the hardware gives no read-back for them. CMD `0x0a` at CH0
+switches the source to high level (payload ignored); factory reset restores the seed state.
+The block trailer ([239] / master [134]) is `sum(resp[0:247]) - 138` / `sum(resp[0:142]) - 0xb8`
+(mod 256), fitted to the 11 captured blocks. `uhid_shim.py --stateless` restores the old static
+replay (only master volume patched). Scenario `app/vm/scenarios/emulator-state.sh` checks it.
+
 Findings it produced: routing bank layout (builder bug), channel link and its
 role in bridge/recall, input sensitivity, delay unit, factory reset address,
 app value ranges, CMD 0x04 has no checksum, preset byte[12] is stale.
