@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # target: shell
-# requires: app/bin/octapro-tauri
+# requires: app/target/release/octapro-tauri
 # US5: source selectors, delay unit boxes and the car panel's delay values.
 set -u
 . "$OCTAPRO_HOME/app/vm/scenarios/mixer-common.sh"

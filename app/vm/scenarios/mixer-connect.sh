@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # target: shell
-# requires: app/bin/octapro-tauri
+# requires: app/target/release/octapro-tauri
 # US1: the mixer window opens connected and populated, goes red when the emulated amp is unplugged
 # (inputs are ignored), comes back green and re-read when it is plugged in again, the button
 # disconnects (no retry for 5 s) and connects, closing the window leaves no engine process.

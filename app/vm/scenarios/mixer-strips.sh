@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # target: shell
-# requires: app/bin/octapro-tauri
+# requires: app/target/release/octapro-tauri
 # US2: strip controls and the Main column, one screenshot per step (packets checked afterwards by
 # mixer-strips.expect.json against the project's builders).
 set -u

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # target: shell
-# requires: app/bin/octapro-tauri
+# requires: app/target/release/octapro-tauri
 # US7: the window as the original shows it, twice: disconnected (engine, no emulated amp) and
 # connected with CH1 and band 1 selected. Each time the layout dump is kept; check_packets.py then
 # compares it with the reference rectangles and, when the reference screenshots exist locally,

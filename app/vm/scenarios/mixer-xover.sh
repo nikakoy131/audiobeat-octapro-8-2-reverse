@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # target: shell
-# requires: app/bin/octapro-tauri
+# requires: app/target/release/octapro-tauri
 # US4: HPF and LPF panels of CH1 (seed: HPF 4000 Hz LR 24 dB, LPF OFF Bessel 24 dB).
 set -u
 . "$OCTAPRO_HOME/app/vm/scenarios/mixer-common.sh"

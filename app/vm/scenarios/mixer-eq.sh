@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # target: shell
-# requires: app/bin/octapro-tauri
+# requires: app/target/release/octapro-tauri
 # US3: the EQ workflow on CH1 and CH5 (graph drag, arrow handles, wheel, table, slider, Pass, RST,
 # overlay). The emulator's bands: 50 Hz (5), 100 Hz (8), 250 Hz (12), 1600 Hz (20), all 0 dB, Q 1.0.
 set -u

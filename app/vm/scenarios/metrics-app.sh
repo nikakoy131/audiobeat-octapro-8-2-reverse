@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # target: shell
-# requires: app/bin/octapro-tauri
+# requires: app/target/release/octapro-tauri
 # Metrics of the mixer window (SC-003..SC-005): 5 launches (start to ready with all ten channels),
 # idle 10 s, then a 10 s drag loop alternating band 12 of CH1 and the CH2 fader. Numbers go to
 # $RUN/metrics.json (metrics_calc.py summarise); the bundle sizes are added by measure.sh app.

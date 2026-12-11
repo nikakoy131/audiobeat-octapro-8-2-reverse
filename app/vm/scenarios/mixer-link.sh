@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # target: shell
-# requires: app/bin/octapro-tauri
+# requires: app/target/release/octapro-tauri
 # US6: link checkboxes around the selected channel CH1 (research.md C10).
 set -u
 . "$OCTAPRO_HOME/app/vm/scenarios/mixer-common.sh"
