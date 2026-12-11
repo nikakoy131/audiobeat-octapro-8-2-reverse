@@ -27,10 +27,14 @@ def main(argv: list[str] | None = None) -> int:
     if "dump_values" in expect:  # window texts vs the emulator's seed state (expected_values.py)
         import expected_values
 
-        dump = run / expect["dump_values"]["file"]
-        diffs = (expected_values.compare(json.loads(dump.read_text()).get("values", {}),
-                                         expected_values.expected_values())
-                 if dump.exists() else [f"{dump.name}: missing"])
+        names = expect["dump_values"].get("files") or [expect["dump_values"]["file"]]
+        want = expected_values.expected_values()
+        diffs = []
+        for fname in names:
+            dump = run / fname
+            diffs += ([f"{fname}: {d}" for d in expected_values.compare(
+                json.loads(dump.read_text()).get("values", {}), want)]
+                if dump.exists() else [f"{fname}: missing"])
         res["expectations"].append({"name": "dump_values", "ok": not diffs,
                                     "detail": "; ".join(diffs[:5]) or "all window texts equal"})
         out.append(f"{'OK  ' if not diffs else 'FAIL'} dump_values: "

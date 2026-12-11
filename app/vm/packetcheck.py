@@ -5,13 +5,17 @@ JSON understands:
 
 * ``last_eq_band``: [{ch, band, gain?, gain_tol?=0.05, freq?, freq_tol_pct?=1.0, q?, q_tol?=0.05}]
 * ``present``: packet hex prefixes that must appear at least once
-* ``absent_addr``: [{cmd, addr}] no packet with that command and address may appear
+* ``absent_addr``: [{cmd, addr, selector?}] no packet with that command and address may appear
 * ``addr_for_ch``: [{ch, addr}] a packet at ``addr`` exists and addr == 0x00b7 + ch * 0x100
 * ``builder_packets``: [{builder, args} | {helper: "solo_packets", args}] the packets the project's
   builders produce for these arguments appear in the log in this order (other packets such as
   keepalives and reads may be interleaved)
 * ``count_cmd``: [{cmd, addr, selector?, max, window_ms?}] at most ``max`` matching packets in
   total, or in any ``window_ms`` window when given (rate limit of coalesced drags)
+* ``read_blocks``: {channels: [..], min_rounds}: every listed channel (0 = master) is read at least
+  ``min_rounds`` times (READ_BLOCK, CMD 0x05 byte[6] 0x04, byte[7] = channel)
+* ``no_writes``: true: no packet other than reads, the session-open packet and CMD 0x04 register
+  traffic (keepalive, firmware banner) appears
 """
 from __future__ import annotations
 
@@ -139,6 +143,23 @@ def _exp_count_cmd(entries: list[dict], e: dict) -> dict:
             "detail": f"{len(hits)} packet(s), at most {worst} in {win} ms (max {limit})"}
 
 
+def _is_read_or_open(p: bytes) -> bool:
+    if p[2] == 0x04:
+        return True
+    return p[2] == 0x05 and (p[6] == 0x04 or (p[6] | (p[7] << 8)) == 0x1103)
+
+
+def _exp_read_blocks(pkts: list[bytes], e: dict) -> dict:
+    need = e.get("min_rounds", 1)
+    short = []
+    for ch in e["channels"]:
+        n = sum(1 for p in pkts if p[2] == 0x05 and _addr(p) == 0x00B0 and p[6] == 0x04 and p[7] == ch)
+        if n < need:
+            short.append(f"ch{ch}: {n}")
+    return {"name": f"read_blocks x{need}", "ok": not short,
+            "detail": ("too few reads: " + ", ".join(short)) if short else "every channel read"}
+
+
 def analyse(text: str, expect: dict[str, Any]) -> dict[str, Any]:
     entries = parse_log(text)
     pkts = [e["pkt"] for e in entries if e["kind"] == "packet"]
@@ -162,13 +183,22 @@ def analyse(text: str, expect: dict[str, Any]) -> dict[str, Any]:
         exps.append({"name": f"present {hexs[:24]}", "ok": ok, "detail": "found" if ok else "absent"})
     for a in expect.get("absent_addr", []):
         cmd, addr = _num(a["cmd"]), _num(a["addr"])
-        hits = [p for p in pkts if p[2] == cmd and _addr(p) == addr]
-        exps.append({"name": f"absent cmd 0x{cmd:02x} addr 0x{addr:04x}", "ok": not hits,
+        sel = _num(a["selector"]) if "selector" in a else None
+        hits = [p for p in pkts if p[2] == cmd and _addr(p) == addr and (sel is None or p[6] == sel)]
+        exps.append({"name": f"absent cmd 0x{cmd:02x} addr 0x{addr:04x}"
+                     + (f" sel 0x{sel:02x}" if sel is not None else ""), "ok": not hits,
                      "detail": f"{len(hits)} packet(s)"})
     if expect.get("builder_packets"):
         exps.append(_exp_builder_packets(pkts, expect["builder_packets"]))
     for c in expect.get("count_cmd", []):
         exps.append(_exp_count_cmd(entries, c))
+    if expect.get("read_blocks"):
+        exps.append(_exp_read_blocks(pkts, expect["read_blocks"]))
+    if expect.get("no_writes"):
+        writes = [p for p in pkts if not _is_read_or_open(p)]
+        exps.append({"name": "no_writes", "ok": not writes,
+                     "detail": f"{len(writes)} write packet(s)" +
+                               (f", first cmd 0x{writes[0][2]:02x} addr 0x{_addr(writes[0]):04x}" if writes else "")})
     for a in expect.get("addr_for_ch", []):
         addr = _num(a["addr"])
         formula = 0x00B7 + a["ch"] * 0x100

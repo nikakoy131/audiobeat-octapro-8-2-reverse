@@ -209,3 +209,25 @@ def test_count_cmd_without_window_is_a_total_limit():
     total = {"count_cmd": [{"cmd": 8, "addr": "0x02b7", "max": 1}]}
     res = packetcheck.analyse(_timed([(0, g), (500, g)]), total)
     assert not res["expectations"][0]["ok"]
+
+
+def test_read_blocks_and_no_writes():
+    log = _log([(i, P.build_read_channel(c)) for i, c in enumerate([0, 1, 2, 0, 1, 2])]
+               + [(7, P.build_keepalive())])
+    expect = {"read_blocks": {"channels": [0, 1, 2], "min_rounds": 2}, "no_writes": True}
+    res = packetcheck.analyse(log, expect)
+    names = _names(res)
+    assert names["read_blocks x2"]["ok"] and names["no_writes"]["ok"], res["expectations"]
+    few = packetcheck.analyse(log, {"read_blocks": {"channels": [0, 1, 2, 3], "min_rounds": 1}})
+    assert not few["expectations"][0]["ok"] and "ch3: 0" in few["expectations"][0]["detail"]
+    bad = packetcheck.analyse(_log([(1, P.build_mute(3, True))]), {"no_writes": True})
+    assert not _names(bad)["no_writes"]["ok"]
+
+
+def test_absent_addr_selector_ignores_other_selectors_at_the_same_address():
+    log = _log([(1, P.build_read_channel(0)), (2, P.build_channel_flag(1, 0x01, True))])
+    spec = {"cmd": "0x05", "selector": "0x01"}
+    ok = packetcheck.analyse(log, {"absent_addr": [{**spec, "addr": "0x00b7"}]})
+    assert ok["expectations"][0]["ok"]
+    bad = packetcheck.analyse(log, {"absent_addr": [{**spec, "addr": "0x01b7"}]})
+    assert not bad["expectations"][0]["ok"]
