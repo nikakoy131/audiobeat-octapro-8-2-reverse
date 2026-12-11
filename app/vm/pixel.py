@@ -76,6 +76,17 @@ def is_close(rgb: tuple[int, int, int], hexcolor: str, tol: int) -> bool:
     return all(abs(a - b) <= tol for a, b in zip(rgb, want, strict=True))
 
 
+def column_hits(path: Path, x: int, y0: int, y1: int, hexcolor: str, tol: int) -> list[int]:
+    """Rows y0..y1 (inclusive) of column x whose pixel is within `tol` of `hexcolor`."""
+    _, _, bpp, rows = _decode(path)
+    out = []
+    for y in range(y0, y1 + 1):
+        r = rows[y]
+        if is_close((r[x * bpp], r[x * bpp + 1], r[x * bpp + 2]), hexcolor, tol):
+            out.append(y)
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("png")

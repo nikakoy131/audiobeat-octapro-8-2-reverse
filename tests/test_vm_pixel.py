@@ -64,3 +64,36 @@ def test_is_close():
     assert pixel.is_close((47, 191, 74), "#2fbf4a", 4)
     assert pixel.is_close((50, 190, 70), "#2fbf4a", 8)
     assert not pixel.is_close((208, 58, 47), "#2fbf4a", 30)
+
+
+def test_column_hits_lists_rows_of_the_colour_in_a_range(tmp_path):
+    yellow, dark = (216, 192, 80), (0, 12, 26)
+    rows = [[dark] * 3, [yellow] * 3, [dark] * 3, [(214, 190, 82)] * 3, [yellow] * 3]
+    p = tmp_path / "c.png"
+    _png(p, rows)
+    assert pixel.column_hits(p, 1, 0, 3, "#d8c050", 8) == [1, 3]
+    assert pixel.column_hits(p, 1, 2, 4, "#d8c050", 8) == [3, 4]
+    assert pixel.column_hits(p, 1, 0, 4, "#ff0000", 8) == []
+
+
+def test_curvecheck_reads_gain_and_delta(tmp_path):
+    import curvecheck
+    import geom
+
+    x = round(geom.freq_to_x(250))
+    yellow, dark = (216, 192, 80), (0, 12, 26)
+    h = 1000
+
+    def shot(db):
+        rows = [[dark] * (x + 2) for _ in range(h)]
+        y = round(geom.gain_to_y(db))
+        rows[y][x] = yellow
+        return rows
+
+    a, b = tmp_path / "a.png", tmp_path / "b.png"
+    _png(a, shot(-1.2))
+    _png(b, shot(1.8))
+    assert curvecheck.curve_gains(a, 250) == [pytest.approx(-1.2, abs=0.15)]
+    assert curvecheck.curve_delta(a, b, 250) == pytest.approx(3.0, abs=0.3)
+    assert curvecheck.main([str(b), "--freq", "250", "--db", "1.8"]) == 0
+    assert curvecheck.main([str(b), "--freq", "250", "--db", "-1.2"]) == 1

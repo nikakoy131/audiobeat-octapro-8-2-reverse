@@ -69,15 +69,35 @@ How to read them:
 Not committed (they show the app and, for the reference, the vendor app). They are in the
 git-ignored `app/vm/out/` of the working copy that ran the scenarios:
 
-- `app/vm/out/20261210T155146Z/eq-web/01-open.png` to `09-drag8.png`: prototype A, the EQ
-  scenario (open, select band 12, drag it, drag band 20, wheel Q, typed gain, switch to CH5, drag).
-- `app/vm/out/20261210T161329Z/eq-slint/01-open.png` to `09-drag8.png`: the same nine steps on B.
+- `app/vm/out/20261211T082240Z/eq-web/01-open.png` to `10-drag12ch5.png`: prototype A, the EQ
+  scenario (open, select band 12, drag it, drag band 20, wheel Q, typed gain, switch to CH5, drag two bands).
+- `app/vm/out/20261211T082312Z/eq-slint/01-open.png` to `10-drag12ch5.png`: the same ten steps on B.
 - `app/vm/out/20261210T152022Z/shell-connect/`: the shell connecting, going red after an unplug,
   green after replug and after an engine kill and restart (A).
 - `app/vm/out/20261210T144908Z/engine-linux/01-smoke.png`: the frozen engine against the
   emulated amp (text window).
 - `app/vm/out/ui-reference/`: the original vendor app (reference only, words in
   `ui-reference.md`).
+
+## Does the curve follow the edits? (checked 2026-12-11)
+
+A review of the CH1 screenshots noticed that after dragging band 12 to +2.9 dB at 250 Hz the
+yellow curve stays flat there. This is not a drawing bug in either prototype: the emulated CH1
+has a 4 kHz Linkwitz-Riley 24 dB high-pass, so at 250 Hz the response is far below the -12 dB
+floor of the plot, and the flat yellow line seen is the 0 dB line, which has the same colour as
+the curve. A +2.9 dB band moves the off-plot curve by exactly 2.9 dB, as the reference maths
+(`test_band_edits_move_the_curve_but_a_deep_highpass_hides_them`) shows. Evidence that bands do
+reach the curve:
+
+- at 4 kHz on CH1 both prototypes draw about -9 dB (reference: -9.4 dB; -6 dB without bands
+  23 to 25), so the negative bands 24 and 25 are reflected;
+- on CH5, which passes 250 Hz, dragging band 12 up 3 dB raises the drawn curve at 250 Hz by
+  3.0 dB (A) and 2.9 dB (B). Both scenarios now assert this by sampling the screenshot pixels
+  (`app/vm/curvecheck.py`), with before and after screenshots `09-drag8.png` and
+  `10-drag12ch5.png`.
+
+A follow-up for the real app: give the curve and the 0 dB line different colours, or let the
+plot show the stopband, so this does not look like a bug again.
 
 ## Faithfulness to the original (`ui-reference.md`)
 
@@ -172,3 +192,8 @@ principle I):
 - Secrets and tokens: none; the workflow uses `permissions: contents: read` and no secrets.
 - Not published on purpose: all screenshots, shim logs and packet lists of the runs listed above,
   the ssh config, the actionlint binary.
+
+## Decision
+
+On 2026-12-11 the owner chose the **web (Tauri) UI** for the app. The Slint prototype stays in
+the repository for now (not deleted); it will be removed or archived in a later change.

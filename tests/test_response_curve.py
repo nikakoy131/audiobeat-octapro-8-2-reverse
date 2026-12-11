@@ -84,3 +84,21 @@ def test_channel_response_sums_bands_and_filters():
     (lp,) = crossover_response_db(8000.0, 12, LR, False, [1000.0])
     assert out[0] == pytest.approx(b + h + lp, abs=1e-9)
     assert out[1] < -20  # well below the HPF corner
+
+
+def test_band_edits_move_the_curve_but_a_deep_highpass_hides_them():
+    """CH1 of the emulated amp: HPF 4 kHz LR24, bands 23-25 negative (screenshots, 2026-12-11).
+
+    At 250 Hz the high-pass puts the curve far below -12 dB, so a +3 dB band there changes the
+    curve by exactly 3 dB but off the plot; at 4 kHz the corner (-6 dB) plus band 24 (-2.1 dB)
+    gives about -9 dB.
+    """
+    from octapro.protocol.response import channel_response_db
+
+    bands = [(3150.0, -0.6, 1.0), (4000.0, -2.1, 1.0), (5000.0, -1.0, 1.0)]
+    hpf = (4000.0, 24, 0)
+    base = channel_response_db(bands, hpf, None, [250.0, 4000.0])
+    bump = channel_response_db([*bands, (250.0, 2.9, 1.0)], hpf, None, [250.0, 4000.0])
+    assert base[0] < -40.0
+    assert bump[0] - base[0] == pytest.approx(2.9, abs=0.2)
+    assert base[1] == pytest.approx(-9.4, abs=0.3)

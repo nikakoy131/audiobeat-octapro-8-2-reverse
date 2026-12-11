@@ -40,6 +40,14 @@ launch_and_wait() { # command... ; waits for window and green badge, then CH1 to
 
 eq_steps() {
   "$ACT" "open: CH1 graph drawn" open || return 1
+  # CH1 of the shim has a 4 kHz LR24 high-pass (-6 dB there) and band 24 at -2.1 dB, so the
+  # drawn curve must sit near -9 dB at 4 kHz (about -6 dB if the bands were ignored).
+  if d=$(python3 "$OCTAPRO_HOME/app/vm/curvecheck.py" "$RUN"/*-open.png --freq 4000 --db -9 --tol-db 1.5); then
+    note "curve at 4 kHz on CH1 reads $d dB (bands 23-25 included)"
+  else
+    note "FAIL: curve at 4 kHz on CH1 reads $d dB, expected about -9"
+    return 1
+  fi
 
   read -r px py < <(xy point --freq 250 --gain 0)
   "$ACT" "select band 12" select12 -- mousemove "$px" "$py" sleep 0.15 mousedown 1 sleep 0.1 mouseup 1 || return 1
@@ -62,4 +70,17 @@ eq_steps() {
   sleep 1.0
 
   drag_band "drag CH5 band 8 down 6 dB" drag8 100 0 100 -6 || return 1
+
+  # The curve must follow the edit: CH5 passes 250 Hz, so dragging band 12 (250 Hz) up 3 dB
+  # raises the drawn curve there by about 3 dB. (CH1 cannot show this: its 4 kHz high-pass puts
+  # 250 Hz far below the plot, where only the 0 dB line, which has the curve's colour, is seen.)
+  drag_band "drag CH5 band 12 up 3 dB" drag12ch5 250 0 250 3 || return 1
+  local before after
+  before=$(ls "$RUN"/*-drag8.png | head -1); after=$(ls "$RUN"/*-drag12ch5.png | head -1)
+  if d=$(python3 "$OCTAPRO_HOME/app/vm/curvecheck.py" "$after" --before "$before" --freq 250 --by 2.9 --tol-db 1.0); then
+    note "curve at 250 Hz moved by $d dB after the +3 dB drag"
+  else
+    note "FAIL: curve at 250 Hz moved by $d dB, expected about +2.9"
+    return 1
+  fi
 }
