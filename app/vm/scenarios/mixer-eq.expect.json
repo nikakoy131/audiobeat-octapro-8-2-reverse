@@ -1,0 +1,22 @@
+{
+  "last_eq_band": [
+    {"ch": 1, "band": 12, "gain": 3.0, "gain_tol": 0.5, "freq": 250.0, "freq_tol_pct": 5.0, "q": 1.5, "q_tol": 0.15},
+    {"ch": 1, "band": 20, "freq": 2000.0, "freq_tol_pct": 1.0, "gain": 0.0, "gain_tol": 0.5},
+    {"ch": 1, "band": 5, "gain": 12.0, "gain_tol": 0.05, "freq": 50.0, "freq_tol_pct": 2.0},
+    {"ch": 1, "band": 8, "gain": -6.0, "gain_tol": 0.7, "freq": 100.0, "freq_tol_pct": 2.0},
+    {"ch": 5, "band": 8, "gain": -6.0, "gain_tol": 0.5, "freq": 100.0, "freq_tol_pct": 5.0},
+    {"ch": 5, "band": 12, "gain": 3.0, "gain_tol": 0.5, "freq": 250.0, "freq_tol_pct": 5.0}
+  ],
+  "builder_packets": [
+    {"builder": "build_eq_pass", "args": [1, true]},
+    {"builder": "build_eq_pass", "args": [1, false]},
+    {"builder": "build_eq_reset", "args": [1]}
+  ],
+  "addr_for_ch": [
+    {"ch": 5, "addr": "0x05b7"}
+  ],
+  "absent_addr": [
+    {"cmd": "0x0a", "addr": "0x00b7"},
+    {"cmd": "0x05", "addr": "0x00b7", "selector": "0x01"}
+  ]
+}
