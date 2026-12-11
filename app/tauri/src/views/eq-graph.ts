@@ -102,8 +102,8 @@ export function nextBand(band: number, dir: 1 | -1): number {
 
 const KIND = { lr: LINKWITZ_RILEY, bessel: BESSEL, butterworth: BUTTERWORTH } as const;
 const LABEL_FREQS: Array<[number, string]> = [
-  [20, "20"], [50, "50"], [100, "100"], [200, "200"], [300, "300"], [500, "500"], [1000, "1k"],
-  [2000, "2k"], [3000, "3k"], [5000, "5k"], [10000, "10k"], [20000, "20k"],
+  [20, "20Hz"], [50, "50Hz"], [100, "100Hz"], [200, "200Hz"], [300, "300Hz"], [500, "500Hz"],
+  [1000, "1KHz"], [2000, "2KHz"], [3000, "3KHz"], [5000, "5KHz"], [10000, "10KHz"], [20000, "20KHz"],
 ];
 const ARROW_HIT = 9;
 const MIN_ARROW_PX = 12;

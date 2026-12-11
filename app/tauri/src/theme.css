@@ -13,7 +13,7 @@ html, body { margin: 0; width: 1200px; height: 700px; overflow: hidden; backgrou
 .panel.eq { border: 2px solid #2f6fb0; background: #05294a; }
 .panel .head { position: absolute; left: 0; top: 0; right: 0; height: 22px; background: var(--header);
   border-radius: 6px 6px 0 0; padding: 4px 10px; color: var(--label); }
-.lbl { position: absolute; color: var(--label); font-size: 11px; white-space: nowrap; }
+.lbl { position: absolute; color: var(--label); font-size: 12px; white-space: nowrap; }
 .lbl.r { text-align: right; }
 
 /* buttons, boxes, drop-downs */
@@ -52,9 +52,10 @@ canvas { position: absolute; }
 .logo-text { font-style: italic; font-size: 17px; font-weight: 600; white-space: nowrap; }
 .status { color: var(--label); font-size: 11px; text-align: right; line-height: 24px; overflow: hidden; white-space: nowrap; }
 .btn.plain { background: transparent; border: 0; text-align: left; color: var(--label); }
-.btn.chbtn { background: var(--chbtn); color: #111; border-color: #9aa0a6; line-height: 21px; }
+.btn.chbtn { background: #0c2238; color: #fff; border-color: #3a5a7a; line-height: 21px; font-size: 13px; }
 .btn.chbtn.on { background: var(--select); border-color: var(--select); color: #fff; }
-.btn.solo { line-height: 14px; font-size: 10px; }
+.btn.solo { line-height: 14px; font-size: 10px; color: #7fd24a; background: #07203a; }
+.btn.solo.on { color: #fff; }
 .btn.arrow { background: #0a3558; line-height: 0; display: flex; align-items: center; justify-content: center; }
 .icon { cursor: pointer; }
 .icon svg { display: block; }
@@ -76,3 +77,5 @@ input.box { font-size: 10px; }
 .marker { cursor: pointer; }
 .marker svg { display: block; }
 .car svg { display: block; }
+.tick { position: absolute; font-size: 9px; color: #9fb4c8; line-height: 12px; text-align: left; }
+.tick.r { text-align: right; }

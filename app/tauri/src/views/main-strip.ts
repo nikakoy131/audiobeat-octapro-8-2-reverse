@@ -6,11 +6,12 @@ import { mainDbToY, mainYToDb } from "../scales";
 import type { MixerState } from "../types";
 import { speaker, speakerMuted } from "./assets";
 import type { Ctx, View } from "./ctx";
-import { dragOn, inputBox } from "./widgets";
+import { dragOn, inputBox, tickLabels } from "./widgets";
 
 export function mountMainStrip(ctx: Ctx): View {
   const label = el("div", { id: "main_label", cls: "lbl", rect: element("main_label"), text: "Main" });
   const fr = element("main_fader");
+  tickLabels(ctx.root, fr.x + fr.w / 2, [["6", mainDbToY(6)], ["0", mainDbToY(0)], ["-20", mainDbToY(-20)], ["-40", mainDbToY(-40)], ["OFF", mainDbToY(-60)]]);
   const fader = el("div", { id: "main_fader", cls: "fader", rect: fr });
   const knob = el("div", { cls: "knob" });
   fader.append(el("div", { cls: "track" }), knob);

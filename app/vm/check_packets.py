@@ -13,6 +13,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import packetcheck  # noqa: E402
 
 
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def ref_dir(run: Path, baselines: list[str]) -> Path | None:
+    """OCTAPRO_UI_REF, else the newest app/vm/out/ui-reference/<run_id>/ that holds the baselines."""
+    import os
+
+    layout = json.loads((ROOT / "app" / "shared" / "layout.json").read_text())
+    names = [layout["fidelity"]["baselines"][b] for b in baselines]
+    env = os.environ.get("OCTAPRO_UI_REF")
+    cands = [Path(env)] if env else sorted((run.parents[1] / "ui-reference").glob("*"), reverse=True)
+    for c in cands:
+        if all((c / n).exists() for n in names):
+            return c
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if len(args) != 2:
@@ -40,6 +57,26 @@ def main(argv: list[str] | None = None) -> int:
         out.append(f"{'OK  ' if not diffs else 'FAIL'} dump_values: "
                    + ("; ".join(diffs[:5]) or "all window texts equal"))
         res["ok"] = res["ok"] and not diffs
+    if "fidelity" in expect:  # our layout dump vs the original's reference rectangles + images
+        import fidelity
+
+        layout = ROOT / "app" / "shared" / "layout.json"
+        refs = ref_dir(run, expect["fidelity"].get("baselines", ["connected"]))
+        ok_all = True
+        for item in expect["fidelity"]["items"]:
+            shots = sorted(run.glob(f"*-{item['shot']}.png"))
+            argv_f = ["--dump", str(run / item["dump"]), "--layout", str(layout),
+                      "--baseline", item["baseline"], "--out", str(run / f"fidelity-{item['baseline']}")]
+            if refs and shots:
+                argv_f += ["--ref-dir", str(refs), "--ours", str(shots[0])]
+            rc = fidelity.main(argv_f)
+            ok_all = ok_all and rc == 0
+            rep = json.loads((run / f"fidelity-{item['baseline']}" / "fidelity.json").read_text())
+            detail = (f"{rep['result']}: {len(rep['failed'])} failed, max offset {rep['max_offset']} px"
+                      + ("" if refs else " (no reference images: rectangles only)"))
+            res["expectations"].append({"name": f"fidelity {item['baseline']}", "ok": rc == 0, "detail": detail})
+            out.append(f"{'OK  ' if rc == 0 else 'FAIL'} fidelity {item['baseline']}: {detail}")
+        res["ok"] = res["ok"] and ok_all
     out.append(f"summary: match={res['match']} match*={res['match_star']} "
                f"mismatch={res['mismatch']} no_builder={res['no_builder']} "
                f"-> {'PASS' if res['ok'] else 'FAIL'}")

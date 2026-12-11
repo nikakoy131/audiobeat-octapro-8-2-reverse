@@ -1,0 +1,11 @@
+{
+  "no_writes": true,
+  "dump_values": {"files": ["dump-connected.json"]},
+  "fidelity": {
+    "baselines": ["connected", "disconnected"],
+    "items": [
+      {"dump": "dump-disconnected.json", "shot": "disconnected", "baseline": "disconnected"},
+      {"dump": "dump-connected.json", "shot": "connected", "baseline": "connected"}
+    ]
+  }
+}

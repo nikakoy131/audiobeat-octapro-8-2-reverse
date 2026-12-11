@@ -7,7 +7,7 @@ import { SPEAKER_NAMES, type MixerState, type SpeakerName } from "../types";
 import { speaker, speakerMuted } from "./assets";
 import type { Ctx, View } from "./ctx";
 import { Dropdown } from "./dropdown";
-import { button, dragOn, inputBox } from "./widgets";
+import { button, dragOn, inputBox, tickLabels } from "./widgets";
 
 const SPEAKER_ITEMS = SPEAKER_NAMES.map((n) => ({ value: n, label: n.toUpperCase() }));
 
@@ -19,6 +19,7 @@ export function mountStrips(ctx: Ctx): View {
     const spk = new Dropdown({ id: `spk_${n}`, rect: element(`spk_${n}`), items: SPEAKER_ITEMS,
       onPick: (v) => ctx.dispatch({ type: "set_speaker", ch, speaker: v as SpeakerName }) });
     const fr = element(`fader_${n}`);
+    tickLabels(ctx.root, fr.x + fr.w / 2, [["0", faderDbToY(0)], ["-20", faderDbToY(-20)], ["-40", faderDbToY(-40)], ["OFF", faderDbToY(-60)]]);
     const fader = el("div", { id: `fader_${n}`, cls: "fader", rect: fr });
     const knob = el("div", { cls: "knob" });
     fader.append(el("div", { cls: "track" }), knob);

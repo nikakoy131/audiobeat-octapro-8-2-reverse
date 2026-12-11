@@ -80,3 +80,13 @@ export function dragOn(
     window.addEventListener("pointerup", up);
   });
 }
+
+/** Small scale labels left and right of a fader: [text, y] pairs at x = centre -/+ offsets. */
+export function tickLabels(root: HTMLElement, xc: number, ticks: Array<[string, number]>): void {
+  for (const [text, y] of ticks) {
+    for (const [dx, cls] of [[-27, "tick r"], [9, "tick"]] as const) {
+      const t = el("div", { cls, rect: { x: xc + dx, y: y - 6, w: 18, h: 12 }, text });
+      root.append(t);
+    }
+  }
+}

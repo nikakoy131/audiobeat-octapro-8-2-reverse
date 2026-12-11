@@ -44,6 +44,7 @@ export class Connection {
         firmware: string | null; device_count: number | null;
       };
       this.d.dispatch({ type: "connection", state: "connected", firmware: r.firmware, device_count: r.device_count ?? 1 });
+      this.d.dispatch({ type: "status", text: "" });
       await this.d.call("events.subscribe", { topics: ["knob", "connection"] });
       const master = (await this.d.call("master.read", {})) as MasterState;
       const all = (await this.d.call("channel.read_all", {})) as { channels: ChannelState[] };
