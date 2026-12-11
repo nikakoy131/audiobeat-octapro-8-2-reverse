@@ -42,7 +42,9 @@ src/octapro/
     gain.py            byte ↔ dB, mute=0x80
   engine/              sidecar for the desktop app (`octapro-engine`, `python -m octapro.engine`):
     rpc.py             JSON-RPC 2.0 line framing, error codes
-    methods.py         EngineCore: method table (every write uses an existing builder)
+    methods.py         EngineCore: method table (every write uses an existing builder; incl.
+                       channel.read_all/set_delay/set_speaker_type/solo, master.set_mute,
+                       source.set_low/high, link.set, delay.set_unit)
     serialize.py       decoded blocks -> JSON shapes
     poller.py          keepalive thread + `event.knob`, 3 timeouts -> disconnect
   protocol/response.py reference EQ response curve (RBJ peaking + HP/LP), golden-file source
@@ -86,9 +88,14 @@ tests/
   test_amp_state.py, test_uhid_shim_state.py   stateful amp model round trips; shim served from it
   test_response_curve.py     curve maths vs RBJ/Butterworth/LR/Bessel facts
   test_vm_*.py, test_app_build_workflow.py   harness helpers and the build-only CI workflow
-app/                   desktop app prototype (feature 001; see app/README.md): engine/ (PyInstaller
-                       spec, smoke client), crates/ (engine-client), tauri/ (web UI + shell),
-                       shared/ (layout.json, golden/), vm/ (QEMU harness)
+app/                   desktop app (features 001/002; see app/README.md): engine/ (PyInstaller
+                       spec, smoke client), crates/engine-client (JSON-RPC client, keyed write
+                       coalescing), tauri/ (web UI + Rust shell: src/{store,writer,connection,
+                       format,scales,layout}.ts, src/views/*.ts = one file per window region,
+                       tests/ with vitest + happy-dom), shared/ (layout.json v3 geometry and
+                       colours, golden/), vm/ (QEMU harness: scenarios mixer-*, geom.py,
+                       packetcheck.py, expected_values.py, fidelity.py, crop.py, delaymap.py,
+                       runsummary.py)
 .github/workflows/app-build.yml   build-only matrix (ubuntu, macOS, Windows): engine + Tauri app
 ```
 

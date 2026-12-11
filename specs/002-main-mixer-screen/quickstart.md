@@ -39,14 +39,16 @@ app/vm/build.sh all && app/vm/vm.sh start && app/vm/push-artifacts.sh
 app/vm/run-scenario.sh mixer-strips        # one scenario
 app/vm/run-all.sh                          # everything + app/vm/out/<run_id>/summary.md
 app/vm/run-scenario.sh mixer-fidelity      # fidelity report vs the original's baselines
+app/vm/measure.sh app                      # start, idle CPU, drag fps, release-to-packet, bundle size
 app/vm/assert_untracked.sh
 ```
 
 Expected: every scenario `pass`, packet comparison without MISMATCH / NO-BUILDER, every
-expectation met; `mixer-fidelity/fidelity.md` shows every element within 4 px or listed as a
+expectation met; `mixer-fidelity/fidelity-connected/fidelity.md` shows every element within 4 px or listed as a
 deliberate difference; screenshots for every step under `app/vm/out/<run_id>/`.
 
 ## 4. What the owner looks at before approving a push
 
-`app/vm/out/<run_id>/summary.md` (links to every screenshot), `mixer-fidelity/side-by-side.png`
-and `blend.png` (local-only), and `metrics/app.json` against SC-003..SC-005.
+`app/vm/out/<run_id>/summary.md` (links to every screenshot), `mixer-fidelity/fidelity-connected/side-by-side.png`
+and `blend.png` (local-only), and `app/vm/out/metrics/app.json` (from `app/vm/measure.sh app`)
+against SC-003..SC-005.

@@ -15,6 +15,22 @@ contracts, tasks).
   `src/octapro/transport/amp_state.py`; `--stateless` on the shim restores the static replay;
   scenario `emulator-state` proves it). Output (screenshots, logs, metrics) goes to the git-ignored `app/vm/out/`.
 
+## What the window does (feature 002)
+
+One fixed 1200 x 700 window laid out like the vendor's main window (geometry in
+`shared/layout.json`, artwork drawn by this project): top bar (connection button, device and
+source selectors), 31-band EQ with graph, table and sliders, HPF/LPF panels, ten channel strips
+with Main, link row and the car / delay panel. It connects by itself, retries every 2 s unless you
+disconnected with the button, and ignores input while disconnected.
+
+Limitations: Route, Option, Bridge, Save, Call and PEQ are drawn but inactive (their dialogs are a
+later feature); EQ bypass, master mute, the high source, link groups, delay unit and the
+sensitivity have no read-back on the amp, so they are session-only states (research.md C8);
+macOS and Windows are build-only (untested); the Windows engine cannot reach an amp yet.
+
+Try it without a device: `OCTAPRO_TRANSPORT=fake OCTAPRO_ENGINE=app/engine/dist/octapro-engine/octapro-engine
+npm --prefix app/tauri run tauri dev`.
+
 ## Layout
 
 ```text
@@ -47,13 +63,15 @@ app/vm/vm.sh start                   # boot the existing VM (no-op if it answers
 app/vm/run-scenario.sh <name>        # one scenario -> app/vm/out/<run_id>/<name>/
 app/vm/run-all.sh                    # every scenario + summary.md
 app/vm/measure.sh engine             # SC-002 numbers -> app/vm/out/metrics/engine-linux.json
+app/vm/measure.sh app                # SC-003..005 numbers -> app/vm/out/metrics/app.json
 app/vm/assert_untracked.sh           # nothing under app/vm/out/ may be tracked
 ```
 
 Environment: `OCTAPRO_VM_DIR`, `OCTAPRO_VM_SSH_CONFIG`, `OCTAPRO_VM_HOST` (host side);
 `OCTAPRO_ENGINE` (engine path override), `OCTAPRO_TRANSPORT` (`usb` default, `hid` for the Linux
-HID layer, `fake` for development without a device), `OCTAPRO_METRICS_FILE` (prototype metric
-lines) for the apps.
+HID layer, `fake` for development without a device), `OCTAPRO_METRICS_FILE` (metric lines), `OCTAPRO_LAYOUT_DUMP` (writes the layout dump the
+fidelity check reads), `OCTAPRO_UI_REF` (local directory with the original's reference
+screenshots, never committed).
 
 ## VM gotchas
 
@@ -64,7 +82,7 @@ Under Xvfb the Tauri shell needs `WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_
 
 ## CI
 
-`.github/workflows/app-build.yml` builds the engine, prototype A and prototype B on
+`.github/workflows/app-build.yml` builds the engine and the Tauri app on
 `ubuntu-22.04`, `macos-latest` and `windows-latest` and uploads the outputs. It **builds only**:
 no tests, no scenarios, no signing. The macOS and Windows jobs are untested, and the Windows
 engine cannot reach an amp until follow-up F-005 (a Windows `hid.dll` transport) exists. The

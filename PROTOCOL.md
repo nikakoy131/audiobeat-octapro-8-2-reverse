@@ -882,6 +882,18 @@ The MS / CM / IN tick boxes store the delay *display* unit on the device:
 `…b7 00 0b 00 a2` (ms) / `0b 01 a3` (cm) / `0b 02 a4` (inch). Delay writes
 themselves stay float **milliseconds** (in CM mode the app converts at
 34.0 cm/ms: typing 1.5 cm sent 0.0441 ms). Builder `build_delay_unit(code)`.
+Observed in the original app under emulation (2026-12-11, feature 002): the ten value fields
+beside the car outline write the delay of channels 1..10 in marker order (left column CH1, 3, 5,
+7, 9, right column CH2, 4, 6, 8, 10), and typing 1 in IN mode sent 0.0747 ms, i.e. 13.386
+inch/ms (34.0 cm/ms ÷ 2.54).
+
+### Desktop app (feature 002) — engine method per command
+
+The desktop app (`app/`) drives every command above through the engine sidecar (JSON-RPC, see
+`specs/002-main-mixer-screen/contracts/engine-api.md`): `channel.set_gain/set_delay/set_mute/
+set_phase/set_speaker_type/solo`, `master.set_volume/set_mute`, `eq.set_band/set_bypass/reset`,
+`xover.set_hpf`/`xover.set_lpf`, `source.set_low/set_high`, `link.set`, `delay.set_unit`. Each uses the
+builder named in this document; nothing in the app sends a packet the CLI cannot.
 
 ### Factory reset — CAPTURED 2026-12-09 (DANGER: selector 0x01 at the master address)
 
