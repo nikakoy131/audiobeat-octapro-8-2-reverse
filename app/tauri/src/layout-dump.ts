@@ -1,0 +1,60 @@
+// Layout dump for the VM fidelity check (data-model.md LayoutDump): window-relative rectangles of
+// every element that carries data-layout="<id>", rectangles of canvas-drawn items, and the
+// displayed text of value elements (those with a data-val attribute).
+import type { Rect } from "./layout";
+
+export interface LayoutDump {
+  window: { w: number; h: number };
+  dpr: number;
+  elements: Record<string, Rect>;
+  values: Record<string, string>;
+}
+
+export interface DumpItem {
+  id: string;
+  rect: Rect;
+  value?: string;
+}
+
+export function buildDump(
+  items: DumpItem[],
+  extra: Record<string, Rect>,
+  win: { w: number; h: number },
+  dpr: number,
+): LayoutDump {
+  const elements: Record<string, Rect> = { ...extra };
+  const values: Record<string, string> = {};
+  for (const it of items) {
+    elements[it.id] = it.rect;
+    if (it.value !== undefined) values[it.id] = it.value;
+  }
+  return { window: win, dpr, elements, values };
+}
+
+interface DomLike {
+  getAttribute(n: string): string | null;
+  hasAttribute(n: string): boolean;
+  getBoundingClientRect(): { x: number; y: number; width: number; height: number };
+  textContent: string | null;
+  value?: string;
+}
+interface RootLike {
+  querySelectorAll(sel: string): ArrayLike<DomLike>;
+  getBoundingClientRect(): { x: number; y: number; width: number; height: number };
+}
+
+export function collectDump(root: RootLike, extra: Record<string, Rect>, dpr: number): LayoutDump {
+  const origin = root.getBoundingClientRect();
+  const items: DumpItem[] = [];
+  const nodes = root.querySelectorAll("[data-layout]");
+  for (let i = 0; i < nodes.length; i++) {
+    const el = nodes[i];
+    const id = el.getAttribute("data-layout");
+    if (!id) continue;
+    const r = el.getBoundingClientRect();
+    const item: DumpItem = { id, rect: { x: r.x - origin.x, y: r.y - origin.y, w: r.width, h: r.height } };
+    if (el.hasAttribute("data-val")) item.value = typeof el.value === "string" ? el.value : (el.textContent ?? "");
+    items.push(item);
+  }
+  return buildDump(items, extra, { w: origin.width, h: origin.height }, dpr);
+}

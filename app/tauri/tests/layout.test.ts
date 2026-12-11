@@ -1,37 +1,64 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
-import { channelButtonRect, layout } from "../src/layout";
-import { badgeFor } from "../src/badge";
+import { buildDump, collectDump } from "../src/layout-dump";
+import { element, elementIds, layout, stripRect } from "../src/layout";
 
-const json = JSON.parse(readFileSync(new URL("../../shared/layout.json", import.meta.url), "utf8"));
-
-describe("layout", () => {
-  it("returns the contract rectangles from app/shared/layout.json", () => {
-    const l = layout();
-    expect(l.window).toEqual({ w: 1280, h: 800 });
-    expect(l.regions.badge).toEqual(json.regions.badge);
-    expect(l.regions.top_bar).toEqual(json.regions.top_bar);
-    expect(l.regions.graph).toEqual(json.regions.graph);
-    expect(l.regions.status_line).toEqual(json.regions.status_line);
-    expect(l.plot).toEqual(json.plot);
+describe("layout v3", () => {
+  it("is version 3 with the 1200 x 700 window", () => {
+    expect(layout().version).toBe(3);
+    expect(layout().window).toEqual({ w: 1200, h: 700 });
   });
-
-  it("places the ten channel buttons at the contract pitch", () => {
-    const r1 = channelButtonRect(1);
-    expect(r1).toEqual({ x: 101, y: 501, w: 70, h: 26 });
-    expect(channelButtonRect(10)).toEqual({ x: 101 + 9 * 94, y: 501, w: 70, h: 26 });
-    expect(() => channelButtonRect(0)).toThrow();
-    expect(() => channelButtonRect(11)).toThrow();
+  it("stored n=1 / n=10 elements are returned as is", () => {
+    expect(element("ch_btn_1")).toEqual({ x: 95, y: 470, w: 66, h: 23 });
+    expect(element("ch_btn_10")).toEqual({ x: 95 + 9 * 88, y: 470, w: 66, h: 23 });
+  });
+  it("repeated ids follow the pitches for n = 1..10 (strips), 1..31 (EQ columns), 1..10 (list)", () => {
+    for (let n = 1; n <= 10; n++) {
+      expect(element(`fader_${n}`).x).toBe(119 + 88 * (n - 1));
+      expect(element(`ch_list_${n}`).y).toBe(67 + 16 * (n - 1));
+      expect(stripRect("link", n).x).toBe(98 + 88 * (n - 1));
+    }
+    for (let b = 1; b <= 31; b++) expect(element(`num_${b}`).x).toBe(48 + 31 * (b - 1));
+    expect(() => element("ch_btn_11")).toThrow(RangeError);
+    expect(() => element("num_32")).toThrow(RangeError);
+    expect(() => element("nope")).toThrow();
+  });
+  it("lists every id of the layout, including all ten markers", () => {
+    const ids = elementIds();
+    for (let k = 1; k <= 10; k++) {
+      expect(ids).toContain(`marker_${k}`);
+      expect(ids).toContain(`delay_${k}`);
+    }
+    expect(ids).toContain("connect");
   });
 });
 
-describe("badge", () => {
-  it("is green Connected only when connected", () => {
-    expect(badgeFor("connected")).toEqual({ text: "Connected", color: json.colors.badge_connected });
+describe("layout dump", () => {
+  it("has the LayoutDump shape", () => {
+    const d = buildDump(
+      [{ id: "connect", rect: { x: 210.4, y: 26, w: 127, h: 24 }, value: "Connected" }, { id: "plot", rect: { x: 47, y: 69, w: 934, h: 155 } }],
+      { num_1: { x: 48, y: 284, w: 29, h: 16 } }, { w: 1200, h: 700 }, 1,
+    );
+    expect(d.window).toEqual({ w: 1200, h: 700 });
+    expect(d.dpr).toBe(1);
+    expect(d.elements.connect).toEqual({ x: 210.4, y: 26, w: 127, h: 24 });
+    expect(d.elements.num_1).toEqual({ x: 48, y: 284, w: 29, h: 16 });
+    expect(d.values).toEqual({ connect: "Connected" });
   });
-  it("is red Disconnect otherwise", () => {
-    for (const s of ["disconnected", "connecting", "unknown"]) {
-      expect(badgeFor(s)).toEqual({ text: "Disconnect", color: json.colors.badge_disconnected });
-    }
+  it("collects data-layout elements from a DOM-like root, window-relative", () => {
+    const el = (id: string, x: number, y: number, text: string, val?: string) => ({
+      getAttribute: (n: string) => (n === "data-layout" ? id : null),
+      hasAttribute: (n: string) => n === "data-val" && val !== undefined,
+      getBoundingClientRect: () => ({ x, y, width: 10, height: 5 }),
+      textContent: text,
+      ...(val !== undefined ? { value: val } : {}),
+    });
+    const root = {
+      querySelectorAll: () => [el("a", 5, 6, "txt"), el("gain_1", 1, 2, "ignored", "-7.0")],
+      getBoundingClientRect: () => ({ x: 0, y: 0, width: 1200, height: 700 }),
+    };
+    const d = collectDump(root as never, {}, 2);
+    expect(d.elements.a).toEqual({ x: 5, y: 6, w: 10, h: 5 });
+    expect(d.values).toEqual({ gain_1: "-7.0" });
+    expect(d.dpr).toBe(2);
   });
 });
