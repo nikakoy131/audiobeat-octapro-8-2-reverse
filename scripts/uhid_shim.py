@@ -15,10 +15,12 @@ This script:
      by scripts/build_replay_table.py from the real captures) so the app's
      handshake, keepalive, and channel readback all succeed and it reaches
      "Connected".
-  3. For writes we actually understand (currently: master volume, CMD 0x08
-     SUB 0x0c -- see PROTOCOL.md), patches the live replayed state so later
-     reads reflect what was written instead of a stale captured snapshot --
-     e.g. dragging the Main fader no longer "snaps back". Anything we don't
+  3. STATEFUL by default: every write we understand (EQ, filters, faders, delay,
+     mute/phase, speaker type, routing, EQ reset, source, master volume, preset
+     save/recall, noise gate, ...) is applied to the shared amp model
+     (src/octapro/transport/amp_state.py, the same one the `fake` transport
+     uses), so READ_BLOCK and the keepalive echo reflect it. `--stateless`
+     restores the old behaviour (static replay + master volume only). Anything we don't
      understand yet still gets a generic ack and is logged as UNMATCHED, so
      the log remains useful for decoding the next command (mute, EQ, source
      switch, ...).
@@ -44,7 +46,9 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(REPO_ROOT / "src"))
 from pair_pcap_requests_responses import MAGIC, classify_out  # noqa: E402
+from octapro.transport.amp_state import AmpState  # noqa: E402
 
 UHID_DEV = "/dev/uhid"
 REPORT_DESCRIPTOR_PATH = REPO_ROOT / "docs" / "iface4_report_descriptor.bin"
@@ -255,9 +259,14 @@ class UhidShim:
         table: ReplayTable,
         log_path: Path,
         ms_timestamps: bool = False,
+        stateless: bool = False,
     ):
         self.ms_timestamps = ms_timestamps
         self.table = table
+        # Shared stateful amp model; None with --stateless (old static replay).
+        self.state: AmpState | None = (
+            None if stateless else AmpState.from_replay_table(table.by_sig)
+        )
         # Mutable per-signature response state, seeded from the static replay
         # table. Writes we understand (currently: master volume) patch this
         # in place, so later reads reflect what was actually written instead
@@ -329,6 +338,10 @@ class UhidShim:
             return ACK_SHORT, False
         cmd, addr, sub, _name = classify_out(payload)
         sig = f"{cmd:02x}:{addr:04x}:{sub:04x}"
+        if self.state is not None:
+            served = self.state.serve(payload)
+            if served is not None:
+                return served, True
         if sig in self.live:
             return bytes(self.live[sig]), True
         return ACK_SHORT, False
@@ -537,6 +550,14 @@ class UhidShim:
             )
         return None
 
+    def _apply_state(self, payload: bytes) -> None:
+        """Feed the write to the amp model; log only the dangerous cases."""
+        if self.state is None:
+            return
+        for effect in self.state.apply(payload):
+            if "forced" in effect or "factory reset" in effect:
+                self._log(f"STATE: {effect}")
+
     def _set_master_volume(self, db: float) -> None:
         fbytes = struct.pack("<f", db)
         ka = self.live.get(KEEPALIVE_SIG)
@@ -564,6 +585,7 @@ class UhidShim:
         raw = bytes(ev.u.output.data[:size])
         _prefix_len, payload = _split_report_id(raw)
         note = self._apply_write_effects(payload)
+        self._apply_state(payload)
         response, matched = self._lookup(payload)
         self._log_request(
             "OUTPUT",
@@ -595,6 +617,7 @@ class UhidShim:
         raw = bytes(ev.u.set_report.data[:size])
         _prefix_len, payload = _split_report_id(raw)
         note = self._apply_write_effects(payload)
+        self._apply_state(payload)
         response, matched = self._lookup(payload)
         self._log_request(
             "SET_REPORT",
@@ -651,11 +674,16 @@ def main() -> None:
         action="store_true",
         help="log times as HH:MM:SS.mmm (default HH:MM:SS)",
     )
+    p.add_argument(
+        "--stateless",
+        action="store_true",
+        help="old behaviour: static replay (only the master volume is patched), no amp model",
+    )
     args = p.parse_args()
 
     rd = Path(args.report_descriptor).read_bytes()
     table = ReplayTable(Path(args.replay_table))
-    shim = UhidShim(args.device, rd, table, Path(args.log), args.ms_timestamps)
+    shim = UhidShim(args.device, rd, table, Path(args.log), args.ms_timestamps, args.stateless)
     try:
         shim.run()
     finally:
