@@ -2,7 +2,7 @@
 //!
 //! Spawns the engine, speaks JSON-RPC over its stdin/stdout, pairs replies with request ids
 //! while events interleave, applies per-request timeouts, restarts the engine once if it dies,
-//! and coalesces rapid `eq.set_band` writes.
+//! and coalesces rapid keyed writes (`write_coalesced`).
 
 pub mod coalesce;
 pub mod process;
@@ -117,7 +117,7 @@ struct Shared {
     restarts: AtomicU32,
     shutting_down: AtomicBool,
     hello: Mutex<Option<Hello>>,
-    coalescer: Mutex<coalesce::Coalescer<Value>>,
+    coalescer: Mutex<coalesce::Coalescer<(String, Value)>>,
 }
 
 #[derive(Clone)]
@@ -324,35 +324,38 @@ impl EngineClient {
         self.call_typed("channel.read", json!({"ch": ch}))
     }
 
-    /// Latest-wins, at most one send per interval per `(ch, band)`; never blocks on the engine.
-    pub fn eq_set_band_coalesced(&self, ch: u8, band: u8, freq_hz: f64, gain_db: f64, q: f64) {
-        let params =
-            json!({"ch": ch, "band": band, "freq_hz": freq_hz, "gain_db": gain_db, "q": q});
+    /// Latest-wins, at most one send per interval per `key` (`eq:<ch>:<band>`, `gain:<ch>`,
+    /// `master`, `delay:<ch>`, `hpf:<ch>`, `lpf:<ch>`); never blocks on the engine.
+    pub fn write_coalesced(&self, method: &str, key: &str, params: Value) {
         let now = Instant::now();
-        let send = self
-            .shared
-            .coalescer
-            .lock()
-            .unwrap()
-            .submit((ch, band), params, now);
-        if let Some(p) = send {
-            self.fire("eq.set_band", &p);
+        let send = self.shared.coalescer.lock().unwrap().submit(
+            key.to_string(),
+            (method.to_string(), params),
+            now,
+        );
+        if let Some((m, p)) = send {
+            self.fire(&m, &p);
         }
     }
 
-    /// Send the held final value of `(ch, band)` now and wait for the engine's reply;
+    /// Send the held final value of `key` now and wait for the engine's reply;
     /// `None` when nothing was pending.
-    pub fn eq_flush(&self, ch: u8, band: u8) -> Result<Option<WriteResult>, Error> {
+    pub fn flush(&self, key: &str) -> Result<Option<Value>, Error> {
         let held = self
             .shared
             .coalescer
             .lock()
             .unwrap()
-            .flush((ch, band), Instant::now());
+            .flush(key.to_string(), Instant::now());
         match held {
             None => Ok(None),
-            Some(p) => Ok(Some(serde_json::from_value(self.call("eq.set_band", p)?)?)),
+            Some((m, p)) => Ok(Some(self.call(&m, p)?)),
         }
+    }
+
+    /// Discard every held write (the device went away; nothing is replayed after reconnect).
+    pub fn drop_pending(&self) {
+        self.shared.coalescer.lock().unwrap().drop_pending();
     }
 
     /// Send without waiting; the reply (or error) is dropped.
@@ -369,8 +372,8 @@ impl EngineClient {
                 return;
             }
             let due = shared.coalescer.lock().unwrap().poll(Instant::now());
-            for (_, p) in due {
-                let _ = shared.send_request("eq.set_band", &p);
+            for (_, (m, p)) in due {
+                let _ = shared.send_request(&m, &p);
             }
         });
     }

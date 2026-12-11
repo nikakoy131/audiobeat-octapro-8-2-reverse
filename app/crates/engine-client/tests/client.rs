@@ -132,14 +132,27 @@ fn shutdown_kills_a_stuck_engine_after_two_seconds() {
 }
 
 #[test]
-fn coalesced_set_band_sends_first_and_flushes_last_value() {
+fn coalesced_write_sends_first_and_flushes_last_value() {
     let (c, _rx) = EngineClient::spawn(cfg()).unwrap();
     for i in 0..20 {
-        c.eq_set_band_coalesced(1, 12, 1000.0, f64::from(i) * 0.1, 1.0);
+        let p = json!({"ch": 1, "band": 12, "freq_hz": 1000.0, "gain_db": f64::from(i) * 0.1,
+            "q": 1.0});
+        c.write_coalesced("eq.set_band", "eq:1:12", p);
     }
-    let r = c.eq_flush(1, 12).unwrap().expect("pending value");
-    assert!((r.applied["gain_db"].as_f64().unwrap() - 1.9).abs() < 1e-9);
-    assert!(c.eq_flush(1, 12).unwrap().is_none());
+    let r = c.flush("eq:1:12").unwrap().expect("pending value");
+    assert!((r["applied"]["gain_db"].as_f64().unwrap() - 1.9).abs() < 1e-9);
+    assert!(c.flush("eq:1:12").unwrap().is_none());
+    c.shutdown();
+}
+
+#[test]
+fn drop_pending_discards_the_held_value() {
+    let (c, _rx) = EngineClient::spawn(cfg()).unwrap();
+    for i in 0..5 {
+        c.write_coalesced("master.set_volume", "master", json!({"db": f64::from(i)}));
+    }
+    c.drop_pending();
+    assert!(c.flush("master").unwrap().is_none());
     c.shutdown();
 }
 

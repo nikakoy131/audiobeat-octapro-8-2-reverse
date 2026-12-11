@@ -4,8 +4,8 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-/// `(channel, band)`.
-pub type Key = (u8, u8);
+/// Write key, e.g. `eq:1:12`, `gain:2`, `master`, `delay:3`, `hpf:1`, `lpf:1`.
+pub type Key = String;
 
 struct Slot<V> {
     last_sent: Option<Instant>,
@@ -57,7 +57,7 @@ impl<V> Coalescer<V> {
             if due {
                 if let Some(v) = slot.pending.take() {
                     slot.last_sent = Some(now);
-                    out.push((*key, v));
+                    out.push((key.clone(), v));
                 }
             }
         }
@@ -72,6 +72,13 @@ impl<V> Coalescer<V> {
             slot.last_sent = Some(now);
         }
         v
+    }
+
+    /// Forget every held value (disconnect: pending writes are never replayed).
+    pub fn drop_pending(&mut self) {
+        for slot in self.slots.values_mut() {
+            slot.pending = None;
+        }
     }
 
     /// Earliest instant at which a held value becomes sendable.

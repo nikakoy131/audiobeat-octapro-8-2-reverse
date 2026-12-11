@@ -61,9 +61,9 @@ different files. Commit after each task with the noreply identity; never push.
 
 ### Client and shell
 
-- [ ] T018 (repo ., area: client) Tests first in `app/crates/engine-client/tests/coalesce.rs`: generic string keys (`eq:1:12`, `gain:2`, `master`, `delay:3`, `hpf:1`, `lpf:1`), ≤ 1 send per 33 ms per key, independent keys, final value on flush, `drop_pending()` discards everything (research.md C6)
-- [ ] T019 (repo ., area: client) Implement the generic keyed coalescing writer in `app/crates/engine-client/src/coalesce.rs` and `src/lib.rs` (`write_coalesced(method, key, params)`, `flush(key)`, `drop_pending()`), replacing the EQ-only API; update `app/crates/engine-client/tests/client.rs`; `cargo test -p engine-client` and clippy clean
-- [ ] T020 (repo ., area: shell) Update `app/tauri/src-tauri/src/main.rs`: commands `engine_call`, `write_coalesced`, `write_flush`, `write_drop`, `metrics_line`, `layout_dump` (writes the JSON to `OCTAPRO_LAYOUT_DUMP`), remove `eq_set_band_coalesced`/`eq_flush`; drop pending writes on `event.connection` disconnected; `app/tauri/src-tauri/tauri.conf.json`: inner size 1200 × 700, not resizable, title "OctaPro 8.2", identifier `dev.octapro.desktop`; `cargo clippy -p octapro-tauri -- -D warnings` clean
+- [X] T018 (repo ., area: client) Tests first in `app/crates/engine-client/tests/coalesce.rs`: generic string keys (`eq:1:12`, `gain:2`, `master`, `delay:3`, `hpf:1`, `lpf:1`), ≤ 1 send per 33 ms per key, independent keys, final value on flush, `drop_pending()` discards everything (research.md C6)
+- [X] T019 (repo ., area: client) Implement the generic keyed coalescing writer in `app/crates/engine-client/src/coalesce.rs` and `src/lib.rs` (`write_coalesced(method, key, params)`, `flush(key)`, `drop_pending()`), replacing the EQ-only API; update `app/crates/engine-client/tests/client.rs`; `cargo test -p engine-client` and clippy clean
+- [X] T020 (repo ., area: shell) Update `app/tauri/src-tauri/src/main.rs`: commands `engine_call`, `write_coalesced`, `write_flush`, `write_drop`, `metrics_line`, `layout_dump` (writes the JSON to `OCTAPRO_LAYOUT_DUMP`), remove `eq_set_band_coalesced`/`eq_flush`; drop pending writes on `event.connection` disconnected; `app/tauri/src-tauri/tauri.conf.json`: inner size 1200 × 700, not resizable, title "OctaPro 8.2", identifier `dev.octapro.desktop`; `cargo clippy -p octapro-tauri -- -D warnings` clean
 
 ### UI foundation (app/tauri)
 
