@@ -349,7 +349,7 @@ user only when unsure.
 
 | Folder | Role | Check before push | Slow suites (where they run) | CI | Deploys from main |
 |---|---|---|---|---|---|
-| `.` (single repo) | Reverse-engineering research + `octaproctl` Python CLI | `uv run ruff check src tests && uv run mypy src && uv run pytest` | none (227 offline tests) | yes (GitHub Actions, ubuntu + macOS, py3.11/3.12) | no; a pushed `v*` tag triggers release.yml (build + GitHub Release) |
+| `.` (single repo) | Reverse-engineering research + `octaproctl` Python CLI | `uv run ruff check src tests && uv run mypy src && uv run pytest`; for `app/` changes also `app/vm/check.sh` | VM end-to-end scenarios (`app/vm/run-all.sh`, Linux VM, screenshots) | yes (tests: ubuntu + macOS, py3.11/3.12; app build-only: ubuntu, macOS, Windows) | no; a pushed `v*` tag triggers release.yml (build + GitHub Release) |
 
 - Default branch: `master`. Feature branch name = spec folder name (`NNN-short-name`).
 - Deploy order: n/a (single repo). Exceptions: none.
@@ -379,6 +379,9 @@ user only when unsure.
 ### Approval
 
 - Default mode: full-auto.
+- Owner rule (2026-12-11): pushes, PRs and merges ALWAYS need the owner's explicit approval, and for
+  the desktop app (feature 001 onward) none until there is a usable app, tested in the VM with
+  screenshots shown to the owner.
 - Always stop and ask: cannot be implemented as specified; repeated real failures; data loss or
   security risk; anything the public-repo review is unsure about.
 

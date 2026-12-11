@@ -21,8 +21,11 @@ The word "crack" MUST NOT be used.
 
 ### III. Quality Gate Before Push
 `uv run ruff check src tests`, `uv run mypy src` and `uv run pytest` MUST all be clean before any
-push. Tests MUST be offline and need no device. Toolchain: Python 3.11, `uv`, line length 100.
-New behaviour MUST come with a test.
+push. When a change touches `app/`, the app gate MUST also be clean: `cargo fmt --check`,
+`cargo clippy --workspace -- -D warnings` and `cargo test --workspace` in `app/`, and
+`npm ci && npm run typecheck && npm test` in each npm project under `app/`. Tests MUST be
+offline, need no device, and run on Linux. Toolchain: Python 3.11, `uv`, line length 100; Rust
+stable; Node LTS. New behaviour MUST come with a test.
 
 ### IV. Evidence-Backed Protocol
 `PROTOCOL.md` is the canonical protocol reference. Every protocol claim MUST be backed by a
@@ -44,15 +47,22 @@ as unverified until the user confirms it.
 
 ### VII. Controlled Delivery
 Single repo, default branch `master`; changes land through PRs, squash-merged via `gh api` REST
-only, with CI (GitHub Actions, ubuntu + macOS) green. A release is made only by pushing a `v*` tag,
+only, with CI green: the test workflow (GitHub Actions, ubuntu + macOS, Python gate) and the
+build-only app workflow (ubuntu, macOS, Windows), whose macOS and Windows jobs only compile and
+package the app and do not run tests. A release is made only by pushing a `v*` tag,
 and tags MUST NOT be pushed unless the user asks. Default approval mode is full-auto; the agent
 MUST stop and ask when a spec cannot be implemented as written, after repeated real failures, on
 data-loss or security risk, or when the public-repo review (Principle I) is unsure.
 
 ## Additional Constraints
 
-- Transports: USB HID control transfers (interface 4, pyusb) and Bluetooth LE (`bleak`, lazy
-  import); both MUST carry the identical protocol.
+- Transports: USB HID control transfers (interface 4) via libusb/pyusb on Linux and macOS, the
+  Linux HID layer (hidraw; used with the emulator), and Bluetooth LE (`bleak`, lazy import); all
+  MUST carry the identical protocol. The desktop app under `app/` MUST NOT duplicate packet
+  layouts; it talks to the Python core through the versioned engine API. App changes are tested
+  on Linux only and MUST pass a VM end-to-end run on the emulator with screenshots before merge.
+  Screenshots of the original vendor app are proprietary reference material: local-only, never
+  committed.
 - Research scripts in `scripts/` are not CI-linted but MUST follow Principle I.
 - Device identifiers in code (VID `0x8888`, PID `0x1234`) are protocol facts, not personal data.
 
@@ -70,4 +80,4 @@ semantic: MAJOR for removed or redefined principles, MINOR for added or material
 principles, PATCH for clarifications. Every PR review MUST check compliance with the principles;
 deviations MUST be justified in the PR description. Runtime guidance lives in `CLAUDE.md`.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-10 | **Last Amended**: 2026-12-10
+**Version**: 1.1.0 | **Ratified**: 2026-12-10 | **Last Amended**: 2026-12-11
