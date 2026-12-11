@@ -32,7 +32,7 @@ html, body { margin: 0; width: 1200px; height: 700px; overflow: hidden; backgrou
 .dd.disabled { opacity: 0.6; }
 .dd .dd-list { position: absolute; left: -1px; top: 100%; min-width: calc(100% + 2px); background: #b9bfc6;
   color: #111; border: 1px solid #555; z-index: 20; }
-.dd .dd-item { padding: 2px 6px; white-space: nowrap; cursor: pointer; }
+.dd .dd-item { height: 18px; line-height: 18px; padding: 0 6px; white-space: nowrap; cursor: pointer; }
 .dd .dd-item:hover, .dd .dd-item.sel { background: var(--select); color: #fff; }
 .box { position: absolute; background: var(--data); border: 1px solid #284a68; color: #fff; text-align: center;
   font: inherit; padding: 0; outline: none; }

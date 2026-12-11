@@ -1,0 +1,87 @@
+# mixer-common.sh — shared steps of the mixer-* scenarios (sourced; runs INSIDE the guest).
+# Contract: specs/002-main-mixer-screen/contracts/vm-harness.md. Coordinates only from geom.py
+# (app/shared/layout.json). Gotchas: no window manager (window placed with xdotool, focus set by
+# hand, the first click after launch may be dropped), and `xdotool type` swallows every following
+# argument, so typing is always the last argument of its own act.sh call.
+. "$OCTAPRO_HOME/app/vm/guest-lib.sh"
+ENGINE=$OCTAPRO_HOME/app/engine/dist/octapro-engine/octapro-engine
+APPBIN=$OCTAPRO_HOME/app/bin/octapro-tauri
+SHIM=$OCTAPRO_HOME/app/vm/shim.sh
+DUMP=$RUN/layout-dump.json
+
+xy() { python3 "$GEOM" "$@"; }
+
+# launch_app [extra env...] : start the app, wait for the window and the green button
+launch_app() {
+  env OCTAPRO_TRANSPORT=${OCTAPRO_TRANSPORT:-hid} OCTAPRO_ENGINE="$ENGINE" OCTAPRO_LAYOUT_DUMP="$DUMP" \
+    WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 "$@" "$APPBIN" >"$RUN/app.log" 2>&1 &
+  APP=$!
+  wid=$(wait_window '^OctaPro' 20) || { note "FAIL: no window"; return 1; }
+  xdotool windowmove "$wid" 0 0 2>/dev/null
+  xdotool windowfocus "$wid" 2>/dev/null
+  sleep 1
+  # the first click may be dropped: spend it on an inert spot (the window's empty right edge)
+  xdotool mousemove 1195 456 sleep 0.2 mousedown 1 sleep 0.1 mouseup 1 sleep 0.3
+  [ "${WAIT_GREEN:-1}" = 1 ] || return 0
+  wait_badge "$GREEN" 15 >/dev/null || { "$ACT" "button not green" fail; note "FAIL: button not green"; return 1; }
+  wait_dump 10 || note "WARN: no layout dump after 10 s"
+  sleep 1
+}
+
+# wait_dump <timeout-s> : the app wrote its layout dump (after the first populated draw)
+wait_dump() {
+  local end=$((SECONDS + $1))
+  while [ $SECONDS -lt $end ]; do [ -s "$DUMP" ] && return 0; sleep 0.3; done
+  return 1
+}
+
+# snap_dump <name> : keep the current layout dump as $RUN/dump-<name>.json
+snap_dump() { sleep 0.4; cp "$DUMP" "$RUN/dump-$1.json" 2>/dev/null; }
+
+# click <label> <shot> <element-id> : click the centre of an element
+click() {
+  read -r x y < <(xy element "$3")
+  "$ACT" "$1" "$2" -- mousemove "$x" "$y" sleep 0.2 click 1
+}
+
+# click_at <label> <shot> x y
+click_at() { "$ACT" "$1" "$2" -- mousemove "$3" "$4" sleep 0.2 click 1; }
+
+# drag_args <x0> <y0> <x1> <y1> : xdotool chain for press, interpolated moves, release
+drag_args() {
+  local x0=$1 y0=$2 x1=$3 y1=$4 i n=${DRAG_STEPS:-8}
+  printf '%s\n' mousemove "$x0" "$y0" sleep 0.15 mousedown 1 sleep 0.15
+  for ((i = 1; i <= n; i++)); do
+    printf '%s\n' mousemove "$(( x0 + (x1 - x0) * i / n ))" "$(( y0 + (y1 - y0) * i / n ))" sleep "${DRAG_SLEEP:-0.06}"
+  done
+  printf '%s\n' sleep 0.15 mouseup 1
+}
+
+# drag <label> <shot> x0 y0 x1 y1
+drag() {
+  mapfile -t args < <(drag_args "$3" "$4" "$5" "$6")
+  WAIT=1.2 "$ACT" "$1" "$2" -- "${args[@]}"
+}
+
+# type_into <label> <shot> <element-id> <text> : double-click, select all, type, Enter
+type_into() {
+  read -r x y < <(xy element "$3")
+  WAIT=0.3 "$ACT" "$1 select" - -- mousemove "$x" "$y" sleep 0.3 click --repeat 2 --delay 120 1 sleep 0.4 key ctrl+a
+  WAIT=0.3 "$ACT" "$1 type" - -- type --delay 100 "$4"
+  WAIT=0.8 "$ACT" "$1" "$2" -- key Return
+}
+
+# pick <label> <shot> <dropdown-id> <item-index> : open a drop-down, click entry <index> (0-based);
+# entries are 18 px high and start right below the head (theme.css .dd-item)
+pick() {
+  read -r x y < <(xy element "$3")
+  rect_y=$(python3 -c "import json;r=json.load(open('$OCTAPRO_HOME/app/shared/layout.json'))['elements']['$3'];print(r['y']+r['h'])")
+  WAIT=0.4 "$ACT" "$1 open" - -- mousemove "$x" "$y" sleep 0.2 click 1
+  WAIT=0.8 "$ACT" "$1" "$2" -- mousemove "$x" $((rect_y + 18 * $4 + 9)) sleep 0.2 click 1
+}
+
+# close_app : ask the window to close like a window manager and wait for the engine to go away
+close_app() {
+  python3 "$OCTAPRO_HOME/app/vm/wm_close.py" "$wid"
+  for _ in $(seq 1 15); do pgrep -f 'dist/octapro-engine/octapro-engine' >/dev/null || break; sleep 0.2; done
+}

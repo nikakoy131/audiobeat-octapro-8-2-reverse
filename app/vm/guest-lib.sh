@@ -15,12 +15,11 @@ wait_window() {
   return 1
 }
 
-# badge_is <#colour> : true when the badge's left edge pixel has that colour
+# badge_is <#colour> : true when the connection button's left edge pixel has that colour
 badge_is() {
-  read -r bx by < <(python3 "$GEOM" badge)
   local rect; rect=$(python3 - <<PY
 import json
-r = json.load(open("$OCTAPRO_HOME/app/shared/layout.json"))["regions"]["badge"]
+r = json.load(open("$OCTAPRO_HOME/app/shared/layout.json"))["elements"]["connect"]
 print(r["x"] + 4, r["y"] + r["h"] // 2)
 PY
 )
