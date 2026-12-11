@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Smoke client for the octapro engine (stdlib only, so it runs next to a frozen engine).
 
-    smoke_client.py [--transport usb|hid|fake] [--script default|metrics] [--json-out F]
+    smoke_client.py [--transport usb|hid|fake] [--script default|metrics|mixer] [--mixer] [--json-out F]
                     [--engine CMD ...]          (--engine consumes the rest of the line)
 
 Starts the engine, runs a short scripted conversation, prints one line per step
@@ -36,7 +36,45 @@ SCRIPTS: dict[str, list[tuple[str, str, dict[str, Any]]]] = {
         ("channel.read", "channel.read", {"ch": 1}),
         ("shutdown", "engine.shutdown", {}),
     ],
+    # feature 002: every method of the main mixer window, dry-run (nothing is sent)
+    "mixer": [
+        ("hello", "engine.hello", {}),
+        ("connect", "device.connect", {}),
+        ("channel.read_all", "channel.read_all", {}),
+        ("channel.set_delay", "channel.set_delay", {"ch": 2, "ms": 1.5, "dry_run": True}),
+        ("channel.set_speaker_type", "channel.set_speaker_type",
+         {"ch": 5, "type": "mhf", "dry_run": True}),
+        ("channel.solo", "channel.solo", {"ch": 3, "on": True, "dry_run": True}),
+        ("master.set_mute", "master.set_mute", {"on": True, "dry_run": True}),
+        ("source.set_low", "source.set_low", {"source": "optical", "dry_run": True}),
+        ("source.set_high", "source.set_high", {"source": "usb_disk", "dry_run": True}),
+        ("link.set", "link.set", {"groups": [[1, 2, 3]], "dry_run": True}),
+        ("delay.set_unit", "delay.set_unit", {"unit": "cm", "dry_run": True}),
+        ("shutdown", "engine.shutdown", {}),
+    ],
 }
+
+MIXER_METHODS = ("channel.read_all", "channel.set_delay", "channel.set_speaker_type",
+                 "channel.solo", "master.set_mute", "source.set_low", "source.set_high",
+                 "link.set", "delay.set_unit")
+
+
+def check(script: str, step: str, result: dict[str, Any]) -> None:
+    """Extra assertions of the mixer script (raise on failure)."""
+    if script != "mixer":
+        return
+    if step == "hello":
+        missing = [m for m in MIXER_METHODS if m not in result["methods"]]
+        if missing:
+            raise AssertionError(f"engine.hello lacks {missing}")
+    elif step == "channel.read_all":
+        if [c["ch"] for c in result["channels"]] != list(range(1, 11)):
+            raise AssertionError("read_all must return CH1..CH10")
+    elif step != "connect" and step != "shutdown":
+        if result.get("sent") is not False or len(result.get("packet_hex", "")) != 512:
+            raise AssertionError("dry run must send nothing and return a 256-byte packet")
+        if step == "channel.solo" and len(result.get("packets_hex", [])) != 9:
+            raise AssertionError("solo must return nine packets")
 
 
 class Engine:
@@ -96,7 +134,9 @@ def detail(step: str, result: dict[str, Any]) -> str:
     if step == "channel.read":
         eq = result["eq"][11]
         return f"ch={result['ch']} band12 {eq['freq_hz']} Hz {eq['gain_db']} dB q={eq['q']}"
-    if step in ("eq.set_band", "channel.set_mute"):
+    if step == "channel.read_all":
+        return f"{len(result['channels'])} channels"
+    if step in ("eq.set_band", "channel.set_mute") or "packet_hex" in result:
         return f"sent={result['sent']} {json.dumps(result['applied'], separators=(',', ':'))}"
     return ""
 
@@ -105,10 +145,13 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--transport", default="fake", choices=["usb", "hid", "fake"])
     ap.add_argument("--script", default="default", choices=sorted(SCRIPTS))
+    ap.add_argument("--mixer", action="store_true", help="same as --script mixer")
     ap.add_argument("--json-out")
     ap.add_argument("--engine", nargs=argparse.REMAINDER,
                     help="engine command line (default: python -m octapro.engine)")
     args = ap.parse_args(argv)
+    if args.mixer:
+        args.script = "mixer"
     cmd = args.engine or [sys.executable, "-m", "octapro.engine"]
 
     report: list[dict[str, Any]] = []
@@ -128,6 +171,7 @@ def main(argv: list[str] | None = None) -> int:
                 ms = (time.monotonic() - t0) * 1000
                 if "error" in reply:
                     raise RuntimeError(json.dumps(reply["error"], separators=(",", ":")))
+                check(args.script, step, reply["result"])
                 info = detail(step, reply["result"])
                 ok = True
             except Exception as exc:

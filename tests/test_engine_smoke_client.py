@@ -39,3 +39,24 @@ def test_metrics_script(tmp_path):
 def test_failing_engine_exits_nonzero():
     p = run("--transport", "fake", engine=[sys.executable, "-c", "print('not json')"])
     assert p.returncode != 0
+
+
+def test_mixer_mode_dry_runs_every_new_method(tmp_path):
+    out = tmp_path / "m.json"
+    p = run("--transport", "fake", "--mixer", "--json-out", str(out))
+    assert p.returncode == 0, p.stderr + p.stdout
+    steps = [s["step"] for s in json.loads(out.read_text())["steps"]]
+    for m in ("channel.read_all", "channel.set_delay", "channel.set_speaker_type", "channel.solo",
+              "master.set_mute", "source.set_low", "source.set_high", "link.set",
+              "delay.set_unit"):
+        assert m in steps
+    assert all(line.startswith("ok ") for line in p.stdout.splitlines() if line.strip())
+
+
+def test_mixer_mode_fails_on_an_engine_without_the_methods(tmp_path):
+    old = [sys.executable, "-c",
+           "import sys,json\nfor l in sys.stdin:\n r=json.loads(l)\n print(json.dumps({"
+           "'jsonrpc':'2.0','id':r['id'],'result':{'api_version':1,'engine_version':'x',"
+           "'methods':[]}}),flush=True)"]
+    p = run("--transport", "fake", "--mixer", engine=old)
+    assert p.returncode != 0 and "FAIL hello" in p.stdout
