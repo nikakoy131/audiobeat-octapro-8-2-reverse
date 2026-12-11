@@ -36,7 +36,7 @@ function panel(ctx: Ctx, kind: Kind): View {
   };
   const stepType = (d: number) => (): void => {
     const c = cur();
-    if (c) send({ type: TYPES[(TYPES.indexOf(c.type) + d + TYPES.length) % TYPES.length] });
+    if (c) send({ type: TYPES[Math.max(0, Math.min(TYPES.length - 1, TYPES.indexOf(c.type) + d))] });
   };
   const stepSlope = (d: number) => (): void => {
     const c = cur();

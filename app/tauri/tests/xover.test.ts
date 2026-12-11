@@ -20,9 +20,11 @@ describe("filter panels", () => {
     q(m, "hpf_type_next").click();
     expect(val(m, "hpf_type")).toBe("Butter");
     q(m, "hpf_type_next").click();
-    expect(val(m, "hpf_type")).toBe("Link"); // wraps
+    expect(val(m, "hpf_type")).toBe("Butter"); // stops at the last entry
     q(m, "lpf_type_prev").click();
-    expect(val(m, "lpf_type")).toBe("Butter");
+    expect(val(m, "lpf_type")).toBe("Link"); // Bessel -> Link, one more press stays
+    q(m, "lpf_type_prev").click();
+    expect(val(m, "lpf_type")).toBe("Link");
   });
   it("slope drop-down and arrows (6 dB steps, clamped at the ends)", () => {
     const m = mount(mountXover);

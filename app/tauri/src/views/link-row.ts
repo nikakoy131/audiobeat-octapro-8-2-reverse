@@ -13,7 +13,7 @@ export function mountLinkRow(ctx: Ctx): View {
   for (let n = 1; n <= 10; n++) {
     const ch = n;
     const r = element(`link_${n}`);
-    const box = el("div", { id: `link_${n}`, cls: "chk", rect: r, html: "" });
+    const box = el("div", { id: `link_${n}`, cls: "chk", rect: r, title: "Link groups are not read back from the amp" });
     box.addEventListener("click", () => ctx.dispatch({ type: "toggle_link", ch }));
     ctx.root.append(box, el("div", { cls: "lbl", rect: { x: r.x + 17, y: r.y, w: 36, h: r.h }, text: `CH${n}` }));
     boxes.push(box);

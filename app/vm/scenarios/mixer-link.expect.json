@@ -1,0 +1,15 @@
+{
+  "builder_packets": [
+    {"builder": "build_eq_pass", "args": [2, false]},
+    {"builder": "build_link", "args": [[[1, 2]]]},
+    {"builder": "build_eq_pass", "args": [3, false]},
+    {"builder": "build_link", "args": [[[1, 2, 3]]]},
+    {"builder": "build_phase", "args": [1, true]},
+    {"builder": "build_link", "args": [[[1, 2]]]},
+    {"builder": "build_link_reset", "args": []}
+  ],
+  "absent_addr": [
+    {"cmd": "0x0a", "addr": "0x00b7"},
+    {"cmd": "0x05", "addr": "0x00b7", "selector": "0x01"}
+  ]
+}

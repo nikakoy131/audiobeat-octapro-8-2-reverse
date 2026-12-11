@@ -130,8 +130,8 @@ overlay sends nothing, CH5 packets at `0x05b7`, curve check at 250 Hz on CH5.
 - [X] T043 [US3] (repo ., area: ui) Tests first in `app/tauri/tests/eq-graph.test.ts`, `eq-table.test.ts`, `eq-sliders.test.ts`: hit-testing numerals (highest band wins ties), drag → `set_band` with snapping, arrow handles at the bandwidth ends from Q (contracts/mixer-ui.md formula, ≥ 12 px), arrow click ±0.1 Q and wheel ×/÷ 1.1 within data-model.md EqBand.q, table edits of Q/Gain/Freq clamped to data-model.md EqBand.q, EqBand.gain_db, EqBand.freq_hz, slider drag, selection highlighted in numeral/column/slider together, channel-list overlay toggles (no write), Pass toggles data-model.md ChannelView.eq_bypass, RST → `eq.reset` then `channel.read`
 - [X] T044 [US3] (repo ., area: ui) Make `app/tauri/src/views/eq-graph.ts` operable (drag, wheel, arrows, channel list overlays at the right edge)
 - [X] T045 [US3] (repo ., area: ui) Make `app/tauri/src/views/eq-table.ts` and `app/tauri/src/views/eq-sliders.ts` operable, plus the Pass and RST buttons (Pass tooltip per research.md C8)
-- [ ] T046 [US3] (repo ., area: harness) Write `app/vm/scenarios/mixer-eq.sh` and `mixer-eq.expect.json` per contracts/vm-harness.md (reuse the curve check of `app/vm/curvecheck.py` with the v3 plot rect); delete `app/vm/scenarios/eq-web.sh`, `app/vm/scenarios/eq-common.sh`, `app/vm/scenarios/eq.expect.json`
-- [ ] T047 [US3] (repo ., area: vm-run) Rebuild (heavy, alone), push, run `app/vm/run-scenario.sh mixer-eq`, fix until it passes with screenshots
+- [X] T046 [US3] (repo ., area: harness) Write `app/vm/scenarios/mixer-eq.sh` and `mixer-eq.expect.json` per contracts/vm-harness.md (reuse the curve check of `app/vm/curvecheck.py` with the v3 plot rect); delete `app/vm/scenarios/eq-web.sh`, `app/vm/scenarios/eq-common.sh`, `app/vm/scenarios/eq.expect.json`
+- [X] T047 [US3] (repo ., area: vm-run) Rebuild (heavy, alone), push, run `app/vm/run-scenario.sh mixer-eq`, fix until it passes with screenshots
 
 ---
 
@@ -142,10 +142,10 @@ overlay sends nothing, CH5 packets at `0x05b7`, curve check at 250 Hz on CH5.
 **Independent Test**: `mixer-xover` in the VM: exact `build_hpf`/`build_lpf` packets, LPF "OFF" =
 20600 Hz.
 
-- [ ] T048 [US4] (repo ., area: ui) Tests first in `app/tauri/tests/xover.test.ts`: type/slope drop-downs and ◀ ▶ steps (stop at the first/last entry, research.md C11), log slider drag (coalesced `hpf:<ch>`/`lpf:<ch>`), box edit clamped to data-model.md Crossover.freq_hz with "OFF" at 20 Hz (HPF) / 20600 Hz (LPF), slope values from data-model.md Crossover.slope_db_oct, type from Crossover.type; every change carries all three values
-- [ ] T049 [US4] (repo ., area: ui) Make `app/tauri/src/views/xover.ts` operable and redraw the curve on change
-- [ ] T050 [US4] (repo ., area: harness) Write `app/vm/scenarios/mixer-xover.sh` and `mixer-xover.expect.json` per contracts/vm-harness.md
-- [ ] T051 [US4] (repo ., area: vm-run) Rebuild (heavy, alone), push, run `app/vm/run-scenario.sh mixer-xover`, fix until it passes with screenshots
+- [X] T048 [US4] (repo ., area: ui) Tests first in `app/tauri/tests/xover.test.ts`: type/slope drop-downs and ◀ ▶ steps (stop at the first/last entry, research.md C11), log slider drag (coalesced `hpf:<ch>`/`lpf:<ch>`), box edit clamped to data-model.md Crossover.freq_hz with "OFF" at 20 Hz (HPF) / 20600 Hz (LPF), slope values from data-model.md Crossover.slope_db_oct, type from Crossover.type; every change carries all three values
+- [X] T049 [US4] (repo ., area: ui) Make `app/tauri/src/views/xover.ts` operable and redraw the curve on change
+- [X] T050 [US4] (repo ., area: harness) Write `app/vm/scenarios/mixer-xover.sh` and `mixer-xover.expect.json` per contracts/vm-harness.md
+- [X] T051 [US4] (repo ., area: vm-run) Rebuild (heavy, alone), push, run `app/vm/run-scenario.sh mixer-xover`, fix until it passes with screenshots
 
 ---
 
@@ -156,10 +156,10 @@ overlay sends nothing, CH5 packets at `0x05b7`, curve check at 250 Hz on CH5.
 **Independent Test**: `mixer-source-delay` in the VM: source, unit and delay packets incl. the cm
 and inch conversions and the 20.01 ms clamp.
 
-- [ ] T052 [US5] (repo ., area: ui) Tests first in `app/tauri/tests/sources.test.ts` and `car.test.ts`: low/high source pick → writes with the names of data-model.md Enumerations; low selector follows `event.knob` source (MixerState.master.low_source) even after a write; device pick sets MixerState.device_index for the next connect; unit boxes exclusive (MixerState.delay_unit) and re-format values; delay edit converts to ms and clamps to data-model.md ChannelState.delay_ms; marker click selects its channel (MixerState.selected_marker, selected_ch); high-source and unit tooltips per research.md C8
-- [ ] T053 [US5] (repo ., area: ui) Make the source and device selectors in `app/tauri/src/views/topbar.ts` and the car panel in `app/tauri/src/views/car.ts` operable
-- [ ] T054 [US5] (repo ., area: harness) Write `app/vm/scenarios/mixer-source-delay.sh` and `mixer-source-delay.expect.json` per contracts/vm-harness.md (marker positions and the inch factor from `layout.json`, i.e. the T011 result)
-- [ ] T055 [US5] (repo ., area: vm-run) Rebuild (heavy, alone), push, run `app/vm/run-scenario.sh mixer-source-delay`, fix until it passes with screenshots
+- [X] T052 [US5] (repo ., area: ui) Tests first in `app/tauri/tests/sources.test.ts` and `car.test.ts`: low/high source pick → writes with the names of data-model.md Enumerations; low selector follows `event.knob` source (MixerState.master.low_source) even after a write; device pick sets MixerState.device_index for the next connect; unit boxes exclusive (MixerState.delay_unit) and re-format values; delay edit converts to ms and clamps to data-model.md ChannelState.delay_ms; marker click selects its channel (MixerState.selected_marker, selected_ch); high-source and unit tooltips per research.md C8
+- [X] T053 [US5] (repo ., area: ui) Make the source and device selectors in `app/tauri/src/views/topbar.ts` and the car panel in `app/tauri/src/views/car.ts` operable
+- [X] T054 [US5] (repo ., area: harness) Write `app/vm/scenarios/mixer-source-delay.sh` and `mixer-source-delay.expect.json` per contracts/vm-harness.md (marker positions and the inch factor from `layout.json`, i.e. the T011 result)
+- [X] T055 [US5] (repo ., area: vm-run) Rebuild (heavy, alone), push, run `app/vm/run-scenario.sh mixer-source-delay`, fix until it passes with screenshots
 
 ---
 
@@ -169,10 +169,10 @@ and inch conversions and the 20.01 ms clamp.
 
 **Independent Test**: `mixer-link` in the VM: packet sequence equal to research.md A7.
 
-- [ ] T056 [US6] (repo ., area: ui) Tests first in `app/tauri/tests/link-row.test.ts`: tick/untick builds MixerState.groups per research.md C10, selected channel's own box ticked and fixed, tick sends `eq.set_bypass(m, bypass[selected])` then `link.set`, untick only `link.set`, groups never overlap, tooltip per C8
-- [ ] T057 [US6] (repo ., area: ui) Make `app/tauri/src/views/link-row.ts` operable
-- [ ] T058 [US6] (repo ., area: harness) Write `app/vm/scenarios/mixer-link.sh` and `mixer-link.expect.json` per contracts/vm-harness.md
-- [ ] T059 [US6] (repo ., area: vm-run) Rebuild (heavy, alone), push, run `app/vm/run-scenario.sh mixer-link`, fix until it passes with screenshots
+- [X] T056 [US6] (repo ., area: ui) Tests first in `app/tauri/tests/link-row.test.ts`: tick/untick builds MixerState.groups per research.md C10, selected channel's own box ticked and fixed, tick sends `eq.set_bypass(m, bypass[selected])` then `link.set`, untick only `link.set`, groups never overlap, tooltip per C8
+- [X] T057 [US6] (repo ., area: ui) Make `app/tauri/src/views/link-row.ts` operable
+- [X] T058 [US6] (repo ., area: harness) Write `app/vm/scenarios/mixer-link.sh` and `mixer-link.expect.json` per contracts/vm-harness.md
+- [X] T059 [US6] (repo ., area: vm-run) Rebuild (heavy, alone), push, run `app/vm/run-scenario.sh mixer-link`, fix until it passes with screenshots
 
 ---
 

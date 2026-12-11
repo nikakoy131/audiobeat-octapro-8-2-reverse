@@ -1,0 +1,16 @@
+{
+  "builder_packets": [
+    {"builder": "build_source_low", "args": [2]},
+    {"builder": "build_source_high", "args": [1]},
+    {"builder": "build_delay_unit", "args": [1]},
+    {"builder": "build_channel_delay", "args": [1, 0.04411764705882353]},
+    {"builder": "build_delay_unit", "args": [2]},
+    {"builder": "build_channel_delay", "args": [2, 0.0373524577917227]},
+    {"builder": "build_delay_unit", "args": [0]},
+    {"builder": "build_channel_delay", "args": [3, 20.01]}
+  ],
+  "absent_addr": [
+    {"cmd": "0x0a", "addr": "0x00b7"},
+    {"cmd": "0x05", "addr": "0x00b7", "selector": "0x01"}
+  ]
+}
