@@ -24,6 +24,18 @@ def main(argv: list[str] | None = None) -> int:
     out = list(res["lines"])
     out.append("")
     out += [f"{'OK  ' if e['ok'] else 'FAIL'} {e['name']}: {e['detail']}" for e in res["expectations"]]
+    if "dump_values" in expect:  # window texts vs the emulator's seed state (expected_values.py)
+        import expected_values
+
+        dump = run / expect["dump_values"]["file"]
+        diffs = (expected_values.compare(json.loads(dump.read_text()).get("values", {}),
+                                         expected_values.expected_values())
+                 if dump.exists() else [f"{dump.name}: missing"])
+        res["expectations"].append({"name": "dump_values", "ok": not diffs,
+                                    "detail": "; ".join(diffs[:5]) or "all window texts equal"})
+        out.append(f"{'OK  ' if not diffs else 'FAIL'} dump_values: "
+                   + ("; ".join(diffs[:5]) or "all window texts equal"))
+        res["ok"] = res["ok"] and not diffs
     out.append(f"summary: match={res['match']} match*={res['match_star']} "
                f"mismatch={res['mismatch']} no_builder={res['no_builder']} "
                f"-> {'PASS' if res['ok'] else 'FAIL'}")

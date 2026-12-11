@@ -7,6 +7,11 @@ JSON understands:
 * ``present``: packet hex prefixes that must appear at least once
 * ``absent_addr``: [{cmd, addr}] no packet with that command and address may appear
 * ``addr_for_ch``: [{ch, addr}] a packet at ``addr`` exists and addr == 0x00b7 + ch * 0x100
+* ``builder_packets``: [{builder, args} | {helper: "solo_packets", args}] the packets the project's
+  builders produce for these arguments appear in the log in this order (other packets such as
+  keepalives and reads may be interleaved)
+* ``count_cmd``: [{cmd, addr, selector?, max, window_ms?}] at most ``max`` matching packets in
+  total, or in any ``window_ms`` window when given (rate limit of coalesced drags)
 """
 from __future__ import annotations
 
@@ -85,6 +90,55 @@ def _exp_last_eq(pkts: list[bytes], e: dict) -> dict:
     return {"name": name, "ok": not errs, "detail": detail}
 
 
+def _expected_packets(spec: dict[str, Any]) -> list[bytes]:
+    """The packets one builder_packets item stands for (built with the project's code)."""
+    from octapro.commands import write as W
+    from octapro.protocol import packet as P
+
+    args = spec.get("args", [])
+    if "helper" in spec:
+        fn = getattr(W, spec["helper"])
+        return [bytes(p).ljust(256, b"\x00") for _, p in fn(*args)]
+    fn = getattr(P, spec["builder"])
+    return [bytes(fn(*args)).ljust(256, b"\x00")]
+
+
+def _exp_builder_packets(pkts: list[bytes], specs: list[dict]) -> dict:
+    name = "builder_packets"
+    wanted: list[tuple[str, bytes]] = []
+    for sp in specs:
+        label = sp.get("builder") or sp.get("helper")
+        try:
+            wanted += [(f"{label}{tuple(sp.get('args', []))}", p) for p in _expected_packets(sp)]
+        except Exception as exc:  # unknown builder, bad arguments
+            return {"name": name, "ok": False, "detail": f"{label}: {type(exc).__name__}: {exc}"}
+    pos = 0
+    for label, want in wanted:
+        while pos < len(pkts) and pkts[pos] != want:
+            pos += 1
+        if pos == len(pkts):
+            return {"name": name, "ok": False, "detail": f"not found in order: {label}"}
+        pos += 1
+    return {"name": name, "ok": True, "detail": f"{len(wanted)} packet(s) found in order"}
+
+
+def _exp_count_cmd(entries: list[dict], e: dict) -> dict:
+    cmd, addr = _num(e["cmd"]), _num(e["addr"])
+    sel = _num(e["selector"]) if "selector" in e else None
+    hits = [x for x in entries if x["kind"] == "packet" and x["pkt"][2] == cmd
+            and _addr(x["pkt"]) == addr and (sel is None or x["pkt"][6] == sel)]
+    name = f"count_cmd 0x{cmd:02x} addr 0x{addr:04x}" + (f" sel 0x{sel:02x}" if sel is not None else "")
+    limit, win = e["max"], e.get("window_ms")
+    if win is None:
+        return {"name": name, "ok": len(hits) <= limit, "detail": f"{len(hits)} packet(s), max {limit}"}
+    times = [h["time_ms"] for h in hits if h["time_ms"] is not None]
+    worst = 0
+    for i, t0 in enumerate(times):
+        worst = max(worst, sum(1 for t in times[i:] if t - t0 < win))
+    return {"name": name, "ok": worst <= limit,
+            "detail": f"{len(hits)} packet(s), at most {worst} in {win} ms (max {limit})"}
+
+
 def analyse(text: str, expect: dict[str, Any]) -> dict[str, Any]:
     entries = parse_log(text)
     pkts = [e["pkt"] for e in entries if e["kind"] == "packet"]
@@ -111,6 +165,10 @@ def analyse(text: str, expect: dict[str, Any]) -> dict[str, Any]:
         hits = [p for p in pkts if p[2] == cmd and _addr(p) == addr]
         exps.append({"name": f"absent cmd 0x{cmd:02x} addr 0x{addr:04x}", "ok": not hits,
                      "detail": f"{len(hits)} packet(s)"})
+    if expect.get("builder_packets"):
+        exps.append(_exp_builder_packets(pkts, expect["builder_packets"]))
+    for c in expect.get("count_cmd", []):
+        exps.append(_exp_count_cmd(entries, c))
     for a in expect.get("addr_for_ch", []):
         addr = _num(a["addr"])
         formula = 0x00B7 + a["ch"] * 0x100
