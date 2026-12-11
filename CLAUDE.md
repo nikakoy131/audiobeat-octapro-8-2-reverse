@@ -87,9 +87,9 @@ tests/
   test_response_curve.py     curve maths vs RBJ/Butterworth/LR/Bessel facts
   test_vm_*.py, test_app_build_workflow.py   harness helpers and the build-only CI workflow
 app/                   desktop app prototype (feature 001; see app/README.md): engine/ (PyInstaller
-                       spec, smoke client), crates/ (engine-client, eq-math), tauri/ (prototype A),
-                       proto-slint/ (prototype B), shared/ (layout.json, golden/), vm/ (QEMU harness)
-.github/workflows/app-build.yml   build-only matrix (ubuntu, macOS, Windows): engine + both prototypes
+                       spec, smoke client), crates/ (engine-client), tauri/ (web UI + shell),
+                       shared/ (layout.json, golden/), vm/ (QEMU harness)
+.github/workflows/app-build.yml   build-only matrix (ubuntu, macOS, Windows): engine + Tauri app
 ```
 
 Research scripts live in `scripts/` (not linted by CI): `uhid_shim.py` /

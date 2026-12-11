@@ -1,4 +1,4 @@
-# metrics-common.sh — shared body of metrics-web / metrics-slint (sourced; runs INSIDE the guest).
+# metrics-common.sh — shared body of metrics-web (sourced; runs INSIDE the guest).
 # 5 launches (start_to_ready), idle 10 s, scripted drag loop 10 s on CH1 band 12; the numbers are
 # written to $RUN/metrics.json by metrics_calc.py (Measurement records, data-model.md).
 . "$OCTAPRO_HOME/app/vm/scenarios/eq-common.sh"

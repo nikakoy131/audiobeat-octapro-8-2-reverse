@@ -407,6 +407,5 @@ BLE (see [Transports](#transports)); these are directions for what to build
 ## Desktop app (prototype)
 
 `app/` holds a work-in-progress desktop app: the Python core packaged as a sidecar engine
-(`octapro-engine`, JSON-RPC over stdio) and two UI prototypes of the EQ graph (Tauri + web canvas,
-Slint). Built for Linux, macOS and Windows, **tested on Linux only**, unsigned. See
+(`octapro-engine`, JSON-RPC over stdio) and a Tauri + web UI. Built for Linux, macOS and Windows, **tested on Linux only**, unsigned. See
 [`app/README.md`](app/README.md) and `specs/001-desktop-app-foundation/`.

@@ -1,4 +1,4 @@
-# eq-common.sh — shared steps of the eq-web / eq-slint scenarios (sourced; runs INSIDE the guest).
+# eq-common.sh — shared steps of the eq-web scenario (sourced; runs INSIDE the guest).
 # Contract: specs/001-desktop-app-foundation/contracts/vm-harness.md "Scenarios". All pixel
 # coordinates come from geom.py (app/shared/layout.json); the shim's replay table has bands at
 # 50 Hz (5), 100 Hz (8), 250 Hz (12) and 1600 Hz (20), all at 0 dB, Q 1.0, on every channel.
@@ -34,7 +34,7 @@ launch_and_wait() { # command... ; waits for window and green badge, then CH1 to
   xdotool windowfocus "$wid" 2>/dev/null # no window manager: give the toolkit keyboard focus
   wait_badge "$GREEN" 10 >/dev/null || { "$ACT" "badge not green" fail; note "FAIL: badge not green"; return 1; }
   sleep 1.5
-  # Slint/winit without a window manager drops the first button press; spend it on an inert spot.
+  # Without a window manager the first button press may be dropped; spend it on an inert spot.
   xdotool mousemove 1200 700 sleep 0.2 mousedown 1 sleep 0.1 mouseup 1 sleep 0.3
 }
 

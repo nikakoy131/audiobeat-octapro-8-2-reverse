@@ -1,8 +1,9 @@
-# OctaPro desktop app (feature 001, prototype)
+# OctaPro desktop app
 
 Foundation for a fast, small desktop app for the OctaPro 8.2 / SP601 DSP amplifier. The Python
-core runs as a packaged sidecar "engine" (JSON-RPC 2.0 over stdio); two UI prototypes (Tauri +
-web canvas, and Slint) draw the EQ graph and are compared in a decision report.
+core runs as a packaged sidecar "engine" (JSON-RPC 2.0 over stdio); the UI is a Tauri + web
+window. Feature 001 compared a Tauri and a Slint prototype; the Slint prototype is removed and
+`specs/001-desktop-app-foundation/decision-report.md` is kept as history of that decision.
 
 Design documents: `specs/001-desktop-app-foundation/` (spec, plan, research, data model,
 contracts, tasks).
@@ -19,9 +20,8 @@ contracts, tasks).
 ```text
 app/
   engine/        PyInstaller spec + build.sh, smoke_client.py (stdlib), measure.py
-  crates/        engine-client (JSON-RPC client, restart-once, coalescing), eq-math (curve + axis)
-  tauri/         prototype A: Vite + TypeScript canvas UI, src-tauri shell
-  proto-slint/   prototype B: Slint UI (software renderer)
+  crates/        engine-client (JSON-RPC client, restart-once, coalescing)
+  tauri/         Vite + TypeScript web UI, src-tauri shell
   shared/        layout.json (geometry/colour contract), golden/eq_curve.json (curve vectors)
   vm/            VM harness: scenarios, helpers, build/measure/report scripts
 ```
@@ -33,8 +33,7 @@ the already-built binaries.
 
 - `uv` (Python 3.11), `node` 22+ with `npm`, Rust stable via `rustup` (user space).
 - Linux system packages for the Tauri build: `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
-  libxdo-dev libssl-dev pkg-config build-essential`; for Slint: `libfontconfig1-dev
-  libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev`.
+  libxdo-dev libssl-dev pkg-config build-essential`.
 - VM runtime libraries (`libwebkit2gtk-4.1-0 libgtk-3-0 librsvg2-2`) are installed by
   `app/vm/doctor.sh --install`.
 
@@ -43,7 +42,7 @@ the already-built binaries.
 ```bash
 app/engine/build.sh                  # frozen engine -> app/engine/dist/octapro-engine/
 app/vm/check.sh                      # cargo fmt/clippy/test + npm ci/typecheck/test
-app/vm/build.sh engine|tauri|slint   # host builds, then app/vm/push-artifacts.sh (tar over ssh)
+app/vm/build.sh engine|tauri         # host builds, then app/vm/push-artifacts.sh (tar over ssh)
 app/vm/vm.sh start                   # boot the existing VM (no-op if it answers)
 app/vm/run-scenario.sh <name>        # one scenario -> app/vm/out/<run_id>/<name>/
 app/vm/run-all.sh                    # every scenario + summary.md
