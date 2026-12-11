@@ -1,0 +1,82 @@
+// Small interactive building blocks: inactive buttons, editable boxes, pointer drags.
+import { el } from "../dom";
+import type { Rect } from "../layout";
+
+export function localPoint(e: MouseEvent, root: HTMLElement): { x: number; y: number } {
+  const r = root.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+/** A button that does nothing (Route, Option, Bridge, Save, Call, PEQ, "Link>>"). */
+export function inactiveButton(id: string, rect: Rect, text: string, cls = ""): HTMLElement {
+  const b = el("div", { id, rect, text, cls: `btn inactive ${cls}`.trim() });
+  b.setAttribute("aria-disabled", "true");
+  return b;
+}
+
+export function button(id: string, rect: Rect, text: string, onClick: () => void, cls = ""): HTMLElement {
+  const b = el("div", { id, rect, text, cls: `btn ${cls}`.trim() });
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onClick();
+  });
+  return b;
+}
+
+export interface InputBox {
+  el: HTMLInputElement;
+  /** Show `text` (not while the user is typing into the box). */
+  set(text: string): void;
+}
+
+/** Editable value box: Enter or focus-out commits, Escape reverts; the owner decides validity. */
+export function inputBox(id: string, rect: Rect, commit: (text: string) => void, cls = "box"): InputBox {
+  const input = el("input", { id, rect, cls, val: true });
+  input.type = "text";
+  input.spellcheck = false;
+  let last = "";
+  const finish = (): void => {
+    const typed = input.value;
+    if (typed !== last) commit(typed);
+    input.value = last; // the store update (set) replaces it with the accepted value
+  };
+  input.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter") input.blur();
+    else if (e.key === "Escape") {
+      input.value = last;
+      input.blur();
+    }
+  });
+  input.addEventListener("blur", finish);
+  input.addEventListener("focus", () => input.select());
+  return {
+    el: input,
+    set(text: string): void {
+      last = text;
+      if (document.activeElement !== input) input.value = text;
+    },
+  };
+}
+
+/** Pointer drag started on `target`; `onMove` gets root-relative points, `commit` true on release. */
+export function dragOn(
+  target: HTMLElement,
+  root: HTMLElement,
+  onMove: (p: { x: number; y: number }, commit: boolean) => void,
+): void {
+  target.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onMove(localPoint(e, root), false);
+    const move = (ev: PointerEvent): void => onMove(localPoint(ev, root), false);
+    const up = (ev: PointerEvent): void => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      onMove(localPoint(ev, root), true);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  });
+}
