@@ -30,7 +30,7 @@ export function mountCar(ctx: Ctx): View {
       const s = latest;
       const ms = s ? parseDelay(t, s.delay_unit) : null;
       if (ms !== null) ctx.dispatch({ type: "set_delay", ch: m.ch, ms, commit: true });
-    });
+    }, "box delay");
     val.el.addEventListener("focus", () => ctx.dispatch({ type: "select_marker", k }));
     ctx.root.append(mk, val.el);
     parts.push((s) => {

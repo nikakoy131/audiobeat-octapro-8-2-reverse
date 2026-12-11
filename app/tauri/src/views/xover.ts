@@ -19,8 +19,8 @@ function panel(ctx: Ctx, kind: Kind): View {
   let latest: MixerState | null = null;
   const cur = (): Crossover | null => (latest ? latest.channels[latest.selected_ch - 1][kind] : null);
   const pr = element(`${kind}_panel`);
-  const lbl = (text: string, dx: number, dy: number, w = 40): HTMLElement =>
-    el("div", { cls: "lbl", rect: { x: pr.x + dx, y: pr.y + dy, w, h: 16 }, text });
+  const lbl = (text: string, dx: number, dy: number, w = 40, right = false): HTMLElement =>
+    el("div", { cls: right ? "lbl r" : "lbl", rect: { x: pr.x + dx, y: pr.y + dy, w, h: 16 }, text });
 
   const type = new Dropdown({ id: `${kind}_type`, rect: element(`${kind}_type`),
     items: TYPES.map((t) => ({ value: t, label: fmtType(t) })), onPick: (v) => send({ type: v as Crossover["type"] }) });
@@ -56,7 +56,9 @@ function panel(ctx: Ctx, kind: Kind): View {
   });
 
   ctx.root.append(
-    lbl(kind === "hpf" ? "HPF:" : "LPF:", 10, 4), lbl("Type", 10, 32), lbl("Freq", 10, 84), lbl("Slope:", 10, 138, 46),
+    el("div", { cls: "phead", rect: { x: pr.x, y: pr.y, w: pr.w, h: 22 } }),
+    lbl(kind === "hpf" ? "HPF:" : "LPF:", 10, 14), lbl("Type", 95, 32, 46, true), lbl("Freq", 95, 84, 46, true),
+    lbl("Slope:", 95, 138, 46, true),
     type.el, slope.el, slider, box.el,
     arrow(`${kind}_type_prev`, triangleLeft(), stepType(-1)), arrow(`${kind}_type_next`, triangleRight(), stepType(1)),
     arrow(`${kind}_slope_prev`, triangleLeft(), stepSlope(-1)), arrow(`${kind}_slope_next`, triangleRight(), stepSlope(1)),
