@@ -64,3 +64,14 @@ describe("sliders", () => {
     expect(last && last.type === "set_band" && last.commit).toBe(true);
   });
 });
+
+describe("freq row fit", () => {
+  it("five-digit frequencies use the tight class, others do not", () => {
+    const m = mount(mountEqTable);
+    connected(m);
+    expect(q(m, "freq_28").classList.contains("tight")).toBe(true); // 10000
+    expect(q(m, "freq_31").classList.contains("tight")).toBe(true); // 20000
+    expect(q(m, "freq_18").classList.contains("tight")).toBe(false); // 1000
+    expect(q(m, "freq_8").classList.contains("tight")).toBe(false); // 100.0
+  });
+});

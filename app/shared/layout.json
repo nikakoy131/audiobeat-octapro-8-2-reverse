@@ -6,12 +6,12 @@
   "h": 700
  },
  "colors": {
-  "window_bg": "#002b56",
+  "window_bg": "#003467",
   "panel_header": "#005695",
-  "panel_body": "#023d67",
-  "data": "#000c1a",
+  "panel_body": "#00345a",
+  "data": "#001225",
   "select": "#1997ff",
-  "connected": "#2d9279",
+  "connected": "#2b8772",
   "disconnected": "#791d1a",
   "inactive": "#747474",
   "label": "#c8d0d8",
@@ -1446,6 +1446,14 @@
   {
    "id": "car",
    "reason": "our own car drawing in the same box"
+  },
+  {
+   "id": "freq_1",
+   "reason": "Freq row: five-digit values (10000..20000) are set in 8 px type so they fit the 29 px cell; the original clips them (rectangle still equals the reference)"
+  },
+  {
+   "id": "plot",
+   "reason": "H/L corner-frequency badges sit in a boxed badge at the bottom of the plot instead of the original's bare letter under the 0 dB line, where it collides with band numerals (rectangle still equals the reference)"
   }
  ],
  "fidelity": {

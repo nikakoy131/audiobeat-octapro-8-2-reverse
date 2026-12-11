@@ -28,9 +28,9 @@ export function mountEqTable(ctx: Ctx): View {
     const band = n;
     const num = el("div", { id: `num_${n}`, cls: "box numcell", rect: element(`num_${n}`), val: true, text: String(n).padStart(2, "0") });
     num.addEventListener("click", () => ctx.dispatch({ type: "select_band", band }));
-    const q = inputBox(`q_${n}`, element(`q_${n}`), edit(band, "q", "q"));
-    const gain = inputBox(`gain_${n}`, element(`gain_${n}`), edit(band, "gain_db", "gain"));
-    const freq = inputBox(`freq_${n}`, element(`freq_${n}`), edit(band, "freq_hz", "freq"));
+    const q = inputBox(`q_${n}`, element(`q_${n}`), edit(band, "q", "q"), "box cell");
+    const gain = inputBox(`gain_${n}`, element(`gain_${n}`), edit(band, "gain_db", "gain"), "box cell");
+    const freq = inputBox(`freq_${n}`, element(`freq_${n}`), edit(band, "freq_hz", "freq"), "box cell");
     for (const b of [q, gain, freq]) b.el.addEventListener("focus", () => ctx.dispatch({ type: "select_band", band }));
     ctx.root.append(num, q.el, gain.el, freq.el);
     parts.push((s) => {
@@ -40,14 +40,17 @@ export function mountEqTable(ctx: Ctx): View {
       if (b) {
         q.set(fmtOneDecimal(b.q));
         gain.set(fmtOneDecimal(b.gain_db));
-        freq.set(fmtEqFreq(b.freq_hz));
+        const ft = fmtEqFreq(b.freq_hz);
+        freq.set(ft);
+        // five digits (10000..20000) do not fit the 29 px cell at 10 px: smaller type, no padding
+        freq.el.classList.toggle("tight", ft.length >= 5 && !ft.includes("."));
       }
     });
   }
-  const pass = button("pass", element("pass"), "Pass", () => ctx.dispatch({ type: "toggle_pass", ch: latest?.selected_ch ?? 1 }));
+  const pass = button("pass", element("pass"), "Pass", () => ctx.dispatch({ type: "toggle_pass", ch: latest?.selected_ch ?? 1 }), "eqbtn");
   pass.title = "EQ bypass (the amp does not report this state back)";
-  const rst = button("rst", element("rst"), "RST", () => ctx.dispatch({ type: "reset_eq", ch: latest?.selected_ch ?? 1 }));
-  ctx.root.append(inactiveButton("peq", element("peq"), "PEQ"), pass, rst);
+  const rst = button("rst", element("rst"), "RST", () => ctx.dispatch({ type: "reset_eq", ch: latest?.selected_ch ?? 1 }), "eqbtn");
+  ctx.root.append(inactiveButton("peq", element("peq"), "PEQ", "eqbtn"), pass, rst);
   return {
     update(s: MixerState): void {
       latest = s;

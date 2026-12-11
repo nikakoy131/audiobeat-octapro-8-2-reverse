@@ -48,8 +48,22 @@ Ids are the `data-layout` attributes / dump keys. `n` = 1..10, strip pitch 88 px
 
 Comparison only for the ids listed (each repeated id is compared for n = 1 and n = 10, all ten
 for car markers). The deliberate-difference list (≤ 10 entries) is kept in `layout.json`:
-D1 status text instead of window buttons, D2 logo artwork, D3 car artwork; any further entry needs
-a reason.
+D1 status text instead of window buttons, D2 logo artwork, D3 car artwork, D4 Freq row type (`freq_1`),
+D5 H/L badge (`plot`); any further entry needs a reason. The limit of 10 is unchanged (5 used).
+
+- **D4 Freq row:** the original clips the last cells ("10000".."20000" overflow the 29 px cell). Ours
+  sets five-digit values in 8 px type (class `tight`) so every digit stays inside the cell.
+- **D5 H/L badge:** the original prints a bare "H"/"L" just below the 0 dB line, where it lands on
+  band numerals (e.g. over "24" near 4 kHz). Ours draws a small boxed yellow badge in the bottom strip
+  of the plot with a faint dotted line up to the 0 dB line.
+
+Beyond the rectangle check, `app/vm/visualdiff.py` scores our screenshots against the original's
+baselines per region (mean absolute colour difference, ink position); the table is in the run's
+`summary.md` and `fidelity-<baseline>/visual.md` (local-only). Known remaining visual differences
+(not deliberate, not cheap): fader and slider knob artwork is flatter than the original's shaded
+3-D caps, fader scale lacks the original's minor tick marks, checkboxes are smaller (14 px box
+rectangle as measured), the original's graph labels use a larger font, gradient headers and the
+hair-line dividers in the filter panels are not reproduced, car delay values show three decimals.
 
 ## Graph rules (evolve the 001 graph)
 

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { makeAxis } from "../src/eq-math";
 import { layout } from "../src/layout";
-import { arrowXs, bandwidthOctaves, mountEqGraph } from "../src/views/eq-graph";
+import { arrowXs, badgeTop, BADGE, bandwidthOctaves, mountEqGraph } from "../src/views/eq-graph";
 import { connected, dragThrough, mount, pointer, q } from "./views-helpers";
 
 const ax = makeAxis(layout());
@@ -71,5 +71,15 @@ describe("graph interaction", () => {
     const m = mount(mountEqGraph);
     dragThrough(q(m, "plot"), [ax.freqToX(250), ax.gainToY(0)], [ax.freqToX(250), ax.gainToY(5)]);
     expect(m.store.state.channels[0].eq).toEqual([]);
+  });
+});
+
+describe("H/L badge position", () => {
+  it("sits in the bottom strip of the plot, below the numerals' 0 dB band", () => {
+    const L = layout();
+    const ax2 = makeAxis(L);
+    const top = badgeTop(ax2.y0, ax2.h);
+    expect(top).toBeGreaterThan(ax2.gainToY(-6));
+    expect(top + BADGE).toBeLessThanOrEqual(ax2.y0 + ax2.h);
   });
 });

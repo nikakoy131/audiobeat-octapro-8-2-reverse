@@ -1,7 +1,7 @@
 /* Our own skin: dark navy with blue/green accents; colours are our approximations (research A7). */
 :root {
-  --bg: #002b56; --header: #005695; --panel: #023d67; --data: #000c1a; --select: #1997ff;
-  --on: #2d9279; --off: #791d1a; --inactive: #747474; --label: #c8d0d8; --zero: #ffd23f;
+  --bg: #003467; --header: #005796; --panel: #00345a; --data: #001225; --select: #1997ff;
+  --on: #2b8772; --off: #791d1a; --inactive: #747474; --label: #e4eaf0; --zero: #ffd23f;
   --arrow: #3ddc84; --grid: #1c3a58; --chbtn: #d0d4d8;
 }
 * { box-sizing: border-box; }
@@ -9,32 +9,32 @@ html, body { margin: 0; width: 1200px; height: 700px; overflow: hidden; backgrou
   color: #fff; font: 12px system-ui, "Segoe UI", "DejaVu Sans", sans-serif; user-select: none; }
 #app { position: relative; width: 1200px; height: 700px; background: var(--bg); overflow: hidden; }
 .abs { position: absolute; }
-.panel { position: absolute; background: var(--panel); border-radius: 6px; }
-.panel.eq { border: 2px solid #2f6fb0; background: #05294a; }
+.panel { position: absolute; background: var(--panel); border-radius: 2px; }
+.panel.eq { border: 2px solid #2f6fb0; background: #000d1a; }
 .panel .head { position: absolute; left: 0; top: 0; right: 0; height: 22px; background: var(--header);
   border-radius: 6px 6px 0 0; padding: 4px 10px; color: var(--label); }
 .lbl { position: absolute; color: var(--label); font-size: 12px; white-space: nowrap; }
 .lbl.r { text-align: right; }
 
 /* buttons, boxes, drop-downs */
-.btn { position: absolute; border: 1px solid #1d5a8c; border-radius: 3px; background: #0a4d82; color: #fff;
+.btn { position: absolute; border: 1px solid #1f4f86; border-radius: 3px; background: #07244b; color: #fff;
   font: inherit; text-align: center; line-height: 21px; cursor: pointer; padding: 0; }
 .btn.inactive { opacity: 0.6; cursor: default; }
 .btn.on { background: var(--select); border-color: var(--select); }
-.pill { border-radius: 11px; background: #01305a; line-height: 19px; }
+.pill { border-radius: 11px; background: #002a52; line-height: 19px; }
 [data-layout=connect].connected { background: var(--on); border-color: #44a78e; }
 [data-layout=connect].disconnected { background: var(--off); border-color: #a2403c; }
-.dd { position: absolute; background: #0a3558; border: 1px solid #2a6aa0; border-radius: 2px; color: #fff; z-index: 3; }
+.dd { position: absolute; background: #07244b; border: 1px solid #02122c; border-radius: 2px; color: #fff; z-index: 3; }
 .dd .dd-head { position: absolute; inset: 0; padding: 0 16px 0 5px; line-height: inherit; overflow: hidden;
   white-space: nowrap; cursor: pointer; display: flex; align-items: center; }
 .dd .dd-head::after { content: ""; position: absolute; right: 4px; top: 50%; margin-top: -2px; border: 4px solid transparent;
-  border-top: 5px solid #d6dde4; border-bottom: 0; }
+  border-top: 5px solid #a9b0b8; border-bottom: 0; }
 .dd.disabled { opacity: 0.6; }
 .dd .dd-list { position: absolute; left: -1px; top: 100%; min-width: calc(100% + 2px); background: #b9bfc6;
   color: #111; border: 1px solid #555; z-index: 20; }
 .dd .dd-item { height: 18px; line-height: 18px; padding: 0 6px; white-space: nowrap; cursor: pointer; }
 .dd .dd-item:hover, .dd .dd-item.sel { background: var(--select); color: #fff; }
-.box { position: absolute; background: var(--data); border: 1px solid #284a68; color: #fff; text-align: center;
+.box { position: absolute; background: var(--data); border: 1px solid #6a6a6a; color: #fff; text-align: center;
   font: inherit; padding: 0; outline: none; }
 .box.sel, .box:focus { background: #0d3b66; border-color: var(--select); }
 .box.blue { background: var(--select); border-color: var(--select); }
@@ -52,26 +52,37 @@ canvas { position: absolute; }
 .logo-text { font-style: italic; font-size: 17px; font-weight: 600; white-space: nowrap; }
 .status { color: var(--label); font-size: 11px; text-align: right; line-height: 24px; overflow: hidden; white-space: nowrap; }
 .btn.plain { background: transparent; border: 0; text-align: left; color: var(--label); }
-.btn.chbtn { background: #0c2238; color: #fff; border-color: #3a5a7a; line-height: 21px; font-size: 13px; }
+.btn.chbtn { background: #3d3d3d; color: #fff; border-color: #1a1a1a; line-height: 21px; font-size: 13px; }
 .btn.chbtn.on { background: var(--select); border-color: var(--select); color: #fff; }
-.btn.solo { line-height: 14px; font-size: 10px; color: #7fd24a; background: #07203a; }
+.btn.solo { line-height: 14px; font-size: 10px; color: #fff; background: #073333; border: 0; border-radius: 50%; }
 .btn.solo.on { color: #fff; }
-.btn.arrow { background: #0a3558; line-height: 0; display: flex; align-items: center; justify-content: center; }
+.btn.arrow { background: #02254a; border-color: #02122c; line-height: 0; display: flex; align-items: center; justify-content: center; }
 .icon { cursor: pointer; }
 .icon svg { display: block; }
-.box.phase { line-height: 18px; cursor: pointer; }
-.box.numcell { line-height: 14px; font-size: 10px; cursor: pointer; background: #0a2a4a; }
-.box.sel { background: var(--select); border-color: var(--select); }
+.box.phase { line-height: 18px; cursor: pointer; background: #1f1f1f; }
+.box.phase.blue { background: var(--select); }
+.box.numcell { line-height: 14px; font-size: 10px; cursor: pointer; background: transparent; border-color: transparent; }
+.box.cell { background: #1f1f1f; border-color: transparent; }
+.box.cell.tight { font-size: 8px; letter-spacing: -0.2px; }
+.box.delay { background: transparent; border-color: transparent; font-size: 11px; }
+.btn.eqbtn { background: #2e2e2e; border-color: #1a1a1a; }
+.btn.eqbtn.on { background: #00a3f7; border-color: #00a3f7; }
+.phead { position: absolute; background: var(--header); border-radius: 2px 2px 0 0; border-bottom: 1px solid #1a74b8; }
+.box.sel, .box.cell.sel { background: var(--select); border-color: var(--select); }
 input.box { font-size: 10px; }
 .fader, .vslider, .hslider { cursor: pointer; touch-action: none; }
-.fader .track, .vslider .track { position: absolute; left: 50%; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: #031a30;
+.fader .track { position: absolute; left: 50%; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: #031a30;
   border: 1px solid #1d4a72; border-radius: 2px; }
-.hslider .track { position: absolute; top: 50%; left: 0; right: 0; height: 4px; margin-top: -2px; background: #031a30;
-  border: 1px solid #1d4a72; border-radius: 2px; }
-.fader .knob { position: absolute; left: 2px; width: 16px; height: 8px; border-radius: 2px; background: #c8d0d8; border: 1px solid #fff; }
-.vslider .knob { position: absolute; left: 3px; width: 10px; height: 8px; border-radius: 2px; background: #8a96a2; border: 1px solid #c8d0d8; }
-.vslider .knob.sel { background: var(--select); border-color: #fff; }
-.hslider .knob { position: absolute; top: -1px; width: 8px; height: 12px; border-radius: 2px; background: #c8d0d8; border: 1px solid #fff; }
+.vslider .track { position: absolute; left: 50%; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: #2d3a42; border-radius: 2px; }
+.hslider .track { position: absolute; top: 50%; left: 0; right: 0; height: 4px; margin-top: -2px; background: #4a5660;
+  border-radius: 2px; }
+.fader .knob { position: absolute; left: 0; width: 20px; height: 10px; margin-top: -1px; border-radius: 5px; border: 1px solid #1a1a22;
+  background: linear-gradient(#8b8b96 0, #55555f 45%, #9a9aa4 50%, #3a3a44 100%); }
+.vslider .knob { position: absolute; left: 2px; width: 12px; height: 12px; margin-top: -2px; border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #e0e0e6, #8a8a92 70%); }
+.vslider .knob.sel { background: radial-gradient(circle at 40% 35%, #8fd0ff, #0a7de0 70%); }
+.hslider .knob { position: absolute; top: -1px; width: 12px; height: 12px; margin-left: -2px; border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #e0e0e6, #8a8a92 70%); }
 .plot { outline: none; cursor: crosshair; }
 .chlist { position: absolute; font-size: 10px; line-height: 15px; color: var(--label); text-align: center; border-radius: 2px; cursor: pointer; }
 .marker { cursor: pointer; }

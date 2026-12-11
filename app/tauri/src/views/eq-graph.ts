@@ -106,6 +106,13 @@ const LABEL_FREQS: Array<[number, string]> = [
   [1000, "1KHz"], [2000, "2KHz"], [3000, "3KHz"], [5000, "5KHz"], [10000, "10KHz"], [20000, "20KHz"],
 ];
 const ARROW_HIT = 9;
+/** Size of the H/L corner-frequency badge and its distance from the plot's bottom edge. */
+export const BADGE = 14;
+const BADGE_GAP = 3;
+
+/** Top of the H/L badge: in the bottom strip of the plot, clear of the numerals at the 0 dB line
+ *  (deliberate difference from the original, which prints the letter just below that line). */
+export const badgeTop = (y0: number, h: number): number => y0 + h - BADGE - BADGE_GAP;
 const MIN_ARROW_PX = 12;
 
 /** Bandwidth in octaves of a peaking band with quality factor q. */
@@ -303,10 +310,23 @@ export function mountEqGraph(ctx: Ctx): View & { draw(s: MixerState): void } {
         g.fillStyle = C.label;
         g.fillText(captionText(b), x0 + 6, y0 + 4);
       }
-      g.font = "bold 11px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "top";
-      g.fillStyle = C.zero_line;
-      if (xo(cur.hpf, "hpf")) g.fillText("H", ax.freqToX(cur.hpf.freq_hz), zy + 3);
-      if (xo(cur.lpf, "lpf")) g.fillText("L", ax.freqToX(cur.lpf.freq_hz), zy + 3);
+      const bt = badgeTop(y0, h);
+      const badge = (letter: string, hz: number): void => {
+        const bx = ax.freqToX(hz);
+        g.save();
+        g.strokeStyle = C.zero_line; g.globalAlpha = 0.35; g.setLineDash([2, 3]);
+        g.beginPath(); g.moveTo(Math.round(bx) + 0.5, zy + 4); g.lineTo(Math.round(bx) + 0.5, bt); g.stroke();
+        g.restore();
+        g.fillStyle = "rgba(0,12,26,0.9)";
+        g.fillRect(bx - BADGE / 2, bt, BADGE, BADGE);
+        g.strokeStyle = C.zero_line; g.lineWidth = 1;
+        g.strokeRect(bx - BADGE / 2 + 0.5, bt + 0.5, BADGE - 1, BADGE - 1);
+        g.fillStyle = C.zero_line;
+        g.font = "bold 10px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+        g.fillText(letter, bx, bt + BADGE / 2 + 0.5);
+      };
+      if (xo(cur.hpf, "hpf")) badge("H", cur.hpf.freq_hz);
+      if (xo(cur.lpf, "lpf")) badge("L", cur.lpf.freq_hz);
     }
     if (cur.eq_bypass) {
       g.font = "bold 64px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
