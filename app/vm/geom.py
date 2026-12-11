@@ -2,8 +2,14 @@
 """Pixel coordinates for the VM scenarios, computed from app/shared/layout.json.
 
 Stdlib only. CLI (prints "x y"):
-    geom.py point --freq F --gain G | channel N | badge | field freq|gain|q|band
-    geom.py band-prev | band-next
+    geom.py element <id>            centre of an element (ids of layout.json; repeated ids with
+                                    their number, e.g. ch_btn_3, fader_7, num_12, ch_list_4)
+    geom.py point --freq F --gain G   point of a band numeral in the plot
+    geom.py fader --ch N --db X       point on a channel fader (--ch 0 = Main fader)
+    geom.py slider --band N --db X    point on an EQ band slider
+    geom.py xslider --kind hpf|lpf --hz F   point on a filter frequency slider (log scale)
+    geom.py cell --row q|gain|freq|num --band N
+    geom.py marker --k K              centre of car marker K (delay value: --value)
 """
 from __future__ import annotations
 
@@ -53,32 +59,86 @@ def inverse(x: float, y: float) -> tuple[float, float]:
     return freq, gain
 
 
-def channel(n: int) -> tuple[int, int]:
-    b = _layout()["channel_buttons"]
-    if not 1 <= n <= b["count"]:
-        raise ValueError(f"channel must be 1..{b['count']}")
-    return _centre({"x": b["x0"] + (n - 1) * (b["w"] + b["gap"]), "y": b["y"],
-                    "w": b["w"], "h": b["h"]})
+def _pitch(base: str, n: int) -> tuple[int, int]:
+    """Offset (dx, dy) of repeated element number n relative to the stored base (n=1)."""
+    rep = _layout()["repeat"]
+    if base in ("ch_list",):
+        return 0, (n - 1) * rep["ch_list_pitch"]
+    if base in ("num", "q", "gain", "freq", "slider"):
+        return (n - 1) * rep["eq_col_pitch"], 0
+    return (n - 1) * rep["strip_pitch"], 0
 
 
-def badge() -> tuple[int, int]:
-    return _centre(_layout()["regions"]["badge"])
+def element_rect(eid: str) -> dict:
+    """Rectangle of an element id; ids of repeated controls may use any n of their range."""
+    els = _layout()["elements"]
+    if eid in els:
+        return els[eid]
+    base, _, num = eid.rpartition("_")
+    if base and num.isdigit() and f"{base}_1" in els:
+        n = int(num)
+        top = 31 if base in ("num", "q", "gain", "freq", "slider") else (
+            10 if base != "marker" and base != "delay" else 10)
+        if not 1 <= n <= top:
+            raise ValueError(f"{eid}: n must be 1..{top}")
+        r = els[f"{base}_1"]
+        dx, dy = _pitch(base, n)
+        return {"x": r["x"] + dx, "y": r["y"] + dy, "w": r["w"], "h": r["h"]}
+    raise ValueError(f"unknown element {eid!r}")
 
 
-def field(name: str) -> tuple[int, int]:
-    ro = _layout()["readout_fields"]
-    key = f"{name}_field"
-    if key not in ro:
-        raise ValueError(f"unknown field {name!r}")
-    return _centre(ro[key])
+def element(eid: str) -> tuple[int, int]:
+    return _centre(element_rect(eid))
 
 
-def band_prev() -> tuple[int, int]:
-    return _centre(_layout()["readout_fields"]["band_prev"])
+def fader(ch: int, db: float) -> tuple[int, int]:
+    """Point on the fader of channel ch (1..10) or of Main (ch 0) for a level in dB."""
+    sc = _layout()["scales"]
+    if ch == 0:
+        s = sc["main_fader"]
+        x = s["x_center"]
+    elif 1 <= ch <= 10:
+        s = sc["fader"]
+        x = s["x_center0"] + (ch - 1) * _layout()["repeat"]["strip_pitch"]
+    else:
+        raise ValueError("ch must be 0 (Main) or 1..10")
+    lo, hi = s["db_bottom"], s["db_top"]
+    d = min(max(db, lo), hi)
+    y = s["y_top"] + (s["y_bottom"] - s["y_top"]) * (hi - d) / (hi - lo)
+    return x, round(y)
 
 
-def band_next() -> tuple[int, int]:
-    return _centre(_layout()["readout_fields"]["band_next"])
+def slider(band: int, db: float) -> tuple[int, int]:
+    if not 1 <= band <= 31:
+        raise ValueError("band must be 1..31")
+    s = _layout()["scales"]["eq_slider"]
+    d = min(max(db, s["db_bottom"]), s["db_top"])
+    x = s["x_center0"] + (band - 1) * _layout()["repeat"]["eq_col_pitch"]
+    y = s["y_top"] + (s["y_bottom"] - s["y_top"]) * (s["db_top"] - d) / (s["db_top"] - s["db_bottom"])
+    return x, round(y)
+
+
+def xslider(kind: str, hz: float) -> tuple[int, int]:
+    sc = _layout()["scales"]["xover_slider"]
+    if kind not in ("hpf", "lpf"):
+        raise ValueError("kind must be hpf or lpf")
+    s = sc[kind]
+    f = min(max(hz, sc["hz_min"]), sc["hz_max"])
+    frac = math.log10(f / sc["hz_min"]) / math.log10(sc["hz_max"] / sc["hz_min"])
+    return round(s["x0"] + (s["x1"] - s["x0"]) * frac), s["y"]
+
+
+def cell(row: str, band: int) -> tuple[int, int]:
+    if row not in ("num", "q", "gain", "freq"):
+        raise ValueError("row must be num|q|gain|freq")
+    return element(f"{row}_{band}")
+
+
+def marker(k: int, value: bool = False) -> tuple[int, int]:
+    for m in _layout()["car"]["markers"]:
+        if m["k"] == k:
+            return _centre(m["value"] if value else m["marker"])
+    raise ValueError("marker must be 1..10")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -87,26 +147,42 @@ def main(argv: list[str] | None = None) -> int:
     pt = sub.add_parser("point")
     pt.add_argument("--freq", type=float, required=True)
     pt.add_argument("--gain", type=float, required=True)
-    ch = sub.add_parser("channel")
-    ch.add_argument("n", type=int)
-    sub.add_parser("badge")
-    fd = sub.add_parser("field")
-    fd.add_argument("name", choices=["freq", "gain", "q", "band"])
-    sub.add_parser("band-prev")
-    sub.add_parser("band-next")
-    args = ap.parse_args(argv)
-    if args.cmd == "point":
-        xy = point(args.freq, args.gain)
-    elif args.cmd == "channel":
-        xy = channel(args.n)
-    elif args.cmd == "badge":
-        xy = badge()
-    elif args.cmd == "field":
-        xy = field(args.name)
-    elif args.cmd == "band-prev":
-        xy = band_prev()
-    else:
-        xy = band_next()
+    el = sub.add_parser("element")
+    el.add_argument("id")
+    fd = sub.add_parser("fader")
+    fd.add_argument("--ch", type=int, required=True)
+    fd.add_argument("--db", type=float, required=True)
+    sl = sub.add_parser("slider")
+    sl.add_argument("--band", type=int, required=True)
+    sl.add_argument("--db", type=float, required=True)
+    xs = sub.add_parser("xslider")
+    xs.add_argument("--kind", choices=["hpf", "lpf"], required=True)
+    xs.add_argument("--hz", type=float, required=True)
+    ce = sub.add_parser("cell")
+    ce.add_argument("--row", choices=["num", "q", "gain", "freq"], required=True)
+    ce.add_argument("--band", type=int, required=True)
+    mk = sub.add_parser("marker")
+    mk.add_argument("--k", type=int, required=True)
+    mk.add_argument("--value", action="store_true")
+    a = ap.parse_args(argv)
+    try:
+        if a.cmd == "point":
+            xy = point(a.freq, a.gain)
+        elif a.cmd == "element":
+            xy = element(a.id)
+        elif a.cmd == "fader":
+            xy = fader(a.ch, a.db)
+        elif a.cmd == "slider":
+            xy = slider(a.band, a.db)
+        elif a.cmd == "xslider":
+            xy = xslider(a.kind, a.hz)
+        elif a.cmd == "cell":
+            xy = cell(a.row, a.band)
+        else:
+            xy = marker(a.k, a.value)
+    except ValueError as e:
+        print(f"geom: {e}", file=sys.stderr)
+        return 2
     print(round(xy[0]), round(xy[1]))
     return 0
 

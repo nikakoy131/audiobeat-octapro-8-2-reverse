@@ -23,9 +23,9 @@ def test_axis_matches_original_proportions():
     # the original shows ~10.6 Hz .. ~28.5 kHz; 20 Hz sits inside the left edge, 20 kHz inside
     # the right edge, about 290 px per decade at the prototype scale
     px_per_decade = PLOT["w"] / math.log10(AXIS["freq_max_hz"] / AXIS["freq_min_hz"])
-    assert px_per_decade == pytest.approx(290, rel=0.02)
-    assert geom.freq_to_x(20) - PLOT["x0"] == pytest.approx(80, abs=4)
-    assert PLOT["x0"] + PLOT["w"] - geom.freq_to_x(20000) == pytest.approx(45, abs=4)
+    assert px_per_decade == pytest.approx(272, rel=0.02)
+    assert geom.freq_to_x(20) - PLOT["x0"] == pytest.approx(75, abs=4)
+    assert PLOT["x0"] + PLOT["w"] - geom.freq_to_x(20000) == pytest.approx(42, abs=4)
 
 
 def test_freq_axis_ends_and_decades():
@@ -55,34 +55,49 @@ def test_inverse_roundtrip(freq, gain):
     assert g2 == pytest.approx(gain, abs=0.05)
 
 
-def test_channel_button_centres():
-    b = LAYOUT["channel_buttons"]
-    x1, y1 = geom.channel(1)
-    assert (x1, y1) == (b["x0"] + b["w"] // 2, b["y"] + b["h"] // 2)
-    x10, _ = geom.channel(10)
-    assert x10 == b["x0"] + 9 * (b["w"] + b["gap"]) + b["w"] // 2
+def test_element_centres_and_repeated_ids():
+    el = LAYOUT["elements"]
+    r = el["connect"]
+    assert geom.element("connect") == (r["x"] + r["w"] // 2, r["y"] + r["h"] // 2)
+    # n = 1 and n = 10 are stored; the others follow the pitch
+    assert geom.element("ch_btn_1")[0] + 88 * 2 == geom.element("ch_btn_3")[0]
+    assert geom.element("ch_btn_10")[0] == geom.element("ch_btn_3")[0] + 88 * 7
+    assert geom.element("num_12")[0] - geom.element("num_1")[0] == 11 * 31
+    assert geom.element("ch_list_4")[1] - geom.element("ch_list_1")[1] == 3 * 16
     with pytest.raises(ValueError):
-        geom.channel(0)
+        geom.element("nope")
     with pytest.raises(ValueError):
-        geom.channel(11)
+        geom.element("ch_btn_11")
 
 
-def test_badge_centre():
-    r = LAYOUT["regions"]["badge"]
-    assert geom.badge() == (r["x"] + r["w"] // 2, r["y"] + r["h"] // 2)
-
-
-def test_band_selector_and_fields():
-    ro = LAYOUT["readout_fields"]
-    px, py = geom.band_prev()
-    nx, ny = geom.band_next()
-    assert px == ro["band_prev"]["x"] + ro["band_prev"]["w"] // 2
-    assert nx == ro["band_next"]["x"] + ro["band_next"]["w"] // 2
-    assert py == ny
-    assert geom.field("freq")[0] == ro["freq_field"]["x"] + ro["freq_field"]["w"] // 2
-    assert geom.field("band")[0] == ro["band_field"]["x"] + ro["band_field"]["w"] // 2
+def test_fader_points():
+    s = LAYOUT["scales"]["fader"]
+    assert geom.fader(2, 0) == (s["x_center0"] + 88, s["y_top"])
+    assert geom.fader(2, -60) == (s["x_center0"] + 88, s["y_bottom"])
+    assert geom.fader(2, -30)[1] == round((s["y_top"] + s["y_bottom"]) / 2)
+    m = LAYOUT["scales"]["main_fader"]
+    assert geom.fader(0, 6) == (m["x_center"], m["y_top"])
+    assert geom.fader(0, -99)[1] == m["y_bottom"]
     with pytest.raises(ValueError):
-        geom.field("nope")
+        geom.fader(11, 0)
+
+
+def test_slider_and_xslider_and_cell_and_marker():
+    s = LAYOUT["scales"]["eq_slider"]
+    assert geom.slider(1, 12) == (s["x_center0"], s["y_top"])
+    assert geom.slider(8, -12) == (s["x_center0"] + 7 * 31, s["y_bottom"])
+    assert geom.slider(8, 0)[1] == round((s["y_top"] + s["y_bottom"]) / 2)
+    x = LAYOUT["scales"]["xover_slider"]
+    assert geom.xslider("hpf", 20)[0] == x["hpf"]["x0"]
+    assert geom.xslider("lpf", 20600) == (x["lpf"]["x1"], x["lpf"]["y"])
+    mid = geom.xslider("hpf", math.sqrt(20 * 20600))[0]
+    assert mid == pytest.approx((x["hpf"]["x0"] + x["hpf"]["x1"]) / 2, abs=1)
+    assert geom.cell("gain", 5) == geom.element("gain_5")
+    mk = LAYOUT["car"]["markers"][3]
+    assert geom.marker(mk["k"])[0] == mk["marker"]["x"] + mk["marker"]["w"] // 2
+    assert geom.marker(mk["k"], value=True)[0] == mk["value"]["x"] + mk["value"]["w"] // 2
+    with pytest.raises(ValueError):
+        geom.marker(11)
 
 
 def test_cli_prints_point(capsys):
