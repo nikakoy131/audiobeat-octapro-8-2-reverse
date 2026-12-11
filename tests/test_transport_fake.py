@@ -111,3 +111,21 @@ def test_keepalive_interval_and_count():
     tr.close()
 
 
+
+
+def test_delay_and_speaker_type_writes_change_the_next_read(t):
+    t.transact(bytes(P.build_channel_delay(2, 3.25)))
+    t.transact(bytes(P.build_speaker_type(2, 4)))
+    blk = parse_channel_block(_read(t, 2), 2)
+    assert blk.delay_ms == pytest.approx(3.25, abs=1e-3)
+    assert blk.speaker_type_byte == 4
+    other = parse_channel_block(_read(t, 3), 3)
+    assert other.delay_ms != pytest.approx(3.25, abs=1e-3) or other.speaker_type_byte != 4
+
+
+def test_global_writes_are_acked_and_leave_channel_blocks_alone(t):
+    before = [_read(t, ch) for ch in range(1, 11)]
+    for pkt in (P.build_source_low(2), P.build_source_high(1), P.build_delay_unit(2),
+                P.build_link([[1, 2]]), P.build_mute(0, True)):
+        assert t.transact(bytes(pkt))[2:4] == b"\xee\xbb"
+    assert [_read(t, ch) for ch in range(1, 11)] == before
