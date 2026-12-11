@@ -42,6 +42,16 @@ def section(run: Path, name: str, result: str) -> list[str]:
                 f"{len(els) - len(delib)} elements within tolerance, largest offset "
                 f"{rep.get('max_offset')} px; deliberate differences: {', '.join(delib) or 'none'}.",
                 f"Details: [{fid.parent.name}/fidelity.md]({name}/{fid.parent.name}/fidelity.md)", ""]
+    for vis in sorted(d.glob("fidelity-*/visual.json")):
+        v = _load(vis)
+        out += [f"Visual difference ({v.get('baseline')}): overall {v.get('overall_pct')} % "
+                "mean abs colour difference (regions include the deliberate artwork).", "",
+                "| region | diff % | ink dx | ink dy | ink dw | ink dh |", "|---|---|---|---|---|---|"]
+        for r in v.get("regions", []):
+            cells = ["-" if r.get(k) is None else str(r[k])
+                     for k in ("ink_dx", "ink_dy", "ink_dw", "ink_dh")]
+            out.append(f"| {r['name']} | {r['mad_pct']} | " + " | ".join(cells) + " |")
+        out.append("")
     shots = sorted(p.name for p in d.glob("*.png") if "termwin" not in p.name and "probe" not in p.name)
     if shots:
         out.append("Screenshots: " + " ".join(f"[{s}]({name}/{s})" for s in shots))

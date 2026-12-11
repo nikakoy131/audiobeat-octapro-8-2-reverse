@@ -20,6 +20,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import crop  # noqa: E402
+import visualdiff  # noqa: E402
 
 Rect = dict[str, float]
 
@@ -109,6 +110,11 @@ def main(argv: list[str] | None = None) -> int:
             ref = crop.crop_rows(crop.read_rows(ref_png), off["x"], off["y"], win["w"], win["h"])
             crop.write_png(out / "side-by-side.png", side_by_side(ours, ref))
             crop.write_png(out / "blend.png", blend(ours, ref))
+            vrows, overall = visualdiff.score_regions(ours, ref)
+            (out / "visual.json").write_text(json.dumps(
+                {"baseline": a.baseline, "overall_pct": overall, "regions": vrows}, indent=1) + "\n")
+            (out / "visual.md").write_text(visualdiff.to_markdown(a.baseline, vrows, overall))
+            print(f"visual {a.baseline}: overall mean abs colour difference {overall:.2f} %")
         else:
             print(f"fidelity: reference image {ref_png} not found, images skipped", file=sys.stderr)
     print(f"fidelity {a.baseline}: {rep['result']} (max offset {rep['max_offset']} px, "
