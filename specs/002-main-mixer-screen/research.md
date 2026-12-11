@@ -368,6 +368,15 @@ CI matrix, Linux-only tests, and a VM end-to-end run with screenshots before mer
   default until then: left column top→bottom CH1, CH3, CH5, CH7, CH9; right column CH2, CH4, CH6,
   CH8, CH10; `inch_per_ms = 34.0 / 2.54 = 13.386`; cm per ms = 34.0 (captured).
 - **Rationale**: only CH1's marker is known (A7); the rest must come from evidence.
+- **Evidence (T011, 2026-12-11, scenario `ref-delay-map`, original app under wine, emulator
+  only, run 20261211T153652Z)**: typing `k/10` into the value field of marker k (CM unit, so
+  ms = k/10/34.0) produced `CMD 0x08 sub 0x04` writes at the address of channel k for every
+  k = 1..10 (log lines e.g. `CH3 DELAY -> 0.009 ms`, floats 0.002941 .. 0.029412 ms); typing 1 in
+  the IN unit into marker 1 produced 0.0747 ms, i.e. `inch_per_ms` = 13.3858 = 34.0 / 2.54. So
+  the working default (marker k = CH k as numbered in `layout.json`, left column CH1/3/5/7/9,
+  right column CH2/4/6/8/10) is **confirmed**. Gotcha for the harness: the original needs a
+  single click on a marker's value field (selects its channel) before the double-click that
+  opens the editor; then ctrl+a, type, Enter.
 
 ### C10. Link behaviour
 - **Decision**: the store keeps `groups: number[][]`. Ticking channel m while channel s is selected
