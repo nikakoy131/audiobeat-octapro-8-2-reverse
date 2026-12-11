@@ -244,7 +244,7 @@ export function mountEqGraph(ctx: Ctx): View & { draw(s: MixerState): void } {
     g.lineWidth = 1;
     for (let db = 12; db >= -12; db -= L.axis.grid_db_step) {
       const y = Math.round(ax.gainToY(db)) + 0.5;
-      g.strokeStyle = "#1c3a58";
+      g.strokeStyle = "#6f7780";
       g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + w, y); g.stroke();
       g.fillStyle = C.label; g.textAlign = "right"; g.textBaseline = "middle";
       g.fillText(`${db}dB`, x0 - 4, y);
@@ -255,7 +255,7 @@ export function mountEqGraph(ctx: Ctx): View & { draw(s: MixerState): void } {
         const f = m * dec;
         if (f < L.axis.freq_min_hz || f > L.axis.freq_max_hz) continue;
         const x = Math.round(ax.freqToX(f)) + 0.5;
-        g.strokeStyle = labelled.has(f) ? "#2a5078" : "#142d47";
+        g.strokeStyle = labelled.has(f) ? "#7d858e" : "#5a626b";
         g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y0 + h); g.stroke();
       }
     }

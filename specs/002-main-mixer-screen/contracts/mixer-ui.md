@@ -63,7 +63,7 @@ baselines per region (mean absolute colour difference, ink position); the table 
 (not deliberate, not cheap): fader and slider knob artwork is flatter than the original's shaded
 3-D caps, fader scale lacks the original's minor tick marks, checkboxes are smaller (14 px box
 rectangle as measured), the original's graph labels use a larger font, gradient headers and the
-hair-line dividers in the filter panels are not reproduced, car delay values show three decimals.
+hair-line dividers in the filter panels are not reproduced, car delay values show three decimals, inactive buttons keep the 60 % opacity look of this contract (the original shows them fully lit), and the connected baseline screenshot of the original has Pass active (big "EQ Pass" overlay), which inflates the graph region score.
 
 ## Graph rules (evolve the 001 graph)
 
