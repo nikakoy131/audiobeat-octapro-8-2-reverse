@@ -329,7 +329,7 @@ tolerance or as a deliberate difference.
   memory highlighted, and Export / Import buttons.
 - **FR-010**: A memory button in Save MUST send the save for that memory; in Load it MUST send the
   recall followed by the link reset, then re-read the master and all channels and redraw; both
-  dialogs close after the action.
+  dialogs close after a memory action (Export and Import keep the dialog open to show their result).
 - **FR-011**: Export MUST open the system's save-file dialog filtered to the preset file type and
   write the ten channels as read from the amp in the known preset file format; Import MUST open the
   system's open-file dialog, validate the file, and send exactly the command-line import's packets
