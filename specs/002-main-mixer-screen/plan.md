@@ -58,10 +58,10 @@ scenarios (+1 original-app scenario); 2 new harness helpers + 1 values helper; S
 
 | Principle | Status | How |
 |---|---|---|
-| I. Public repository first | PASS | Original-app screenshots, crops, side-by-side/blend images stay in git-ignored `app/vm/out/`, guarded by `assert_untracked.sh`; reference rectangles are our own numbers; all assets are our own inline SVG; no personal data, VM paths only via env; final public-repo review task (T062). |
+| I. Public repository first | PASS | Original-app screenshots, crops, side-by-side/blend images stay in git-ignored `app/vm/out/`, guarded by `assert_untracked.sh`; reference rectangles are our own numbers; all assets are our own inline SVG; no personal data, VM paths only via env; final public-repo review task (T067). |
 | II. Neutral wording | PASS | "reverse engineering / discovery / analysis" only. |
 | III. Quality gate (Python + app gate) | PASS | Python gate for engine/harness code; app gate (`cargo fmt/clippy/test`, `npm ci/typecheck/test`) for `app/`; tests offline, Linux; every new behaviour has a test (tests first in each phase). |
-| IV. Evidence-backed protocol | PASS | No new protocol claims; every method maps to an existing builder; car-marker mapping and inch factor come from an original-app capture (T011) before use; unverified readbacks are listed, not guessed; PROTOCOL.md gets pointers only (T061). |
+| IV. Evidence-backed protocol | PASS | No new protocol claims; every method maps to an existing builder; car-marker mapping and inch factor come from an original-app capture (T011) before use; unverified readbacks are listed, not guessed; PROTOCOL.md gets pointers only (T066). |
 | V. Safe by default | PASS | CLI unchanged; engine exposes no factory reset, preset, routing, bridge, sensitivity, noise gate or raw-packet method; channel 0 only for master volume/mute; builders' ranges enforced and UI clamps first. |
 | VI. Emulated hardware only | PASS | All end-to-end runs against the emulator in the VM; hardware behaviour recorded as unverified. |
 | VII. Controlled delivery | PASS | Local commits only; no push, PR, merge or tag; build-only CI matrix keeps building Linux/macOS/Windows (Slint job removed). VM end-to-end run with screenshots is the merge precondition (owner). |
