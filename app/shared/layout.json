@@ -30,7 +30,7 @@
    "#9acd32",
    "#00d0e0"
   ],
-  "dialog_title": "#003467",
+  "dialog_title": "#00345a",
   "dialog_body": "#757575",
   "dialog_text": "#dfe3e8",
   "menu_bg": "#757575",
@@ -38,7 +38,8 @@
   "route_bg": "#00253b",
   "route_row_alt": "#0b2f44",
   "route_left": "#f08a3c",
-  "route_right": "#3aa0ff"
+  "route_right": "#3aa0ff",
+  "dialog_button": "#4c4b4b"
  },
  "elements": {
   "logo": {

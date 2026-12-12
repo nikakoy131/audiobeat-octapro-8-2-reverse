@@ -33,3 +33,13 @@ export const marker = (selected = false): string =>
 
 export const check = (): string =>
   svg(14, 14, `<path d="M2 7.5l3.5 3.5L12 3" fill="none" stroke="#1997ff" stroke-width="2"/>`);
+
+/** Dark "x" for the dialog close button (light square behind it comes from the CSS). */
+export const closeX = (): string =>
+  svg(12, 12, `<path d="M2 2l8 8M10 2l-8 8" stroke="#243447" stroke-width="2.2" stroke-linecap="round"/>`);
+export const arrowDown = (): string => svg(12, 16, `<path d="M6 1v11M2 8l4 5 4-5" fill="none" stroke="#ffffff" stroke-width="2"/>`);
+export const arrowRight = (): string => svg(16, 12, `<path d="M1 6h11M8 2l5 4-5 4" fill="none" stroke="#ffffff" stroke-width="2"/>`);
+export const submenuArrow = (): string => svg(6, 10, `<path d="M1 1l4 4-4 4z" fill="#dfe3e8"/>`);
+/** Light tick for menus and boxes on dark backgrounds. */
+export const tick = (): string =>
+  svg(12, 12, `<path d="M1.5 6.5l3 3L10.5 2.5" fill="none" stroke="#ffffff" stroke-width="2"/>`);
