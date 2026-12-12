@@ -111,7 +111,7 @@ checkout with `.specify/scripts/bash/progress.sh 003-app-dialogs <state> "<Tnnn>
 
 - [x] T028 [US3] (repo ., area: ui) Tests first in `app/tauri/tests/bridge.test.ts`: dialog shows warning text, `br_box` from MixerState.session (data-model.md MixerState.session `bridged`), OK with a change → `bridge_ok` → `bridge.set` and `groups = []`, OK unchanged / Cancel / × → no call; tooltip "not read back from the amp"
 - [x] T029 [US3] (repo ., area: ui) Implement `app/tauri/src/views/dialogs/bridge.ts`, wire Bridge in `app/tauri/src/views/topbar.ts`, refresh the link row after a bridge change (`app/tauri/src/views/link-row.ts`); app gate clean
-- [ ] T030 [US3] (repo ., area: harness) Write `app/vm/scenarios/dialog-bridge.sh` and `dialog-bridge.expect.json` per contracts/vm-harness.md (link tick first, `bridge_set(true)`, `bridge_set(false)`, exactly two bridge packets, `dump_values` `link_2` unticked)
+- [x] T030 [US3] (repo ., area: harness) Write `app/vm/scenarios/dialog-bridge.sh` and `dialog-bridge.expect.json` per contracts/vm-harness.md (link tick first, `bridge_set(true)`, `bridge_set(false)`, exactly two bridge packets, `dump_values` `link_2` unticked)
 - [ ] T031 [US3] (repo ., area: vm-run) Rebuild, push, run `app/vm/run-scenario.sh dialog-bridge`; fix until it passes
 
 ---
