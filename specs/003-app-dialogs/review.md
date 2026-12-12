@@ -1,7 +1,7 @@
 # Public-repo review (constitution, Principle I) - feature 003
 
 Reviewed 2026-12-12 by the implementing agent on the outgoing diff
-(`git diff 2b532c5...HEAD`, the branch is based on master 2b532c5) plus untracked files (none).
+(`git diff origin/master...HEAD`) plus untracked files (none).
 This is a model-based review, not the owner's approval; nothing has been pushed.
 
 ## Checked
@@ -36,7 +36,8 @@ This is a model-based review, not the owner's approval; nothing has been pushed.
 - Reference screenshots of the original app and all derived images, every screenshot of our own
   window, scenario logs and metrics (`app/vm/out/`, git-ignored), the VM image and ssh config.
 - The matrix RST "Clear / Default" effects: the original asks first and I never confirmed a
-  state-changing dialog, so the effect is not captured and our RST stays inactive.
+  state-changing dialog, so the effect is not captured and our RST stays inactive. It is listed as
+  the deliberate difference `rt_rst` in `app/shared/layout.json` (spec FR-008).
 
 ## Open items for the owner
 

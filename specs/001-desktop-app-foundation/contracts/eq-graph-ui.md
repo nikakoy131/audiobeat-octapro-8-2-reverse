@@ -1,5 +1,11 @@
 # Contract: EQ-graph prototype UI (shared by prototype A and B)
 
+> **Historical (superseded by features 002 and 003).** This document describes the foundation
+> prototype. The Slint prototype and the crates and web files built only for it (`crates/eq-math`,
+> `proto-slint`, `shell-connect`, `eq-web`, `metrics-web`, `src/eq-graph.ts`) were removed or
+> replaced; the current window, engine methods and dialogs are specified in
+> `specs/002-main-mixer-screen/` and `specs/003-app-dialogs/`. Read it as decision history.
+
 Both prototypes MUST implement exactly this geometry, behaviour and look so the VM harness can
 drive them with the same pixel coordinates and the decision report compares like with like.
 The numbers live in `app/shared/layout.json` (single source); this file explains them.

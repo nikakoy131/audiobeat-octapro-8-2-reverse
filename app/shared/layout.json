@@ -2479,6 +2479,10 @@
    "reason": "same as opt_lang_menu"
   },
   {
+   "id": "rt_rst",
+   "reason": "matrix RST is drawn inactive and inert: its Clear/Default effect was not captured (research C4)"
+  },
+  {
    "id": "dlg_fw_version",
    "reason": "firmware text is shown in full inside the frame (the original clips long banners)"
   },

@@ -1,9 +1,9 @@
 # Public-repo review (constitution, Principle I) - feature 002
 
 Reviewed 2026-12-11 by the implementing agent on the full outgoing diff
-(`git diff origin/master...HEAD`, 276 files, 85 commits; the branch is stacked on the earlier
-unmerged work, so the diff also contains feature 001) plus untracked files (none).
-This is a model-based review, not the owner's approval; nothing has been pushed.
+(`git diff origin/master...HEAD`, 276 files, 85 commits; at review time the branch was stacked on
+the then-unmerged feature 001, so the diff also contained it) plus untracked files (none).
+This is a model-based review, not the owner's approval; nothing had been pushed at review time (merged afterwards as PR #12).
 
 ## Checked
 
@@ -42,7 +42,7 @@ This is a model-based review, not the owner's approval; nothing has been pushed.
 
 ## For the owner's attention
 
-- The stacked diff is large because it includes feature 001; a push may want that feature merged
-  first or reviewed as one.
+- (Historical) The stacked diff was large because it included feature 001; feature 001 was merged
+  first as PR #11.
 - `app/vm/ref/walk.json` (from feature 001) lists click coordinates and labels of the original's
   dialogs; it contains no vendor text beyond short menu names. Unchanged by this feature.

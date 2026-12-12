@@ -27,18 +27,18 @@ Tolerance 4 px unless stated.
 | `route` | `rt_hdr_1` / `rt_hdr_14` | 17, 92, 77, 16 / 1031, 92, 77, 16 | column labels under down-arrows (pitch 78) |
 | `route` | `rt_cell_1_1` / `rt_cell_10_14` | 17, 113, 77, 33 / 1031, 419, 77, 33 | cells (row pitch 34); odd columns orange `#f08a3c`-ish, even blue `#3aa0ff`-ish |
 | `route` | `rt_row_1` / `rt_row_10` | 1118, 120, 52, 18 / 1118, 426, 52, 18 | "→ CHn" labels |
-| `route` | `rt_rst` | 1118, 84, 36, 23 | matrix RST (research C4: rows or inactive) |
+| `route` | `rt_rst` | 1118, 84, 36, 23 | matrix RST: drawn inactive and inert (research C4; deliberate difference `rt_rst`) |
 | `option_menu` | `option` (lit) | 936, 28, 72, 23 | opens/closes the menu |
 | `option_menu` | `opt_menu` | 936, 53, 178, 132 | entries `opt_item_1..6` 22 px high: Language ▸, Factory Reset (disabled), Sensitivity, Noise gate threshold, Firmware Version, Software Version |
-| `language` | `opt_lang_menu` | 1112, 54, 126, 44 | `opt_lang_1` English (active, tick), `opt_lang_2` Ukrainian (disabled) |
+| `language` | `opt_lang_menu` | 1112, 54, 126, 44 in the original; ours is at x=810 (opens to the left, deliberate difference `opt_lang_menu`) | `opt_lang_1` English (active, tick), `opt_lang_2` Ukrainian (disabled) |
 | `sensitivity` | `dlg_sensitivity` | 450, 220, 280, 180 | `sens_box_1..3` (506, 258/308/358, 14, 14) exclusive; labels "Sensitivity 6V/20V/36V" |
-| `noise_gate` | `dlg_noise_gate` | 433, 230, 315, 170 | caution line; `ng_onoff` 612, 307, 43, 17 (ON/OFF); `ng_field` 465, 340, 101, 25; `ng_get` 577, 340, 63, 25; `ng_set` 652, 340, 73, 25 |
-| `fw_version` | `dlg_fw_version` | 412, 245, 357, 130 | `fw_text` centred firmware text (not clipped in ours: D7) |
-| `sw_version` | `dlg_sw_version` | 433, 245, 315, 130 | `sw_text` "<app> (engine <engine>)" (D6) |
+| `noise_gate` | `dlg_noise_gate` | 433, 220, 315, 180 | caution line; `ng_onoff` 612, 307, 43, 17 (ON/OFF); `ng_field` 465, 340, 101, 25; `ng_get` 577, 340, 63, 25; `ng_set` 652, 340, 73, 25 |
+| `fw_version` | `dlg_fw_version` | 412, 220, 357, 180 | `fw_text` centred firmware text (not clipped in ours: D7) |
+| `sw_version` | `dlg_sw_version` | 433, 220, 315, 180 | `sw_text` "<app> (engine <engine>)" (D6) |
 | `bridge` | `dlg_bridge` | 284, 194, 613, 232 | warning line; `br_box` 529, 300, 19, 19 + label "CH7 Bridges with CH8"; `br_ok` 484, 362, 61, 19; `br_cancel` 635, 362, 61, 19 |
 | `save` | `dlg_save` | 411, 195, 359, 232 | label "Save as built-in sound effects:"; `ps_m1..m6` (437/545/652, 273/310, 89, 27); label "Save as a computer file:"; `ps_export` 641, 367, 97, 35 (rounded) |
 | `load` | `dlg_load` | 411, 195, 359, 232 | same with "Load built-in sound:", "Load the computer file:", `ps_import` |
-| `eq_reset` | `dlg_eq_reset`, `rst_current`, `rst_all`, `rst_cancel` | from T006 | reset choice |
+| `eq_reset` | `dlg_eq_reset`, `rst_current`, `rst_all`, `rst_cancel` | measured (layout.json): `dlg_eq_reset` 433, 213, 315, 194; `rst_all` 461, 343, 84, 26; `rst_current` 548, 343, 84, 26; `rst_cancel` 635, 343, 84, 26 | reset choice |
 
 Factory reset dialog: not built. System file dialogs: not compared.
 

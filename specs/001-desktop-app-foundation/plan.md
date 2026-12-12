@@ -1,5 +1,11 @@
 # Implementation Plan: Cross-platform desktop app foundation + EQ-graph prototype
 
+> **Historical (superseded by features 002 and 003).** This document describes the foundation
+> prototype. The Slint prototype and the crates and web files built only for it (`crates/eq-math`,
+> `proto-slint`, `shell-connect`, `eq-web`, `metrics-web`, `src/eq-graph.ts`) were removed or
+> replaced; the current window, engine methods and dialogs are specified in
+> `specs/002-main-mixer-screen/` and `specs/003-app-dialogs/`. Read it as decision history.
+
 **Branch**: `001-desktop-app-foundation` | **Date**: 2026-12-10 (revised after owner corrections) | **Spec**: [spec.md](./spec.md)
 
 **Input**: Feature specification from `specs/001-desktop-app-foundation/spec.md`

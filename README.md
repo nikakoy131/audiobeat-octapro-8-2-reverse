@@ -364,10 +364,10 @@ The device protocol itself is done, and it's now reachable over both USB and
 BLE (see [Transports](#transports)); these are directions for what to build
 *on top of* that.
 
-- **Cross-platform GUI, heavily tested.** Since this project has been almost
-  entirely AI-assisted so far, lean into that for a GUI layer too: a
-  Tauri/Flutter-style desktop+mobile front end over the existing Python
-  protocol/`octaproctl` layer, backed by a much larger automated test suite
+- **Mobile / BLE GUI, heavily tested.** A desktop GUI now exists (see
+  [Desktop app](#desktop-app-prototype), USB only); a mobile or BLE front end
+  over the existing Python protocol/`octaproctl` layer could follow, backed by a much larger
+  automated test suite
   (golden-packet tests, property-based encoding tests, `.dat` round-trip
   contract tests) rather than manual QA carrying the correctness burden.
 - **Android app.** The control-transport question is now settled — BLE is
@@ -407,5 +407,7 @@ BLE (see [Transports](#transports)); these are directions for what to build
 ## Desktop app (prototype)
 
 `app/` holds a work-in-progress desktop app: the Python core packaged as a sidecar engine
-(`octapro-engine`, JSON-RPC over stdio) and a Tauri + web UI. Built for Linux, macOS and Windows, **tested on Linux only**, unsigned. See
-[`app/README.md`](app/README.md) and `specs/001-desktop-app-foundation/`.
+(`octapro-engine`, JSON-RPC over stdio) and a Tauri + web UI. Built for Linux, macOS and Windows, **tested on Linux only**, unsigned. The window and
+dialogs cover the vendor app's main controls; the app talks to the amp over USB only (no BLE yet). See
+[`app/README.md`](app/README.md) and `specs/001-desktop-app-foundation/`,
+`specs/002-main-mixer-screen/`, `specs/003-app-dialogs/`.

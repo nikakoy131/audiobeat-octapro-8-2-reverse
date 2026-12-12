@@ -4,6 +4,17 @@ All notable changes to `octaproctl` and the reverse-engineering research for the
 
 ## [Unreleased]
 
+### Added - desktop app (`app/`, specs 001-003)
+- Tauri + web desktop app over a packaged Python sidecar engine (`octapro-engine`, JSON-RPC 2.0
+  over stdio, `api_version` 1) with a stateful emulator and a QEMU VM test harness (001, #11).
+  Built for Linux, macOS and Windows, tested on Linux only, unsigned, USB only.
+- Main mixer window: faders, EQ graph and table, crossover, mute/solo/phase, delay, link,
+  master (002, #12).
+- Dialogs and new engine methods: `events.subscribe`, route matrix (`routing.set`), bridge (`bridge.set`), preset
+  save/recall (`preset.save`, `preset.recall`), `.dat` `preset.import`/`preset.export`,
+  `sensitivity.set`, `noise_gate.measure`/`set_threshold`/`set_enabled`, and `eq.reset {all: true}`
+  (003, #15).
+
 ### Fixed (differential check against the vendor app, 2026-12-09)
 Ran the vendor app under wine in an isolated VM against the uhid shim, drove
 every control, and diffed each packet with our builders

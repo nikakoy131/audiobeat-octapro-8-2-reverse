@@ -26,7 +26,7 @@ so `api_version` stays **1**. `engine.hello.methods` MUST list every method of b
 | `master.read` | `{}` → MasterState | `build_read_channel(0)` + `parse_master_block` |
 | `eq.set_band` | `{ch, band, freq_hz, gain_db, q}` | `build_eq_band` |
 | `eq.set_bypass` | `{ch, on}` | `build_eq_pass` |
-| `eq.reset` | `{ch}` (single channel only) | `build_eq_reset` |
+| `eq.reset` | `{ch}` (single channel only in 002; superseded by 003, which adds `{all: true}` in api 1) | `build_eq_reset` |
 | `channel.set_gain` | `{ch, db}` | `build_channel_gain` |
 | `channel.set_mute` | `{ch, on}` | `build_mute` |
 | `channel.set_phase` | `{ch, inverted}` | `build_phase` |

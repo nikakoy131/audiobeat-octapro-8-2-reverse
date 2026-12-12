@@ -4,7 +4,9 @@
 
 **Created**: 2026-12-11
 
-**Status**: Draft
+**Status**: Merged (PR #15)
+
+Rollout: merged to master as PR #15 (dialogs). Public-repo review: `review.md`.
 
 **Input**: User description: "Dialogs of the desktop app: Route matrix, Option, Bridge, Save/Call presets (and channel-link dialog if the original has one)."
 
@@ -299,7 +301,8 @@ tolerance or as a deliberate difference.
   ignores input; it closes only with its close button, Cancel or its action.
 - **FR-002**: The Option menu and the Language sub-menu MUST open below their button like the
   original, highlight the hovered entry, and close on Escape, on a click outside or after an
-  entry is chosen.
+  entry is chosen. (Deliberate difference: our Language sub-menu opens to the left, see
+  `opt_lang_menu` in `app/shared/layout.json`.)
 - **FR-003**: All artwork and text styling of dialogs, menus and the matrix MUST be our own; no
   image may be copied or traced from vendor files or screenshots. Dialog texts may carry the
   original's functional meaning in our own wording.

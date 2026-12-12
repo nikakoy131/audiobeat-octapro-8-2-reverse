@@ -1,5 +1,11 @@
 # Contract: octapro engine API (sidecar), api_version 1
 
+> **Historical (superseded by features 002 and 003).** This document describes the foundation
+> prototype. The Slint prototype and the crates and web files built only for it (`crates/eq-math`,
+> `proto-slint`, `shell-connect`, `eq-web`, `metrics-web`, `src/eq-graph.ts`) were removed or
+> replaced; the current window, engine methods and dialogs are specified in
+> `specs/002-main-mixer-screen/` and `specs/003-app-dialogs/`. Read it as decision history.
+
 Transport: the engine process (`octapro-engine`, or `uv run python -m octapro.engine` in dev)
 reads JSON-RPC 2.0 requests from **stdin** and writes replies and events to **stdout**, one
 compact JSON object per line, UTF-8, `\n`-terminated. **stderr** carries human/diagnostic logs
@@ -52,7 +58,7 @@ engine never builds packets itself.
 | `master.read` | `{}` | `MasterState` | `build_read_channel(0)` + `parse_master_block` |
 | `eq.set_band` | `{ch: 1..10, band: 1..31, freq_hz, gain_db, q, dry_run?}` | `WriteResult` | `build_eq_band` |
 | `eq.set_bypass` | `{ch, on: bool, dry_run?}` | `WriteResult` | `build_eq_pass` |
-| `eq.reset` | `{ch, dry_run?}` | `WriteResult` | `build_eq_reset` (single channel; "all" is not exposed in api 1) |
+| `eq.reset` | `{ch, dry_run?}` | `WriteResult` | `build_eq_reset` (single channel; "all" was not exposed in 001; superseded by 003, which adds `{all: true}` in api 1) |
 | `channel.set_gain` | `{ch, db, dry_run?}` | `WriteResult` | `build_channel_gain` |
 | `channel.set_mute` | `{ch, on: bool, dry_run?}` | `WriteResult` | `build_mute` |
 | `channel.set_phase` | `{ch, inverted: bool, dry_run?}` | `WriteResult` | `build_phase` |
