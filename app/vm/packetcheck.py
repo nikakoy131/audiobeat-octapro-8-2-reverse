@@ -212,6 +212,27 @@ def _exp_read_blocks(pkts: list[bytes], e: dict) -> dict:
             "detail": ("too few reads: " + ", ".join(short)) if short else "every channel read"}
 
 
+def _exp_file(f: dict, run_dir: Path | None) -> dict:
+    """A file the app wrote (copied back into the run folder): size and, for a .dat, its parse."""
+    name = f"file {f['name']}"
+    path = (run_dir or Path(".")) / f["name"]
+    if not path.is_file():
+        return {"name": name, "ok": False, "detail": "missing"}
+    size = path.stat().st_size
+    if "size" in f and size != f["size"]:
+        return {"name": name, "ok": False, "detail": f"{size} bytes, expected {f['size']}"}
+    if "dat_channels" in f:
+        from octapro.protocol.dat import parse_dat
+
+        try:
+            n = len(parse_dat(path).channels)
+        except Exception as exc:  # corrupt export
+            return {"name": name, "ok": False, "detail": f"parse failed: {exc}"}
+        if n != f["dat_channels"]:
+            return {"name": name, "ok": False, "detail": f"{n} channels, expected {f['dat_channels']}"}
+    return {"name": name, "ok": True, "detail": f"{size} bytes"}
+
+
 def analyse(text: str, expect: dict[str, Any], run_dir: Path | None = None) -> dict[str, Any]:
     entries = parse_log(text)
     pkts = [e["pkt"] for e in entries if e["kind"] == "packet"]
@@ -246,6 +267,8 @@ def analyse(text: str, expect: dict[str, Any], run_dir: Path | None = None) -> d
         exps.append(_exp_count_cmd(entries, c))
     if expect.get("read_blocks"):
         exps.append(_exp_read_blocks(pkts, expect["read_blocks"]))
+    for f in expect.get("files", []):
+        exps.append(_exp_file(f, run_dir))
     if expect.get("no_writes"):
         writes = [p for p in pkts if not _is_read_or_open(p)]
         exps.append({"name": "no_writes", "ok": not writes,

@@ -66,6 +66,8 @@ FILES = sorted(SCENARIOS.glob("dialog-*.expect.json"))
 @pytest.mark.parametrize("path", FILES, ids=lambda p: p.stem)
 def test_scenario_expectations_match_derived_values(path):
     expect = json.loads(path.read_text())
+    if any(b.get("helper") == "dat_import" for b in expect.get("builder_packets", [])):
+        pytest.skip("needs the exported file of a run (checked by check_packets.py)")
     for item in _items(expect):
         spec = dict(expect)
         if "upto" in item:  # the dump was taken after the first n expected packet groups

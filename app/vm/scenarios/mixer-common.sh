@@ -115,7 +115,7 @@ import json, sys
 print(json.load(open(sys.argv[1])).get("values", {}).get(sys.argv[2], "").strip())
 PY
 )
-    if [ "$v" = "$2" ]; then echo $(( ($(date +%s%N) - t0) / 1000000 )); return 0; fi
+    if [ "$v" = "$2" ] || { [ "${PREFIX:-0}" = 1 ] && [ "${v#"$2"}" != "$v" ]; }; then echo $(( ($(date +%s%N) - t0) / 1000000 )); return 0; fi
     sleep 0.1
   done
   return 1
@@ -132,4 +132,12 @@ print(json.dumps({"n": n, "name": label, "screenshot": None, "ok": ok, "ms": ms,
                   "note": "" if ok else f"{ms} ms > {limit} ms"}), file=open(f"{run}/steps.jsonl", "a"))
 sys.exit(0 if ok else 1)
 PY
+}
+
+# chooser_path <label> <shot> <path> : the GTK file chooser is open; screenshot it, type the path, Enter
+chooser_path() {
+  WAIT=1.5 "$ACT" "$1 (chooser)" "$2" || return 1
+  WAIT=0.5 "$ACT" "$1 location" - -- key ctrl+l
+  WAIT=0.5 "$ACT" "$1 path" - -- type --delay 40 -- "$3"
+  WAIT=0.5 "$ACT" "$1 confirm" - -- key Return
 }

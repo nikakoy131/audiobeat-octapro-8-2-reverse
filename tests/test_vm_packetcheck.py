@@ -313,3 +313,15 @@ def test_dump_values_items_compare_texts_of_dump_files(tmp_path):
     gone = {"dump_values": [{"dump": "dump-none.json", "values": {"a": "1"}}]}
     expect.write_text(json.dumps(gone))
     assert check_packets.main([str(run), str(expect)]) == 1
+
+
+def test_files_expectation_checks_size_and_parse(tmp_path):
+    src = ROOT / "dsp_m2.dat"
+    (tmp_path / "out.dat").write_bytes(src.read_bytes())
+    expect = {"files": [{"name": "out.dat", "size": 2387, "dat_channels": 10}]}
+    res = packetcheck.analyse(_log([]), expect, run_dir=tmp_path)
+    assert res["expectations"][0]["ok"], res["expectations"][0]
+    bad = {"files": [{"name": "out.dat", "size": 5}]}
+    assert not packetcheck.analyse(_log([]), bad, run_dir=tmp_path)["expectations"][0]["ok"]
+    gone = {"files": [{"name": "nope.dat", "size": 1}]}
+    assert not packetcheck.analyse(_log([]), gone, run_dir=tmp_path)["expectations"][0]["ok"]
