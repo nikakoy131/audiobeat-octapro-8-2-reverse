@@ -34,8 +34,6 @@ export function plan(a: Action, before: MixerState, after: MixerState): WritePla
     }
     case "toggle_pass":
       return [{ method: "eq.set_bypass", params: { ch: a.ch, on: chOf(after, a.ch).eq_bypass } }];
-    case "reset_eq":
-      return [{ method: "eq.reset", params: { ch: a.ch } }];
     case "set_hpf":
     case "set_lpf": {
       const kind = a.type === "set_hpf" ? "hpf" : "lpf";
@@ -131,10 +129,7 @@ export class Writer {
             await this.io.call(w.method, w.params);
           }
         }
-        if (a.type === "reset_eq") {
-          const state = (await this.io.call("channel.read", { ch: a.ch })) as ChannelState;
-          this.dispatch({ type: "channel_loaded", state });
-        } else if (a.type === "eq_reset") {
+        if (a.type === "eq_reset") {
           if (a.scope === "all") await this.refresh(false);
           else {
             const ch = before.selected_ch;

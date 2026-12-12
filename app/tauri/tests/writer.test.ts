@@ -32,7 +32,6 @@ describe("action -> engine call", () => {
       { method: "channel.set_speaker_type", params: { ch: 5, type: "mhf" } }]);
     expect(planFor({ type: "toggle_master_mute" })).toEqual([{ method: "master.set_mute", params: { on: true } }]);
     expect(planFor({ type: "toggle_pass", ch: 1 })).toEqual([{ method: "eq.set_bypass", params: { ch: 1, on: true } }]);
-    expect(planFor({ type: "reset_eq", ch: 1 })).toEqual([{ method: "eq.reset", params: { ch: 1 } }]);
     expect(planFor({ type: "set_low_source", source: "optical" })).toEqual([{ method: "source.set_low", params: { source: "optical" } }]);
     expect(planFor({ type: "set_high_source", source: "usb_disk" })).toEqual([{ method: "source.set_high", params: { source: "usb_disk" } }]);
     expect(planFor({ type: "set_delay_unit", unit: "cm" })).toEqual([{ method: "delay.set_unit", params: { unit: "cm" } }]);
@@ -102,16 +101,6 @@ describe("Writer", () => {
     const a: Action = { type: "toggle_link", ch: 2 };
     await w.handle(a, s, reduce(s, a));
     expect(log).toEqual(['call eq.set_bypass {"ch":2,"on":false}', 'call link.set {"groups":[[1,2]]}']);
-  });
-  it("RST sends eq.reset then re-reads the channel", async () => {
-    const { io, log } = fakeIo();
-    const got: Action[] = [];
-    const w = new Writer(io, (a) => got.push(a), () => undefined);
-    const s = loaded();
-    const a: Action = { type: "reset_eq", ch: 1 };
-    await w.handle(a, s, reduce(s, a));
-    expect(log).toEqual(['call eq.reset {"ch":1}', 'call channel.read {"ch":1}']);
-    expect(got[0]).toMatchObject({ type: "channel_loaded" });
   });
   it("reports engine errors without throwing", async () => {
     const errors: string[] = [];

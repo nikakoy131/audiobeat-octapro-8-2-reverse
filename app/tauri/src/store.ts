@@ -31,7 +31,6 @@ export type Action =
   | { type: "toggle_master_mute" }
   | { type: "set_band"; commit?: boolean; ch: number; band: number; freq_hz: number; gain_db: number; q: number }
   | { type: "toggle_pass"; ch: number }
-  | { type: "reset_eq"; ch: number }
   | { type: "set_hpf"; commit?: boolean; ch: number; change: Partial<Crossover> }
   | { type: "set_lpf"; commit?: boolean; ch: number; change: Partial<Crossover> }
   | { type: "set_low_source"; source: LowSource }
@@ -237,7 +236,6 @@ export function reduce(s: MixerState, a: Action): MixerState {
         }),
       }));
     case "toggle_pass": return patch(s, a.ch, (c) => ({ ...c, eq_bypass: !c.eq_bypass }));
-    case "reset_eq": return { ...s }; // new object so it is not "ignored"; the writer re-reads the channel
     case "set_hpf": return patch(s, a.ch, (c) => ({ ...c, hpf: crossover(c.hpf, a.change) }));
     case "set_lpf": return patch(s, a.ch, (c) => ({ ...c, lpf: crossover(c.lpf, a.change) }));
     case "set_low_source": return { ...s, master: { ...s.master, low_source: a.source } };
