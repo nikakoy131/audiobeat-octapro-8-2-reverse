@@ -43,8 +43,7 @@
     {
       "dump": "dump-after-bridge.json",
       "values": {
-        "link_2": "off",
-        "link_1": "off"
+        "link_2": "off"
       }
     },
     {

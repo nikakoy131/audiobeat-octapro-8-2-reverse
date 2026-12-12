@@ -99,7 +99,7 @@ checkout with `.specify/scripts/bash/progress.sh 003-app-dialogs <state> "<Tnnn>
 - [x] T024 [US2] (repo ., area: ui) Tests first in `app/tauri/tests/presets.test.ts`: Save and Call open `save`/`load` (data-model.md DialogState.kind) with the texts of contracts/dialogs-ui.md, `ps_m1..m6` with MixerState `master.preset_slot` highlighted (none when null); Mn in Save → `preset_save` then close; Mn in Load → `preset_recall`, link groups cleared, full re-read, close; × closes without a call; Export/Import buttons present (wired in US6); actions ignored while disconnected
 - [x] T025 [US2] (repo ., area: ui) Implement `app/tauri/src/views/dialogs/presets.ts` (one module for both dialogs) and wire Save/Call in `app/tauri/src/views/topbar.ts`; app gate clean
 - [x] T026 [US2] (repo ., area: harness) Write `app/vm/scenarios/dialog-presets.sh` and `dialog-presets.expect.json` per contracts/vm-harness.md (`build_preset_save(3)`, `preset_recall_seq(3)`, READ_BLOCK of all channels after the recall, `dump_values` `ps_active` "M3" and CH1 gain restored; the scenario records the time from the recall click to the layout dump showing the restored gain in `steps.jsonl` and fails above 2 s, SC-003)
-- [ ] T027 [US2] (repo ., area: vm-run) Rebuild (`app/vm/build.sh tauri`), push, run `app/vm/run-scenario.sh dialog-presets`; fix until it passes
+- [x] T027 [US2] (repo ., area: vm-run) Rebuild (`app/vm/build.sh tauri`), push, run `app/vm/run-scenario.sh dialog-presets`; fix until it passes
 
 ---
 
@@ -112,7 +112,7 @@ checkout with `.specify/scripts/bash/progress.sh 003-app-dialogs <state> "<Tnnn>
 - [x] T028 [US3] (repo ., area: ui) Tests first in `app/tauri/tests/bridge.test.ts`: dialog shows warning text, `br_box` from MixerState.session (data-model.md MixerState.session `bridged`), OK with a change → `bridge_ok` → `bridge.set` and `groups = []`, OK unchanged / Cancel / × → no call; tooltip "not read back from the amp"
 - [x] T029 [US3] (repo ., area: ui) Implement `app/tauri/src/views/dialogs/bridge.ts`, wire Bridge in `app/tauri/src/views/topbar.ts`, refresh the link row after a bridge change (`app/tauri/src/views/link-row.ts`); app gate clean
 - [x] T030 [US3] (repo ., area: harness) Write `app/vm/scenarios/dialog-bridge.sh` and `dialog-bridge.expect.json` per contracts/vm-harness.md (link tick first, `bridge_set(true)`, `bridge_set(false)`, exactly two bridge packets, `dump_values` `link_2` unticked)
-- [ ] T031 [US3] (repo ., area: vm-run) Rebuild, push, run `app/vm/run-scenario.sh dialog-bridge`; fix until it passes
+- [x] T031 [US3] (repo ., area: vm-run) Rebuild, push, run `app/vm/run-scenario.sh dialog-bridge`; fix until it passes
 
 ---
 
