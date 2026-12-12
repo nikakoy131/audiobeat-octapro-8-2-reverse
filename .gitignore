@@ -1,8 +1,11 @@
 # Proprietary vendor software
 *.exe
 
-# Claude Code session data
-.claude/
+# Claude Code session data (Spec Kit skills are tracked)
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/speckit-*/
 
 # Python artifacts
 __pycache__/
@@ -39,3 +42,17 @@ htmlcov/
 
 # Third-party WeChat applet sources (BLE reverse-engineering, kept local, not committed)
 research/
+
+# Autoflow progress log
+.specify/progress/
+
+# Desktop app (feature 001): local-only harness output, build and dependency dirs
+app/vm/out/
+app/target/
+app/**/node_modules/
+app/tauri/dist/
+app/engine/build/
+app/engine/build-onefile/
+app/engine/dist/
+app/engine/dist-onefile/
+app/tauri/src-tauri/gen/

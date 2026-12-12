@@ -28,3 +28,7 @@ class ParseError(OctaProError):
 
 class TransportTimeout(OctaProError):
     pass
+
+
+class UnsupportedTransport(OctaProError):
+    """The requested transport cannot run on this platform or in this context."""

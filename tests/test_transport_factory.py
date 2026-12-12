@@ -63,3 +63,32 @@ class TestOpenTransportFactory:
         assert transport_mod._override_address == "xyz"
         set_override(None, None)
         assert transport_mod._override_transport is None
+
+
+class TestHidKind:
+    def teardown_method(self):
+        set_override(None, None)
+
+    def test_override_hid_returns_hid_layer_transport(self, tmp_path, monkeypatch):
+        from octapro.transport.oshid import HidLayerTransport
+
+        monkeypatch.setattr(
+            "octapro.config.config_path", lambda: tmp_path / "no-such-config.json"
+        )
+        set_override("hid", None)
+        assert isinstance(open_transport(), HidLayerTransport)
+        assert HidLayerTransport.keepalive_interval_s == KEEPALIVE_INTERVAL_S
+
+
+class TestFakeKind:
+    def teardown_method(self):
+        set_override(None, None)
+
+    def test_override_fake_returns_fake_transport(self, tmp_path, monkeypatch):
+        from octapro.transport.fake import FakeTransport
+
+        monkeypatch.setattr(
+            "octapro.config.config_path", lambda: tmp_path / "no-such-config.json"
+        )
+        set_override("fake", None)
+        assert isinstance(open_transport(), FakeTransport)

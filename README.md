@@ -200,7 +200,7 @@ octaproctl config set-transport usb|ble               persist the default transp
 ```
 
 Global flags: `-v/--verbose`, `-q/--quiet`, `--log-file PATH`, `--no-keepalive`,
-`--transport usb|ble` (before the subcommand — see [Transports](#transports)),
+`--transport usb|ble|hid` (before the subcommand — see [Transports](#transports)),
 `--address TEXT` (BLE peripheral address override, use with `--transport ble`)
 
 ### Read-Only by Default
@@ -211,10 +211,18 @@ Add `--commit` to actually transmit.
 
 ### Transports
 
-`octaproctl` talks to the device over USB HID (default) or Bluetooth LE — both
-carry the identical `e0 a2 …` protocol (see
-[`docs/findings/BLE.md`](docs/findings/BLE.md)), so every command works
-unchanged over either link.
+`octaproctl` talks to the device over USB HID (default), Bluetooth LE or the
+operating system's HID layer (`hid`) — all carry the identical `e0 a2 …`
+protocol (see [`docs/findings/BLE.md`](docs/findings/BLE.md)), so every command
+works unchanged over every link.
+
+- `usb` (default): libusb control transfers on interface 4 (pyusb).
+- `ble`: Bluetooth LE bridge.
+- `hid`: the OS HID layer. On **Linux** this is a `/dev/hidrawN` node and is what
+  the emulated amplifier (`scripts/uhid_shim.py`, see the app harness under
+  `app/vm/`) exposes: `octaproctl --transport hid info`. The `hid` method needs
+  read/write access to the node (udev rule or `chmod`). A Windows `hid.dll`
+  backend is a planned follow-up; off Linux `--transport hid` explains to use `usb`.
 
 **Selecting a transport, in precedence order:**
 
@@ -229,7 +237,7 @@ unchanged over either link.
    uv run octaproctl ble connect               # scan + pick interactively, saves it
    uv run octaproctl ble connect <address>     # or save a known address directly
    uv run octaproctl config show               # confirm what's effective
-   uv run octaproctl config set-transport usb  # switch back to USB
+   uv run octaproctl config set-transport usb  # switch back to USB (or: hid)
    ```
 3. **Default** — USB, device index 0, if nothing above applies.
 
@@ -393,3 +401,9 @@ BLE (see [Transports](#transports)); these are directions for what to build
   but it only helps if our MCU is that chip. Next step is reading the SPI
   flash with the amp opened; see [`docs/findings/FIRMWARE.md`](docs/findings/FIRMWARE.md).
 
+## Desktop app (prototype)
+
+`app/` holds a work-in-progress desktop app: the Python core packaged as a sidecar engine
+(`octapro-engine`, JSON-RPC over stdio) and two UI prototypes of the EQ graph (Tauri + web canvas,
+Slint). Built for Linux, macOS and Windows, **tested on Linux only**, unsigned. See
+[`app/README.md`](app/README.md) and `specs/001-desktop-app-foundation/`.

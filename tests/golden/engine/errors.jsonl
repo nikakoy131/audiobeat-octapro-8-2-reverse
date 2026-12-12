@@ -1,0 +1,24 @@
+> not json at all
+> []
+> {"jsonrpc":"2.0","id":1,"method":"no.such.method","params":{}}
+> {"jsonrpc":"2.0","id":2,"method":"channel.read","params":{"ch":1}}
+> {"jsonrpc":"2.0","id":3,"method":"device.connect","params":{"transport":"ble"}}
+> {"jsonrpc":"2.0","id":4,"method":"device.connect","params":{"transport":"fake"}}
+> {"jsonrpc":"2.0","id":5,"method":"channel.read","params":{"ch":11}}
+> {"jsonrpc":"2.0","id":6,"method":"eq.set_band","params":{"ch":1,"band":18,"freq_hz":1000,"gain_db":15,"q":1.0}}
+> {"jsonrpc":"2.0","id":7,"method":"channel.set_mute","params":{"ch":0,"on":true}}
+> {"jsonrpc":"2.0","id":8,"method":"channel.set_mute","params":{"ch":1,"on":"yes"}}
+> {"jsonrpc":"2.0","id":9,"method":"engine.shutdown","params":{}}
+< {"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"PARSE_ERROR"}}
+< {"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"INVALID_REQUEST"}}
+< {"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"METHOD_NOT_FOUND","data":{"method":"no.such.method"}}}
+< {"jsonrpc":"2.0","id":2,"error":{"code":-32001,"message":"NOT_CONNECTED"}}
+< {"jsonrpc":"2.0","id":3,"error":{"code":-32007,"message":"UNSUPPORTED_TRANSPORT","data":{"detail":"ble is not available in api 1"}}}
+< {"jsonrpc":"2.0","method":"event.connection","params":{"state":"connecting","transport":"fake"}}
+< {"jsonrpc":"2.0","method":"event.connection","params":{"state":"connected","transport":"fake"}}
+< {"jsonrpc":"2.0","id":4,"result":{"state":"connected","transport":"fake","firmware":"A239-A-DP603-U5.6-250110-DSP1452-BMP885","device_count":1}}
+< {"jsonrpc":"2.0","id":5,"error":{"code":-32602,"message":"INVALID_PARAMS","data":{"field":"ch","detail":"must be 1..10"}}}
+< {"jsonrpc":"2.0","id":6,"error":{"code":-32004,"message":"OUT_OF_RANGE","data":{"message":"EQ gain (dB) must be -12..12, got 15"}}}
+< {"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"INVALID_PARAMS","data":{"field":"ch","detail":"must be 1..10"}}}
+< {"jsonrpc":"2.0","id":8,"error":{"code":-32602,"message":"INVALID_PARAMS","data":{"field":"on","detail":"must be a boolean"}}}
+< {"jsonrpc":"2.0","id":9,"result":{}}

@@ -1,0 +1,14 @@
+> {"jsonrpc":"2.0","id":1,"method":"events.subscribe","params":{"topics":["knob","connection"]}}
+> {"jsonrpc":"2.0","id":2,"method":"device.connect","params":{"transport":"fake"}}
+> {"jsonrpc":"2.0","id":3,"method":"events.subscribe","params":{"topics":["knob","connection"]}}
+> {"jsonrpc":"2.0","id":4,"method":"device.disconnect","params":{}}
+> {"jsonrpc":"2.0","id":5,"method":"engine.shutdown","params":{}}
+< {"jsonrpc":"2.0","id":1,"result":{"topics":["knob","connection"]}}
+< {"jsonrpc":"2.0","method":"event.connection","params":{"state":"connecting","transport":"fake"}}
+< {"jsonrpc":"2.0","method":"event.connection","params":{"state":"connected","transport":"fake"}}
+< {"jsonrpc":"2.0","id":2,"result":{"state":"connected","transport":"fake","firmware":"A239-A-DP603-U5.6-250110-DSP1452-BMP885","device_count":1}}
+< {"jsonrpc":"2.0","method":"event.knob","params":{"volume_db":6.0,"knob_step":35,"knob_exact":true,"source":2,"source_name":"optical"}}
+< {"jsonrpc":"2.0","id":3,"result":{"topics":["knob","connection"]}}
+< {"jsonrpc":"2.0","method":"event.connection","params":{"state":"disconnected","transport":"fake","reason":"requested"}}
+< {"jsonrpc":"2.0","id":4,"result":{"state":"disconnected"}}
+< {"jsonrpc":"2.0","id":5,"result":{}}

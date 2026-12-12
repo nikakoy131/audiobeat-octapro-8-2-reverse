@@ -1,0 +1,32 @@
+/* Our own colours, approximating a dark navy look (contracts/eq-graph-ui.md "Look"). */
+:root {
+  --bg: #002b56;
+  --panel: #023d67;
+  --header: #005695;
+  --data: #000c1a;
+  --grid: #2a4a6a;
+  --label: #9eaab4;
+  --accent: #1997ff;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 1280px; height: 800px; overflow: hidden; background: var(--bg);
+  color: #fff; font: 14px system-ui, "Segoe UI", sans-serif; user-select: none; }
+#app { position: relative; width: 1280px; height: 800px; }
+.abs { position: absolute; }
+#top-bar { background: var(--header); }
+#title { left: 16px; top: 20px; font-size: 18px; font-weight: 600; }
+#badge { display: flex; align-items: center; justify-content: center; color: #fff;
+  font-size: 14px; border-radius: 2px; }
+#graph-panel { background: var(--panel); }
+#status { color: var(--label); font-size: 12px; line-height: 24px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+#channel-row button { position: absolute; border: 0; border-radius: 2px; background: var(--panel);
+  color: #fff; font: inherit; cursor: pointer; padding: 0; }
+#channel-row button.selected { background: var(--accent); }
+.empty-panel { background: var(--panel); opacity: 0.6; }
+#graph-canvas { z-index: 0; }
+.ro-btn { z-index: 2; border: 0; border-radius: 2px; background: var(--header); color: #fff;
+  font: inherit; cursor: pointer; padding: 0; }
+.ro-input { z-index: 2; border: 1px solid var(--grid); border-radius: 2px; background: var(--data);
+  color: #fff; font: inherit; padding: 0 6px; user-select: text; }
+.ro-label { z-index: 2; color: var(--label); font-size: 12px; }

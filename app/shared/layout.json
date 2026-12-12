@@ -1,0 +1,167 @@
+{
+  "version": 2,
+  "origin": "scaled x1.0667 from the original-app UI reference (ui-reference.md); original window 1200x700 -> 1280x747 + status line",
+  "window": {
+    "w": 1280,
+    "h": 800
+  },
+  "regions": {
+    "top_bar": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 64
+    },
+    "badge": {
+      "x": 224,
+      "y": 27,
+      "w": 135,
+      "h": 28
+    },
+    "graph": {
+      "x": 8,
+      "y": 64,
+      "w": 1086,
+      "h": 427
+    },
+    "channel_row": {
+      "x": 101,
+      "y": 501,
+      "w": 916,
+      "h": 26
+    },
+    "readout": {
+      "x": 16,
+      "y": 312,
+      "w": 1060,
+      "h": 48
+    },
+    "status_line": {
+      "x": 16,
+      "y": 760,
+      "w": 1248,
+      "h": 24
+    }
+  },
+  "channel_buttons": {
+    "count": 10,
+    "w": 70,
+    "h": 26,
+    "gap": 24,
+    "x0": 101,
+    "y": 501
+  },
+  "plot": {
+    "x0": 50,
+    "y0": 74,
+    "w": 995,
+    "h": 164
+  },
+  "axis": {
+    "freq_min_hz": 10.6,
+    "freq_max_hz": 28500,
+    "param_min_hz": 20,
+    "param_max_hz": 20600,
+    "gain_max_db": 12,
+    "gain_min_db": -12,
+    "grid_freqs_hz": [
+      20,
+      50,
+      100,
+      200,
+      300,
+      500,
+      1000,
+      2000,
+      3000,
+      5000,
+      10000,
+      20000
+    ],
+    "grid_labels": [
+      "20",
+      "50",
+      "100",
+      "200",
+      "300",
+      "500",
+      "1k",
+      "2k",
+      "3k",
+      "5k",
+      "10k",
+      "20k"
+    ],
+    "grid_gain_step_db": 3,
+    "label_gain_step_db": 3
+  },
+  "point": {
+    "style": "numeral",
+    "radius": 8,
+    "hit_radius": 10,
+    "selected_ring": 0
+  },
+  "q_handle": {
+    "offset": 14,
+    "size": 12
+  },
+  "curve": {
+    "min_points": 400,
+    "line_width": 1.5
+  },
+  "readout_fields": {
+    "band_prev": {
+      "x": 24,
+      "y": 320,
+      "w": 32,
+      "h": 32
+    },
+    "band_field": {
+      "x": 60,
+      "y": 320,
+      "w": 48,
+      "h": 32
+    },
+    "band_next": {
+      "x": 112,
+      "y": 320,
+      "w": 32,
+      "h": 32
+    },
+    "freq_field": {
+      "x": 200,
+      "y": 320,
+      "w": 160,
+      "h": 32
+    },
+    "gain_field": {
+      "x": 440,
+      "y": 320,
+      "w": 160,
+      "h": 32
+    },
+    "q_field": {
+      "x": 680,
+      "y": 320,
+      "w": 160,
+      "h": 32
+    }
+  },
+  "colors": {
+    "background": "#002b56",
+    "panel": "#023d67",
+    "panel_header": "#005695",
+    "data": "#000c1a",
+    "grid": "#2a4a6a",
+    "label": "#9eaab4",
+    "zero_line": "#d8c050",
+    "accent": "#1997ff",
+    "point": "#ffffff",
+    "point_selected": "#1997ff",
+    "q_handle": "#3ddc84",
+    "curve": "#d8c050",
+    "ring": "#ffffff",
+    "badge_connected": "#2d9279",
+    "badge_disconnected": "#791d1a"
+  }
+}

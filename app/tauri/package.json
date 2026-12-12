@@ -1,0 +1,23 @@
+{
+  "name": "octapro-app-prototype-a",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "@types/node": "^22.20.8",
+    "typescript": "^5",
+    "vite": "^6",
+    "vitest": "^3"
+  }
+}

@@ -44,6 +44,16 @@ only sees interface 3, the media-key remote). Talk to it with **libusb**
 transfers above per transaction. Verified live on macOS 2026-07-04, firmware
 `A239-A-DP603-U5.6-250110-DSP1452-BMP885`.
 
+**OS HID layer (emulator path).** The uhid emulator (`scripts/uhid_shim.py`) registers a
+virtual HID device with the same report descriptor, so the kernel *does* bind it and exposes a
+`/dev/hidrawN` node. `--transport hid` (`HidLayerTransport`) uses it: `write()` of a 257-byte
+output report (report ID 0 + 256 bytes) and the `HIDIOCGINPUT` ioctl for the answering input
+report. Real hardware keeps report ID 0 in `buf[0]` (the usbhid driver returns 257 bytes); uhid
+hands back the bare 256-byte payload, which the backend normalises. This path is for the emulator
+and tests; on real hardware use the libusb transport. A Windows `hid.dll` backend is described
+in the design notes but **not built yet** (follow-up F-005); the Windows engine build cannot reach
+an amp until it exists.
+
 Full interface map: 0 = audio control, 1/2 = audio streaming (USB Audio),
 3 = HID consumer-control (volume/track/mute remote, 1-byte input report),
 4 = HID DSP command channel (this protocol).

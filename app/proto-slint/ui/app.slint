@@ -1,0 +1,194 @@
+// Prototype B window. All geometry arrives as properties set from app/shared/layout.json
+// (single source for both prototypes and the VM harness).
+import { LineEdit } from "std-widgets.slint";
+
+export struct Geo { x: length, y: length, w: length, h: length }
+export struct Mark { text: string, x: length, y: length, color: color }
+export struct Chan { text: string, rect: Geo, selected: bool }
+
+component Field inherits Rectangle {
+    in property <Geo> r;
+    in property <string> label;
+    in-out property <string> value;
+    callback accepted(string);
+    x: r.x;
+    y: r.y;
+    width: r.w;
+    height: r.h;
+    if label != "": Text {
+        x: 0px;
+        y: -18px;
+        text: label;
+        color: #9eaab4;
+        font-size: 12px;
+    }
+    LineEdit {
+        width: parent.width;
+        height: parent.height;
+        text <=> root.value;
+        accepted(t) => { root.accepted(t); }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "OctaPro (prototype B)";
+    min-width: 1280px;
+    max-width: 1280px;
+    min-height: 800px;
+    max-height: 800px;
+    background: #002b56;
+
+    in property <Geo> top-bar;
+    in property <Geo> badge-rect;
+    in property <Geo> graph-rect;
+    in property <Geo> plot-rect;
+    in property <Geo> status-rect;
+    in property <Geo> prev-rect;
+    in property <Geo> band-rect;
+    in property <Geo> next-rect;
+    in property <Geo> freq-rect;
+    in property <Geo> gain-rect;
+    in property <Geo> q-rect;
+    in property <color> bar-color;
+    in property <color> panel-color;
+    in property <color> data-color;
+    in property <color> grid-color;
+    in property <color> zero-color;
+    in property <color> curve-color;
+    in property <color> label-color;
+    in property <color> accent-color;
+    in property <color> qhandle-color;
+    in property <string> badge-text;
+    in property <color> badge-color;
+    in property <string> status-text;
+    in property <string> grid-commands;
+    in property <string> zero-commands;
+    in property <string> curve-commands;
+    in property <string> qhandle-commands;
+    in property <[Mark]> grid-labels;
+    in property <[Mark]> band-markers;
+    in property <[Chan]> channels;
+    in property <string> caption;
+    in property <bool> bypass;
+    in-out property <string> band-text;
+    in-out property <string> freq-text;
+    in-out property <string> gain-text;
+    in-out property <string> q-text;
+
+    callback channel-clicked(int);
+    callback plot-pressed(length, length);
+    callback plot-moved(length, length);
+    callback plot-released();
+    callback plot-wheel(float);
+    callback band-step(int);
+    callback field-accepted(string, string);
+    callback key-step(string);
+
+    // top bar
+    Rectangle {
+        x: top-bar.x; y: top-bar.y; width: top-bar.w; height: top-bar.h;
+        background: bar-color;
+        Text { x: 16px; y: 20px; text: "OctaPro"; color: white; font-size: 18px; font-weight: 600; }
+    }
+    Rectangle {
+        x: badge-rect.x; y: badge-rect.y; width: badge-rect.w; height: badge-rect.h;
+        background: badge-color;
+        border-radius: 2px;
+        Text { text: badge-text; color: white; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; }
+    }
+
+    // graph panel and plot
+    Rectangle {
+        x: graph-rect.x; y: graph-rect.y; width: graph-rect.w; height: graph-rect.h;
+        background: panel-color;
+    }
+    Rectangle {
+        x: plot-rect.x; y: plot-rect.y; width: plot-rect.w; height: plot-rect.h;
+        background: data-color;
+    }
+    Path { x: 0px; y: 0px; width: 1280px; height: 800px; viewbox-x: 0; viewbox-y: 0; viewbox-width: 1280; viewbox-height: 800;
+        commands: grid-commands; stroke: grid-color; stroke-width: 1px; }
+    Path { x: 0px; y: 0px; width: 1280px; height: 800px; viewbox-x: 0; viewbox-y: 0; viewbox-width: 1280; viewbox-height: 800;
+        commands: zero-commands; stroke: zero-color; stroke-width: 1px; }
+    for m in grid-labels: Text {
+        x: m.x - 30px; y: m.y; width: 60px; text: m.text; color: label-color; font-size: 12px;
+        horizontal-alignment: center;
+    }
+    Path { x: 0px; y: 0px; width: 1280px; height: 800px; viewbox-x: 0; viewbox-y: 0; viewbox-width: 1280; viewbox-height: 800;
+        commands: curve-commands; stroke: curve-color; stroke-width: 1.5px; opacity: bypass ? 0.35 : 1.0; }
+    for m in band-markers: Text {
+        x: m.x - 12px; y: m.y - 8px; width: 24px; text: m.text; color: m.color; font-size: 12px; font-weight: 700;
+        horizontal-alignment: center;
+    }
+    Path { x: 0px; y: 0px; width: 1280px; height: 800px; viewbox-x: 0; viewbox-y: 0; viewbox-width: 1280; viewbox-height: 800;
+        commands: qhandle-commands; fill: qhandle-color; }
+    Text { x: plot-rect.x + 8px; y: plot-rect.y + 4px; text: caption; color: label-color; font-size: 12px; }
+    if bypass: Text {
+        x: plot-rect.x; y: plot-rect.y + plot-rect.h / 2 - 36px; width: plot-rect.w; text: "EQ Pass";
+        color: #ffffff30; font-size: 64px; font-weight: 700; horizontal-alignment: center;
+    }
+    TouchArea {
+        x: plot-rect.x - 14px; y: plot-rect.y - 14px; width: plot-rect.w + 28px; height: plot-rect.h + 28px;
+        pointer-event(e) => {
+            if e.button == PointerEventButton.left {
+                if e.kind == PointerEventKind.down {
+                    key-handler.focus();
+                    plot-pressed(self.x + self.mouse-x, self.y + self.mouse-y);
+                } else if e.kind == PointerEventKind.up {
+                    plot-released();
+                }
+            }
+        }
+        moved => { plot-moved(self.x + self.mouse-x, self.y + self.mouse-y); }
+        scroll-event(e) => { plot-wheel(-e.delta-y / 1px); return accept; }
+    }
+
+    // readout
+    Rectangle {
+        x: prev-rect.x; y: prev-rect.y; width: prev-rect.w; height: prev-rect.h; background: bar-color; border-radius: 2px;
+        Text { text: "\u{25C0}"; color: white; }
+        TouchArea { clicked => { band-step(-1); } }
+    }
+    Rectangle {
+        x: next-rect.x; y: next-rect.y; width: next-rect.w; height: next-rect.h; background: bar-color; border-radius: 2px;
+        Text { text: "\u{25B6}"; color: white; }
+        TouchArea { clicked => { band-step(1); } }
+    }
+    Field { r: band-rect; value <=> band-text; accepted(t) => { field-accepted("band", t); key-handler.focus(); } }
+    Field { r: freq-rect; label: "Freq (Hz)"; value <=> freq-text; accepted(t) => { field-accepted("freq", t); key-handler.focus(); } }
+    Field { r: gain-rect; label: "Gain (dB)"; value <=> gain-text; accepted(t) => { field-accepted("gain", t); key-handler.focus(); } }
+    Field { r: q-rect; label: "Q"; value <=> q-text; accepted(t) => { field-accepted("q", t); key-handler.focus(); } }
+
+    // channel row
+    for c[i] in channels: Rectangle {
+        x: c.rect.x; y: c.rect.y; width: c.rect.w; height: c.rect.h;
+        background: c.selected ? accent-color : panel-color;
+        border-radius: 2px;
+        Text { text: c.text; color: white; font-size: 14px; }
+        TouchArea {
+            pointer-event(e) => {
+                if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                    channel-clicked(i + 1);
+                }
+            }
+        }
+    }
+
+    // status line
+    Text {
+        x: status-rect.x; y: status-rect.y; width: status-rect.w; height: status-rect.h;
+        text: status-text; color: label-color; font-size: 12px; vertical-alignment: center; overflow: elide;
+    }
+
+    key-handler := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.UpArrow { key-step("up"); return accept; }
+            if e.text == Key.DownArrow { key-step("down"); return accept; }
+            if e.text == Key.LeftArrow { key-step("left"); return accept; }
+            if e.text == Key.RightArrow { key-step("right"); return accept; }
+            if e.text == Key.PageUp { key-step("pageup"); return accept; }
+            if e.text == Key.PageDown { key-step("pagedown"); return accept; }
+            reject
+        }
+    }
+}

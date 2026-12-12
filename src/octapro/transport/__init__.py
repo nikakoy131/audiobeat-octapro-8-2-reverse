@@ -1,4 +1,4 @@
-"""Transport factory — selects USB or BLE based on the effective config.
+"""Transport factory — selects USB, BLE or the OS HID layer based on the effective config.
 
 `open_transport()` is what every command should use instead of importing
 `HidTransport` (or `BleTransport`) directly; it returns an *unopened*
@@ -34,6 +34,14 @@ def open_transport() -> Transport:
         from octapro.transport.ble import BleTransport
 
         return BleTransport(address=resolved.address)
+    if resolved.kind == "hid":
+        from octapro.transport.oshid import HidLayerTransport
+
+        return HidLayerTransport(device_index=resolved.device_index)
+    if resolved.kind == "fake":
+        from octapro.transport.fake import FakeTransport
+
+        return FakeTransport(device_index=resolved.device_index)
     from octapro.transport.hid import HidTransport
 
     return HidTransport(device_index=resolved.device_index)

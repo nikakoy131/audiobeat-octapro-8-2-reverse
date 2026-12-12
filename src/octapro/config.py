@@ -1,4 +1,4 @@
-"""Persistent transport selection — which link (USB or BLE) `octaproctl` talks
+"""Persistent transport selection — which link (USB, BLE or the OS HID layer) `octaproctl` talks
 to the device over, and its address, so commands don't need a flag on every
 invocation.
 
@@ -19,7 +19,11 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Literal, cast
 
-TransportKind = Literal["usb", "ble"]
+# "hid" = the OS HID layer (Linux hidraw; used with the emulator). "fake" is an in-memory
+# amplifier for the engine/tests: accepted only as an explicit override, never saved.
+TransportKind = Literal["usb", "ble", "hid", "fake"]
+_SAVED_KINDS = ("usb", "ble", "hid")
+_ALL_KINDS = (*_SAVED_KINDS, "fake")
 
 DEFAULT_BLE_NAME = "AB OctaPro BLE"
 
@@ -45,8 +49,8 @@ class Config:
 @dataclass
 class ResolvedTransport:
     kind: TransportKind
-    address: str | None  # BLE address/name; unused for USB
-    device_index: int  # USB device index; unused for BLE
+    address: str | None  # BLE address/name; unused otherwise
+    device_index: int  # USB/HID device index; unused for BLE
 
 
 def config_path() -> Path:
@@ -72,13 +76,15 @@ def load_config(path: Path | None = None) -> Config:
     )
     usb = UsbConfig(device_index=usb_raw.get("device_index", 0))
     transport = raw.get("transport", "usb")
-    if transport not in ("usb", "ble"):
+    if transport not in _SAVED_KINDS:
         transport = "usb"
     return Config(transport=cast(TransportKind, transport), ble=ble, usb=usb)
 
 
 def save_config(cfg: Config, path: Path | None = None) -> Path:
     """Write `cfg` as JSON to `path` (or the default config path)."""
+    if cfg.transport not in _SAVED_KINDS:
+        raise ValueError(f"transport {cfg.transport!r} cannot be saved (use usb, ble or hid)")
     p = path or config_path()
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(asdict(cfg), indent=2) + "\n", encoding="utf-8")
@@ -93,11 +99,13 @@ def resolve_transport(
     """Effective transport selection: CLI override > saved config > default (usb)."""
     cfg = cfg or load_config()
     kind = override_transport or cfg.transport
-    if kind not in ("usb", "ble"):
-        raise ValueError(f"transport must be 'usb' or 'ble', got {kind!r}")
+    if kind not in _ALL_KINDS:
+        raise ValueError(f"transport must be one of {', '.join(_ALL_KINDS)}, got {kind!r}")
     if kind == "ble":
         address = override_address or cfg.ble.address
         return ResolvedTransport(kind="ble", address=address, device_index=cfg.usb.device_index)
     return ResolvedTransport(
-        kind="usb", address=override_address, device_index=cfg.usb.device_index
+        kind=cast(TransportKind, kind),
+        address=override_address,
+        device_index=cfg.usb.device_index,
     )

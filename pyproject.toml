@@ -25,12 +25,17 @@ ble = ["bleak>=0.22"]
 
 [project.scripts]
 octaproctl = "octapro.cli:app"
+octapro-engine = "octapro.engine.__main__:main"
 
 [dependency-groups]
 dev = [
     "pytest>=8",
     "mypy>=1.9",
     "ruff>=0.4",
+]
+# Desktop app engine packaging (not installed by a plain `uv sync`; use `uv sync --group freeze`)
+freeze = [
+    "pyinstaller>=6.22,<7",
 ]
 
 [tool.hatch.version]

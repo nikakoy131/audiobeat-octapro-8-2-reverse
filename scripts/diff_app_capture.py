@@ -158,6 +158,28 @@ def _diff(a: bytes, b: bytes, idx: range | list[int]) -> list[int]:
     return [i for i in idx if a[i] != b[i]]
 
 
+def classify(pkt: bytes) -> tuple[str, str, list[int]]:
+    """Classify one packet: (status, description, differing meaningful byte offsets).
+
+    status is MATCH, MATCH*, MISMATCH, NO-BUILDER or BUILDER-REJECTS (same meanings
+    as in the module docstring; the last one means a builder refused the app's value).
+    """
+    d = decode(pkt)
+    if d is None:
+        return "NO-BUILDER", f"cmd=0x{pkt[2]:02x} addr={pkt[4]:02x}{pkt[5]:02x} b6=0x{pkt[6]:02x}", []
+    desc, thunk, mlen = d
+    try:
+        ours = bytes(thunk())
+    except Exception as e:
+        return "BUILDER-REJECTS", f"{desc}: {e!r}", []
+    core = list(range(0, 8)) if mlen == -1 else list(range(mlen))
+    bad = _diff(pkt, ours, core)
+    if bad:
+        return "MISMATCH", desc, bad
+    extra = _diff(pkt, ours, [i for i in range(256) if i not in core])
+    return ("MATCH*" if extra else "MATCH"), desc, []
+
+
 def load_packets(log: Path) -> list[bytes | str]:
     """Packets (bytes) interleaved with '### action' marker lines (str)."""
     out: list[bytes | str] = []

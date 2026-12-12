@@ -30,7 +30,7 @@ def run_config_show() -> int:
         )
         table.add_row("BLE name", cfg.ble.name)
     else:
-        table.add_row("USB device index", str(resolved.device_index))
+        table.add_row("Device index", str(resolved.device_index))
     console.print(table)
     return 0
 
@@ -46,8 +46,8 @@ def run_config_set_transport(transport: str) -> int:
     from octapro.config import TransportKind, load_config, save_config
 
     transport = transport.strip().lower()
-    if transport not in ("usb", "ble"):
-        log.error("transport must be 'usb' or 'ble', got %r", transport)
+    if transport not in ("usb", "ble", "hid"):
+        log.error("transport must be 'usb', 'ble' or 'hid', got %r", transport)
         return 1
     cfg = load_config()
     cfg.transport = cast(TransportKind, transport)
