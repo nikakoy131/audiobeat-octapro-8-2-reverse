@@ -1,0 +1,67 @@
+{
+  "builder_packets": [
+    {
+      "builder": "build_preset_save",
+      "args": [
+        3
+      ]
+    },
+    {
+      "builder": "build_channel_gain",
+      "args": [
+        1,
+        -20.0
+      ]
+    },
+    {
+      "helper": "preset_recall_seq",
+      "args": [
+        3
+      ]
+    }
+  ],
+  "read_blocks": {
+    "channels": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "min_rounds": 2
+  },
+  "dump_values": [
+    {
+      "dump": "dump-save-lit.json",
+      "upto": 1,
+      "values": {
+        "ps_active": "M3"
+      }
+    },
+    {
+      "dump": "dump-final.json",
+      "upto": 3,
+      "values": {
+        "ps_active": "M3",
+        "gain_box_1": "-7.0"
+      }
+    }
+  ],
+  "absent_addr": [
+    {
+      "cmd": "0x0a",
+      "addr": "0x00b7"
+    },
+    {
+      "cmd": "0x05",
+      "addr": "0x00b7",
+      "selector": "0x01"
+    }
+  ]
+}

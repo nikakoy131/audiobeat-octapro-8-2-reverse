@@ -104,3 +104,32 @@ route_cell() {
   read -r cx cy < <(xy rtcell --ch "$3" --col "$4")
   type_xy "$1" "$2" "$cx" "$cy" "$5"
 }
+
+# wait_text <value-id> <text> <timeout-s> : poll the layout dump until the value shows; prints ms
+wait_text() {
+  local t0 end; t0=$(date +%s%N); end=$((SECONDS + ${3:-5}))
+  while [ $SECONDS -le $end ]; do
+    local v
+    v=$(python3 - "$DUMP" "$1" 2>/dev/null <<'PY'
+import json, sys
+print(json.load(open(sys.argv[1])).get("values", {}).get(sys.argv[2], "").strip())
+PY
+)
+    if [ "$v" = "$2" ]; then echo $(( ($(date +%s%N) - t0) / 1000000 )); return 0; fi
+    sleep 0.1
+  done
+  return 1
+}
+
+# record_time <label> <ms> <limit-ms> : add a timing line to steps.jsonl (fails the step above the limit)
+record_time() {
+  python3 - "$RUN" "$1" "$2" "$3" <<'PY'
+import json, sys
+run, label, ms, limit = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
+n = sum(1 for _ in open(f"{run}/steps.jsonl")) + 1
+ok = ms <= limit
+print(json.dumps({"n": n, "name": label, "screenshot": None, "ok": ok, "ms": ms, "limit_ms": limit,
+                  "note": "" if ok else f"{ms} ms > {limit} ms"}), file=open(f"{run}/steps.jsonl", "a"))
+sys.exit(0 if ok else 1)
+PY
+}
