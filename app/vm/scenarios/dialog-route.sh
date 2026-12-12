@@ -11,7 +11,7 @@ pick "low source: High Level" lo-high lo_select 0 || exit 1
 click "Route on" route-on route || exit 1
 route_cell "CH3 IN-3 = 40" ch3-in3 3 3 "40" || exit 1
 route_cell "CH2 BT-R = 0" ch2-btr 2 8 "0" || exit 1
-route_cell "CH1 USB-L = 150 (clamped 100)" ch1-usbl 1 13 "150" || exit 1
+route_cell "CH1 BT-R = 150 (clamped 100)" ch1-btr 1 8 "150" || exit 1
 route_cell "CH1 IN-1 = abc (reverted)" ch1-in1-abc 1 1 "abc" || exit 1
 click "Route off" route-off route || exit 1
 click "Route on again (read-back)" route-on2 route || exit 1
