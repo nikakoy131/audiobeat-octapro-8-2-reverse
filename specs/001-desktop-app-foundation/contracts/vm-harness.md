@@ -1,5 +1,11 @@
 # Contract: VM verification harness (`app/vm/`)
 
+> **Historical (superseded by features 002 and 003).** This document describes the foundation
+> prototype. The Slint prototype and the crates and web files built only for it (`crates/eq-math`,
+> `proto-slint`, `shell-connect`, `eq-web`, `metrics-web`, `src/eq-graph.ts`) were removed or
+> replaced; the current window, engine methods and dialogs are specified in
+> `specs/002-main-mixer-screen/` and `specs/003-app-dialogs/`. Read it as decision history.
+
 A **thin wrapper over the existing local QEMU VM** (research.md C12). It never builds or
 provisions a VM image and never installs wine or the shim — those already exist in the guest.
 The VM has exactly two purposes: (a) run **our** app on Linux against the emulated amp with

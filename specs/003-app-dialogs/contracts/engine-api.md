@@ -2,10 +2,13 @@
 
 Base contract (unchanged, summarised; full list of existing methods in research.md A5): JSON-RPC
 2.0 over stdio, one compact JSON object per line, requests handled in order, events without id.
-Every write accepts `dry_run` (default false; true = nothing sent, works while disconnected
+Every device write accepts `dry_run` (default false; true = nothing sent, works while disconnected
 unless the method must read first) and returns `WriteResult {sent, applied, packet_hex,
 packets_hex?}` with full 256-byte packets in lowercase hex. `ch` outside 1..10 → −32602 before any
 builder runs; builder `ValueError` → −32004 OUT_OF_RANGE with the builder text.
+`preset.export` is a file write, not a device write: it ignores `dry_run` and always writes the file, and
+it requires an absolute path (relative → −32009). `preset.import` accepts any readable path (relative
+included); only the device packets honour `dry_run`.
 
 Compatibility: every change below is **additive** (new methods, one new optional param, one new
 result field, one new event topic, one new error code), so `api_version` stays **1**.
@@ -54,8 +57,9 @@ at channel 0. `preset.import` never sends routing.
   `dat_channel_packets` over the same file; `event.progress` lines.
 - `dialogs_errors.jsonl`: `routing.set` with unknown name / level 101 / empty changes,
   `preset.save 7`, `sensitivity.set "12v"`, `noise_gate.set_threshold 5`, `eq.reset {}`,
-  `preset.import` of a missing file and of a short file, `preset.export` with a relative path →
-  documented error codes; the engine keeps running; no packet was sent for any of them.
+  `preset.import` of a missing file, `preset.export` with a relative path →
+  documented error codes; the engine keeps running; no packet was sent for any of them. The short-file `preset.import`
+  case is covered by a unit test (`tests/test_engine_dialogs.py::test_file_errors`), not by a transcript.
 
 ## Example
 

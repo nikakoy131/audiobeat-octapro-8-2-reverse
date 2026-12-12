@@ -11,7 +11,7 @@ Field names are `snake_case` in JSON (engine API) and in TypeScript state. Shape
 | `row_hex` | str | 58 lowercase hex chars = READ_BLOCK data `[0:29]` (the CMD 0x20 row) |
 | `levels` | object | crosspoint name → int 0..100 or null (byte without the `0x80` flag); names `HL-1..HL-6`, `LL-1..LL-6`, `BT-L`, `BT-R`, `UDISK-L`, `UDISK-R`, `OPT-L`, `OPT-R`, `USB-L`, `USB-R` (`packet.routing_levels`) |
 
-`channel.read` and `channel.read_all` always include it (additive field).
+`channel.read` and `channel.read_all` include it whenever the block holds the row (always for a real READ_BLOCK response; blocks shorter than the row omit it). Additive field.
 
 ### MasterState (unchanged)
 `{volume_db, preset_slot: 1..6 | null, noise_gate_db, firmware}`.
@@ -118,7 +118,7 @@ While `dialog` is not null, every main-window control ignores input (the blocker
 | `route` | **new** `{in_bank: {high_level: "HL", low_level: "LL", optical: "LL"\|"HL", usb_audio: "LL"\|"HL"}, rst: "inactive" \| "rows"}` from T006 |
 | `fidelity.baselines` | **new** entries `route, option_menu, language, sensitivity, noise_gate, fw_version, sw_version, bridge, save, load, eq_reset` → reference file names |
 | `fidelity.regions` | **new** map baseline → `{<region>: [x, y, w, h]}` for `visualdiff`; default = the main-window regions |
-| `deliberate_differences` | new entries D4..D7 (≤ 6 new, each with a reason) |
+| `deliberate_differences` | entries are keyed by element id, each with a reason: `rt_rst` (D4), `opt_lang_menu`/`opt_lang_1`/`opt_lang_2` (language sub-menu opens left), `dlg_fw_version` (D7), `dlg_sw_version` (D6); the disabled Factory Reset / Ukrainian entries (D5) are not listed because they match the original |
 
 ### LayoutDump (unchanged format)
 Dialog and matrix elements are dumped while open; `values` includes `rt_cell_<r>_<c>` texts,
