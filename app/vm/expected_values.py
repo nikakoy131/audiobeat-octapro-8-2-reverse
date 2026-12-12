@@ -89,6 +89,69 @@ def expected_values(selected_ch: int = 1) -> dict[str, str]:
     return out
 
 
+LOW_KEYS = {0: "high_level", 1: "low_level", 2: "optical", 3: "usb_audio"}
+_COL_FIXED = ["BT-L", "BT-R", "UDISK-L", "UDISK-R", "OPT-L", "OPT-R", "USB-L", "USB-R"]
+
+
+def dialog_values(spec: dict[str, Any], ids: list[str], run_dir: Path | None = None
+                  ) -> dict[str, str]:
+    """Texts of the dialog value ids after the scenario's expected packets hit the seed amp.
+
+    `spec` is a scenario .expect.json (its `builder_packets` are replayed through AmpState, the
+    model the uhid shim serves). Ids this model cannot derive (fw_text, sw_text, ...) are left out.
+    """
+    import packetcheck as pc
+    from octapro.engine import serialize
+    from octapro.protocol import packet as P
+    from octapro.protocol.channel import parse_channel_block, parse_master_block
+
+    state = pc._seed_state()
+    for item in spec.get("builder_packets", []):
+        for _label, want in pc._expected_packets(item, run_dir):
+            state.apply(want(state) if callable(want) else want)
+
+    def block(ch: int) -> bytes:
+        ip = P.InPacket(state.serve(bytes(P.build_read_channel(ch))))
+        return bytes(ip.data[: ip.data_len])
+
+    low = LOW_KEYS[P.parse_keepalive_source(state.serve(bytes(P.build_keepalive())))]
+    bank = json.loads((ROOT / "app" / "shared" / "layout.json").read_text())["route"]["in_bank"][low]
+    master = parse_master_block(block(0))
+    out: dict[str, str] = {}
+    for k in ids:
+        parts = k.split("_")
+        try:
+            if k == "ps_active":
+                out[k] = f"M{master.preset_slot}" if 1 <= master.preset_slot <= 6 else ""
+            elif k == "ng_field":
+                out[k] = fixed(master.noise_gate_db, 1)
+            elif k == "main_box":
+                out[k] = fmt_master(round(master.volume_db, 3))
+            elif k.startswith("rt_cell_") and len(parts) == 4:
+                r, c = int(parts[2]), int(parts[3])
+                name = f"{bank}-{c}" if c <= 6 else _COL_FIXED[c - 7]
+                row = P.routing_row_from_block(block(r))
+                out[k] = str(P.routing_levels(row)[name])
+            elif parts[0] in ("gain", "phase", "spk", "delay") and parts[1] == "box":
+                st = serialize.channel_state(parse_channel_block(block(int(parts[2])),
+                                                                 int(parts[2])), int(parts[2]))
+                out[k] = fmt_gain(st["gain_db"])
+            elif parts[0] in ("phase", "spk", "delay") and len(parts) == 2:
+                ch = int(parts[1])
+                st = serialize.channel_state(parse_channel_block(block(ch), ch), ch)
+                out[k] = {"phase": "180°" if st["phase_inverted"] else "0°",
+                          "spk": SPEAKERS.get(st["speaker_type"], ""),
+                          "delay": fmt_delay_ms(st["delay_ms"])}[parts[0]]
+            elif parts[0] in ("gain", "q", "freq") and len(parts) == 2 and parts[1].isdigit():
+                st = serialize.channel_state(parse_channel_block(block(1), 1), 1)  # CH1 selected
+                b = st["eq"][int(parts[1]) - 1]
+                out[k] = {"gain": fixed(b["gain_db"], 1), "q": fixed(b["q"], 1),
+                          "freq": fmt_eq_freq(b["freq_hz"])}[parts[0]]
+        except (KeyError, ValueError, IndexError):
+            continue
+    return out
+
+
 def compare(dump_values: dict[str, str], expected: dict[str, str]) -> list[str]:
     """Differences (empty = equal); every expected id must be present in the dump."""
     bad = []

@@ -1,0 +1,86 @@
+{
+  "no_writes": true,
+  "fidelity": {
+    "baselines": [
+      "route",
+      "option_menu",
+      "language",
+      "sensitivity",
+      "noise_gate",
+      "fw_version",
+      "sw_version",
+      "bridge",
+      "save",
+      "load",
+      "eq_reset"
+    ],
+    "items": [
+      {
+        "dump": "dump-route.json",
+        "shot": "fid-route",
+        "baseline": "route"
+      },
+      {
+        "dump": "dump-option_menu.json",
+        "shot": "fid-option_menu",
+        "baseline": "option_menu"
+      },
+      {
+        "dump": "dump-language.json",
+        "shot": "fid-language",
+        "baseline": "language"
+      },
+      {
+        "dump": "dump-sensitivity.json",
+        "shot": "fid-sensitivity",
+        "baseline": "sensitivity"
+      },
+      {
+        "dump": "dump-noise_gate.json",
+        "shot": "fid-noise_gate",
+        "baseline": "noise_gate"
+      },
+      {
+        "dump": "dump-fw_version.json",
+        "shot": "fid-fw_version",
+        "baseline": "fw_version"
+      },
+      {
+        "dump": "dump-sw_version.json",
+        "shot": "fid-sw_version",
+        "baseline": "sw_version"
+      },
+      {
+        "dump": "dump-bridge.json",
+        "shot": "fid-bridge",
+        "baseline": "bridge"
+      },
+      {
+        "dump": "dump-save.json",
+        "shot": "fid-save",
+        "baseline": "save"
+      },
+      {
+        "dump": "dump-load.json",
+        "shot": "fid-load",
+        "baseline": "load"
+      },
+      {
+        "dump": "dump-eq_reset.json",
+        "shot": "fid-eq_reset",
+        "baseline": "eq_reset"
+      }
+    ]
+  },
+  "absent_addr": [
+    {
+      "cmd": "0x0a",
+      "addr": "0x00b7"
+    },
+    {
+      "cmd": "0x05",
+      "addr": "0x00b7",
+      "selector": "0x01"
+    }
+  ]
+}

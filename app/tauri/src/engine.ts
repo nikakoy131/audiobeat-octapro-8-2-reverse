@@ -54,8 +54,8 @@ export async function writeDrop(): Promise<void> {
   await invoke("write_drop");
 }
 
-export async function appConfig(): Promise<{ transport: string }> {
-  return (await invoke("app_config")) as { transport: string };
+export async function appConfig(): Promise<{ transport: string; version?: string }> {
+  return (await invoke("app_config")) as { transport: string; version?: string };
 }
 
 export async function layoutDump(dump: object): Promise<void> {

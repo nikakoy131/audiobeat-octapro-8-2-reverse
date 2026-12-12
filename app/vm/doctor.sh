@@ -18,6 +18,17 @@ if [ -n "$ref_dir" ] && [ -f "$ref_dir/15-eq-band-selected.png" ] && [ -f "$ref_
 else
   echo "reference screenshots: MISSING (set OCTAPRO_UI_REF, or: app/vm/vm.sh start && app/vm/run-scenario.sh ref-original)"
 fi
+# Dialog baselines (feature 003, research.md A6): the same directory must also hold these.
+if [ -n "$ref_dir" ]; then
+  miss=""
+  for f in 42-routing-matrix 46-option-menu 49-option-language 56-dialog-sensitivity \
+           59-dialog-noise-gate 62-dialog-firmware-version 65-dialog-software-version \
+           67-dialog-bridge 69-dialog-save 71-dialog-load; do
+    [ -f "$ref_dir/$f.png" ] || miss="$miss $f.png"
+  done
+  if [ -z "$miss" ]; then echo "dialog baselines: ok ($ref_dir)"
+  else echo "dialog baselines: MISSING$miss (re-create with: app/vm/run-scenario.sh ref-original)"; fi
+fi
 vm_require
 install=0; [ "${1:-}" = "--install" ] && install=1
 

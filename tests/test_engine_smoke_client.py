@@ -60,3 +60,16 @@ def test_mixer_mode_fails_on_an_engine_without_the_methods(tmp_path):
            "'methods':[]}}),flush=True)"]
     p = run("--transport", "fake", "--mixer", engine=old)
     assert p.returncode != 0 and "FAIL hello" in p.stdout
+
+
+def test_dialogs_script_every_new_method_dry_run(tmp_path):
+    out = tmp_path / "r.json"
+    p = run("--transport", "fake", "--dialogs", "--json-out", str(out))
+    assert p.returncode == 0, p.stderr + p.stdout
+    data = json.loads(out.read_text())
+    steps = [s["step"] for s in data["steps"]]
+    for m in ("routing.set", "bridge.set", "preset.save", "preset.recall", "preset.export",
+              "preset.import", "sensitivity.set", "noise_gate.measure",
+              "noise_gate.set_threshold", "noise_gate.set_enabled", "eq.reset"):
+        assert m in steps, m
+    assert all(s["ok"] for s in data["steps"])

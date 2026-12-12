@@ -1,0 +1,26 @@
+> {"jsonrpc":"2.0","id":1,"method":"engine.hello","params":{}}
+> {"jsonrpc":"2.0","id":2,"method":"device.connect","params":{"transport":"fake"}}
+> {"jsonrpc":"2.0","id":3,"method":"routing.set","params":{"ch":1,"changes":{"XX-1":5}}}
+> {"jsonrpc":"2.0","id":4,"method":"routing.set","params":{"ch":1,"changes":{"HL-1":101}}}
+> {"jsonrpc":"2.0","id":5,"method":"routing.set","params":{"ch":1,"changes":{}}}
+> {"jsonrpc":"2.0","id":6,"method":"preset.save","params":{"slot":7}}
+> {"jsonrpc":"2.0","id":7,"method":"sensitivity.set","params":{"level":"12v"}}
+> {"jsonrpc":"2.0","id":8,"method":"noise_gate.set_threshold","params":{"db":5}}
+> {"jsonrpc":"2.0","id":9,"method":"eq.reset","params":{}}
+> {"jsonrpc":"2.0","id":10,"method":"preset.import","params":{"path":"<TMP>/missing.dat"}}
+> {"jsonrpc":"2.0","id":11,"method":"preset.export","params":{"path":"relative.dat"}}
+> {"jsonrpc":"2.0","id":12,"method":"engine.hello","params":{}}
+< {"jsonrpc":"2.0","id":1,"result":{"api_version":1,"engine_version":"<ver>","methods":["bridge.set","channel.read","channel.read_all","channel.set_delay","channel.set_gain","channel.set_mute","channel.set_phase","channel.set_speaker_type","channel.solo","delay.set_unit","device.connect","device.disconnect","device.status","engine.hello","engine.shutdown","eq.reset","eq.set_band","eq.set_bypass","events.subscribe","link.set","master.read","master.set_mute","master.set_volume","noise_gate.measure","noise_gate.set_enabled","noise_gate.set_threshold","preset.export","preset.import","preset.recall","preset.save","routing.set","sensitivity.set","source.set_high","source.set_low","xover.set_hpf","xover.set_lpf"],"transports":["usb","hid","fake"],"platform":"<platform>"}}
+< {"jsonrpc":"2.0","method":"event.connection","params":{"state":"connecting","transport":"fake"}}
+< {"jsonrpc":"2.0","method":"event.connection","params":{"state":"connected","transport":"fake"}}
+< {"jsonrpc":"2.0","id":2,"result":{"state":"connected","transport":"fake","firmware":"A239-A-DP603-U5.6-250110-DSP1452-BMP885","device_count":1}}
+< {"jsonrpc":"2.0","id":3,"error":{"code":-32004,"message":"OUT_OF_RANGE","data":{"message":"unknown input 'XX-1'"}}}
+< {"jsonrpc":"2.0","id":4,"error":{"code":-32004,"message":"OUT_OF_RANGE","data":{"message":"HL-1 level must be an integer 0..100"}}}
+< {"jsonrpc":"2.0","id":5,"error":{"code":-32004,"message":"OUT_OF_RANGE","data":{"message":"changes is empty"}}}
+< {"jsonrpc":"2.0","id":6,"error":{"code":-32004,"message":"OUT_OF_RANGE","data":{"message":"preset slot must be 1..6, got 7"}}}
+< {"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"INVALID_PARAMS","data":{"field":"level","detail":"must be one of 6v, 20v, 36v"}}}
+< {"jsonrpc":"2.0","id":8,"error":{"code":-32004,"message":"OUT_OF_RANGE","data":{"message":"noise gate threshold must be -100.0..0.0 dB"}}}
+< {"jsonrpc":"2.0","id":9,"error":{"code":-32602,"message":"INVALID_PARAMS","data":{"field":"ch","detail":"give either ch or all: true"}}}
+< {"jsonrpc":"2.0","id":10,"error":{"code":-32009,"message":"FILE_ERROR","data":{"message":"missing.dat: [Errno 2] No such file or directory: '<TMP>/missing.dat'"}}}
+< {"jsonrpc":"2.0","id":11,"error":{"code":-32009,"message":"FILE_ERROR","data":{"message":"path must be an absolute file path"}}}
+< {"jsonrpc":"2.0","id":12,"result":{"api_version":1,"engine_version":"<ver>","methods":["bridge.set","channel.read","channel.read_all","channel.set_delay","channel.set_gain","channel.set_mute","channel.set_phase","channel.set_speaker_type","channel.solo","delay.set_unit","device.connect","device.disconnect","device.status","engine.hello","engine.shutdown","eq.reset","eq.set_band","eq.set_bypass","events.subscribe","link.set","master.read","master.set_mute","master.set_volume","noise_gate.measure","noise_gate.set_enabled","noise_gate.set_threshold","preset.export","preset.import","preset.recall","preset.save","routing.set","sensitivity.set","source.set_high","source.set_low","xover.set_hpf","xover.set_lpf"],"transports":["usb","hid","fake"],"platform":"<platform>"}}

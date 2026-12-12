@@ -37,11 +37,29 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     run, expect_path = Path(args[0]), Path(args[1])
     expect = json.loads(expect_path.read_text())
-    res = packetcheck.analyse((run / "shim.log").read_text(errors="replace"), expect)
+    res = packetcheck.analyse((run / "shim.log").read_text(errors="replace"), expect, run_dir=run)
     out = list(res["lines"])
     out.append("")
     out += [f"{'OK  ' if e['ok'] else 'FAIL'} {e['name']}: {e['detail']}" for e in res["expectations"]]
-    if "dump_values" in expect:  # window texts vs the emulator's seed state (expected_values.py)
+    if isinstance(expect.get("dump_values"), list):  # feature 003: texts of named dumps
+        diffs = []
+        for item in expect["dump_values"]:
+            dump = run / item["dump"]
+            if not dump.exists():
+                diffs.append(f"{item['dump']}: missing")
+                continue
+            got = json.loads(dump.read_text()).get("values", {})
+            for k, want in item["values"].items():
+                have = got.get(k)
+                if have is None:
+                    diffs.append(f"{item['dump']} {k}: missing (expected {want!r})")
+                elif have.strip() != want:
+                    diffs.append(f"{item['dump']} {k}: {have.strip()!r} != {want!r}")
+        detail = "; ".join(diffs[:5]) or "all dialog texts equal"
+        res["expectations"].append({"name": "dump_values", "ok": not diffs, "detail": detail})
+        out.append(f"{'OK  ' if not diffs else 'FAIL'} dump_values: {detail}")
+        res["ok"] = res["ok"] and not diffs
+    elif "dump_values" in expect:  # window texts vs the emulator's seed state (expected_values.py)
         import expected_values
 
         names = expect["dump_values"].get("files") or [expect["dump_values"]["file"]]

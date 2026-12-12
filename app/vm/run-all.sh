@@ -10,7 +10,8 @@ run_id=${OCTAPRO_RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)}
 export OCTAPRO_RUN_ID=$run_id
 out=$OCTAPRO_VM_OUT/$run_id
 mkdir -p "$out"
-scenarios=(harness-selftest smoke-cli emulator-state engine-linux mixer-connect mixer-strips mixer-eq mixer-xover mixer-source-delay mixer-link mixer-fidelity)
+scenarios=(harness-selftest smoke-cli emulator-state engine-linux mixer-connect mixer-strips mixer-eq mixer-xover mixer-source-delay mixer-link mixer-fidelity
+           dialog-route dialog-presets dialog-bridge dialog-option dialog-eq-reset dialog-files dialogs-fidelity)
 fail=0
 for s in "${scenarios[@]}"; do
   script=$here/scenarios/$s.sh

@@ -103,4 +103,20 @@ describe("connection manager (research C7)", () => {
     expect(calls).toEqual([]);
     vi.useRealTimers();
   });
+  it("subscribes to knob, connection and progress events", async () => {
+    const { conn, call } = setup();
+    await conn.attempt();
+    expect(call).toHaveBeenCalledWith("events.subscribe", { topics: ["knob", "connection", "progress"] });
+    vi.useRealTimers();
+  });
+  it("stores the engine version from hello and forwards progress events", async () => {
+    const { conn, store } = setup();
+    await conn.onEvent({ kind: "hello", hello: { api_version: 1, engine_version: "9.9", platform: "linux" } });
+    expect(store.state.engine_version).toBe("9.9");
+    store.dispatch({ type: "connection", state: "connected" });
+    store.dispatch({ type: "open_dialog", kind: "load" });
+    await conn.onEvent({ kind: "other", method: "event.progress", params: { op: "preset.import", done: 10, total: 358 } });
+    expect(store.state.dialog).toMatchObject({ kind: "load", message: "10 / 358" });
+    vi.useRealTimers();
+  });
 });

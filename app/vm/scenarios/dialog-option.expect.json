@@ -1,0 +1,69 @@
+{
+  "builder_packets": [
+    {
+      "builder": "build_sensitivity",
+      "args": [
+        1
+      ]
+    },
+    {
+      "builder": "build_sensitivity",
+      "args": [
+        2
+      ]
+    },
+    {
+      "builder": "build_noise_gate_get",
+      "args": []
+    },
+    {
+      "builder": "build_noise_gate_set",
+      "args": [
+        -80.0
+      ]
+    },
+    {
+      "builder": "build_noise_gate_onoff",
+      "args": [
+        false
+      ]
+    },
+    {
+      "builder": "build_noise_gate_get",
+      "args": []
+    }
+  ],
+  "count_cmd": [
+    {
+      "cmd": "0x08",
+      "addr": "0x00b7",
+      "selector": "0x12",
+      "max": 1
+    }
+  ],
+  "dump_values": [
+    {
+      "dump": "dump-gate-reopened.json",
+      "values": {
+        "ng_field": "-80.0"
+      }
+    },
+    {
+      "dump": "dump-fw.json",
+      "values": {
+        "fw_text": "A239-A-DP603-U5.6-250110-DSP1452-BMP885"
+      }
+    }
+  ],
+  "absent_addr": [
+    {
+      "cmd": "0x0a",
+      "addr": "0x00b7"
+    },
+    {
+      "cmd": "0x05",
+      "addr": "0x00b7",
+      "selector": "0x01"
+    }
+  ]
+}

@@ -12,8 +12,15 @@ export interface EqBand {
   q: number;
 }
 
+/** RoutingState of a channel read (data-model.md): the CMD 0x20 row and its decoded levels. */
+export interface RoutingState {
+  row_hex: string;
+  levels: Record<string, number | null>;
+}
+
 /** Reply of `channel.read` (engine ChannelState). */
 export interface ChannelState {
+  routing?: RoutingState;
   ch: number;
   gain_db: number;
   delay_ms: number;
@@ -37,6 +44,26 @@ export interface MasterState {
   firmware?: string;
 }
 
+export type SensitivityName = "6v" | "20v" | "36v";
+
+/** The open dialog or menu (data-model.md DialogState), discriminated on `kind`. */
+export type DialogState =
+  | { kind: "option_menu"; sub: null | "language" }
+  | { kind: "sensitivity" }
+  | { kind: "noise_gate"; text: string; message: string | null }
+  | { kind: "fw_version" }
+  | { kind: "sw_version" }
+  | { kind: "bridge"; pending: boolean }
+  | { kind: "save" | "load"; message: string | null; busy: boolean }
+  | { kind: "eq_reset" };
+export type DialogKind = DialogState["kind"];
+
+export interface SessionState {
+  bridged: boolean;
+  sensitivity: SensitivityName;
+  gate_on: boolean;
+}
+
 export type Connection = "disconnected" | "connecting" | "connected";
 export type LowSource = "high_level" | "low_level" | "optical" | "usb_audio";
 export type HighSource = "bluetooth" | "usb_disk";
@@ -49,7 +76,10 @@ export interface MixerState {
   user_disconnected: boolean;
   device_index: number;
   device_count: number;
-  master: { volume_db: number; muted: boolean; low_source: LowSource; high_source: HighSource };
+  master: {
+    volume_db: number; muted: boolean; low_source: LowSource; high_source: HighSource;
+    preset_slot: number | null; noise_gate_db: number;
+  };
   delay_unit: DelayUnit;
   channels: ChannelView[]; // index 0 = CH1
   groups: number[][];
@@ -60,4 +90,11 @@ export interface MixerState {
   selected_marker: number | null;
   status_text: string;
   firmware: string | null;
+  // feature 003
+  view: "eq" | "route";
+  route_sel: { ch: number; col: number } | null;
+  dialog: DialogState | null;
+  session: SessionState; // not read back from the amp; defaults restored on every connect
+  engine_version: string;
+  app_version: string;
 }

@@ -33,12 +33,23 @@ def _num(v: float) -> float | int:
     return int(v) if float(v).is_integer() else round(v, 1)
 
 
+DEFAULT_BASELINES = ("connected", "disconnected")
+
+
+def regions_for(layout: dict[str, Any], baseline: str) -> dict[str, tuple[int, int, int, int]] | None:
+    """Pixel-comparison regions of a baseline (fidelity.regions); None = the main-window defaults."""
+    regs = layout.get("fidelity", {}).get("regions", {}).get(baseline)
+    return None if regs is None else {k: (int(v[0]), int(v[1]), int(v[2]), int(v[3])) for k, v in regs.items()}
+
+
 def compare(dump: dict[str, Any], layout: dict[str, Any], baseline: str) -> dict[str, Any]:
     default_tol = layout.get("fidelity", {}).get("default_tol", 4)
     deliberate = {d["id"] for d in layout.get("deliberate_differences", [])}
     ours_all = dump.get("elements", {})
     rows: list[dict[str, Any]] = []
     for eid, spec in layout["elements"].items():
+        if baseline not in spec.get("baselines", DEFAULT_BASELINES):
+            continue  # not part of this screenshot (element lists per baseline, feature 003)
         ref, tol = spec["ref"], spec.get("tol", default_tol)
         ours = ours_all.get(eid)
         row: dict[str, Any] = {"id": eid, "ours": ours, "ref": ref, "tol": tol,
@@ -110,7 +121,7 @@ def main(argv: list[str] | None = None) -> int:
             ref = crop.crop_rows(crop.read_rows(ref_png), off["x"], off["y"], win["w"], win["h"])
             crop.write_png(out / "side-by-side.png", side_by_side(ours, ref))
             crop.write_png(out / "blend.png", blend(ours, ref))
-            vrows, overall = visualdiff.score_regions(ours, ref)
+            vrows, overall = visualdiff.score_regions(ours, ref, regions_for(layout, a.baseline))
             (out / "visual.json").write_text(json.dumps(
                 {"baseline": a.baseline, "overall_pct": overall, "regions": vrows}, indent=1) + "\n")
             (out / "visual.md").write_text(visualdiff.to_markdown(a.baseline, vrows, overall))

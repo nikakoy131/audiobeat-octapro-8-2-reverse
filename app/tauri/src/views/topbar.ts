@@ -5,7 +5,7 @@ import type { HighSource, LowSource, MixerState } from "../types";
 import { logo } from "./assets";
 import type { Ctx, View } from "./ctx";
 import { Dropdown } from "./dropdown";
-import { inactiveButton } from "./widgets";
+import { button } from "./widgets";
 
 const HIGH: Array<{ value: HighSource; label: string }> = [
   { value: "bluetooth", label: "Bluetooth" }, { value: "usb_disk", label: "USB disk" },
@@ -36,13 +36,17 @@ export function mountTopbar(ctx: Ctx): View {
     onPick: (v) => ctx.dispatch({ type: "set_high_source", source: v as HighSource }) });
   const lo = new Dropdown({ id: "lo_select", rect: element("lo_select"), items: LOW,
     onPick: (v) => ctx.dispatch({ type: "set_low_source", source: v as LowSource }) });
+  const routeBtn = button("route", element("route"), "Route", () => ctx.dispatch({ type: "toggle_route_view" }), "pill");
+  const optionBtn = button("option", element("option"), "Option", () =>
+    ctx.dispatch(menuOpen ? { type: "close_dialog" } : { type: "open_dialog", kind: "option_menu" }));
+  let menuOpen = false;
   root.append(
     mark, status, connect, device.el, hiInd, hiLabel, hi.el, loInd, loLabel, lo.el,
-    inactiveButton("route", element("route"), "Route", "pill"),
-    inactiveButton("option", element("option"), "Option"),
-    inactiveButton("bridge", element("bridge"), "Bridge"),
-    inactiveButton("save", element("save"), "Save"),
-    inactiveButton("call", element("call"), "Call"),
+    routeBtn,
+    optionBtn,
+    button("bridge", element("bridge"), "Bridge", () => ctx.dispatch({ type: "open_dialog", kind: "bridge" })),
+    button("save", element("save"), "Save", () => ctx.dispatch({ type: "open_dialog", kind: "save" })),
+    button("call", element("call"), "Call", () => ctx.dispatch({ type: "open_dialog", kind: "load" })),
   );
 
   return {
@@ -54,6 +58,9 @@ export function mountTopbar(ctx: Ctx): View {
       status.textContent = s.status_text;
       device.setItems(Array.from({ length: Math.max(1, s.device_count) }, (_, i) => ({ value: String(i), label: `USB${i + 1}` })));
       device.setValue(String(s.device_index));
+      menuOpen = s.dialog?.kind === "option_menu";
+      optionBtn.classList.toggle("lit", menuOpen);
+      routeBtn.classList.toggle("lit", s.view === "route");
       hi.setEnabled(on);
       lo.setEnabled(on);
       hi.setValue(s.master.high_source);

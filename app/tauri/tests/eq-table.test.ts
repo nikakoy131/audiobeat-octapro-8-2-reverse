@@ -33,14 +33,14 @@ describe("table edits", () => {
     expect(m.sent.filter((a) => a.type === "set_band").length).toBe(0);
     expect(val(m, "gain_7")).toBe("0.0");
   });
-  it("Pass toggles the selected channel's bypass; RST dispatches reset_eq for it", () => {
+  it("Pass toggles the selected channel's bypass; RST opens the reset choice", () => {
     const m = mount(mountEqTable);
     connected(m, { type: "select_ch", ch: 3 });
     q(m, "pass").click();
     expect(m.store.state.channels[2].eq_bypass).toBe(true);
     expect(m.sent.at(-1)).toEqual({ type: "toggle_pass", ch: 3 });
     q(m, "rst").click();
-    expect(m.sent.at(-1)).toEqual({ type: "reset_eq", ch: 3 });
+    expect(m.sent.at(-1)).toEqual({ type: "open_dialog", kind: "eq_reset" });
   });
   it("selecting a column highlights it", () => {
     const m = mount(mountEqTable);

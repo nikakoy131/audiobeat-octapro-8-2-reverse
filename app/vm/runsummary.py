@@ -33,6 +33,16 @@ def section(run: Path, name: str, result: str) -> list[str]:
         for e in pc.get("expectations", []):
             out.append(f"- {'OK' if e.get('ok') else 'FAIL'} {e.get('name')}: {e.get('detail', '')}")
         out.append("")
+    try:
+        steps = [json.loads(x) for x in (d / "steps.jsonl").read_text().splitlines() if x.strip()]
+    except (OSError, ValueError):
+        steps = []
+    timed = [x for x in steps if "ms" in x]
+    for x in timed:  # SC-003: click-to-result timings recorded by the dialog scenarios
+        out.append(f"Timing: {x['name']} {x['ms']} ms (limit {x.get('limit_ms', '-')} ms)"
+                   + ("" if x.get("ok", True) else " FAIL"))
+    if timed:
+        out.append("")
     for fid in sorted(d.glob("fidelity-*/fidelity.json")):
         rep = _load(fid)
         els = rep.get("elements", [])

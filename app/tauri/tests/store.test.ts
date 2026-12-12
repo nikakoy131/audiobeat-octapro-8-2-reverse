@@ -160,3 +160,152 @@ describe("link groups (research C10)", () => {
     expect(s.groups).toEqual([[2, 5, 6]]);
   });
 });
+
+
+describe("dialogs, route view and session state (feature 003)", () => {
+  it("starts with the EQ view, no dialog and the session defaults", () => {
+    const s = initialState();
+    expect(s.view).toBe("eq");
+    expect(s.route_sel).toBeNull();
+    expect(s.dialog).toBeNull();
+    expect(s.session).toEqual({ bridged: false, sensitivity: "6v", gate_on: true });
+    expect(s.engine_version).toBe("");
+    expect(s.app_version).toBe("");
+    expect(s.master.preset_slot).toBeNull();
+  });
+  it("the session defaults are restored on every connect", () => {
+    let s = apply(loaded(), { type: "set_sensitivity", level: "36v" }, { type: "toggle_gate" });
+    expect(s.session).toMatchObject({ sensitivity: "36v", gate_on: false });
+    s = apply(s, { type: "connection", state: "disconnected" }, { type: "connection", state: "connected" });
+    expect(s.session).toEqual({ bridged: false, sensitivity: "6v", gate_on: true });
+  });
+  it("Route view toggles by itself, also while disconnected", () => {
+    let s = reduce(initialState(), { type: "toggle_route_view" });
+    expect(s.view).toBe("route");
+    s = reduce(s, { type: "toggle_route_view" });
+    expect(s.view).toBe("eq");
+  });
+  it("select_route_cell needs a connection; null clears it", () => {
+    expect(reduce(initialState(), { type: "select_route_cell", sel: { ch: 1, col: 2 } }).route_sel).toBeNull();
+    let s = apply(loaded(), { type: "select_route_cell", sel: { ch: 3, col: 5 } });
+    expect(s.route_sel).toEqual({ ch: 3, col: 5 });
+    s = reduce(s, { type: "select_route_cell", sel: null });
+    expect(s.route_sel).toBeNull();
+    expect(reduce(loaded(), { type: "select_route_cell", sel: { ch: 0, col: 1 } }).route_sel).toBeNull();
+    expect(reduce(loaded(), { type: "select_route_cell", sel: { ch: 1, col: 15 } }).route_sel).toBeNull();
+  });
+  it("set_route clamps 0..100 and names the crosspoint from the low source and the bank", () => {
+    let s = apply(loaded(), { type: "set_route", ch: 3, col: 3, pct: 150 });
+    expect(s.channels[2].routing?.levels["HL-3"]).toBe(100);
+    s = apply(s, { type: "set_route", ch: 3, col: 3, pct: -4 });
+    expect(s.channels[2].routing?.levels["HL-3"]).toBe(0);
+    s = apply(s, { type: "set_route", ch: 2, col: 8, pct: 40 });
+    expect(s.channels[1].routing?.levels["BT-R"]).toBe(40);
+    s = apply(s, { type: "set_low_source", source: "low_level" }, { type: "set_route", ch: 9, col: 1, pct: 25 });
+    expect(s.channels[8].routing?.levels["LL-1"]).toBe(25);
+    expect(s.channels[8].routing?.levels["HL-1"]).toBe(0);
+    // optical and usb audio use the low bank as captured
+    s = apply(s, { type: "set_low_source", source: "optical" }, { type: "set_route", ch: 9, col: 2, pct: 5 });
+    expect(s.channels[8].routing?.levels["LL-2"]).toBe(5);
+  });
+  it("set_route is ignored while disconnected and for bad cells", () => {
+    const dis = initialState();
+    expect(reduce(dis, { type: "set_route", ch: 1, col: 1, pct: 5 })).toBe(dis);
+    const s = loaded();
+    expect(reduce(s, { type: "set_route", ch: 0, col: 1, pct: 5 })).toBe(s);
+    expect(reduce(s, { type: "set_route", ch: 1, col: 15, pct: 5 })).toBe(s);
+  });
+  it("open_dialog / close_dialog / dialog_update", () => {
+    let s = apply(initialState(), { type: "open_dialog", kind: "bridge" });
+    expect(s.dialog).toEqual({ kind: "bridge", pending: false });
+    s = reduce(s, { type: "dialog_update", patch: { pending: true } });
+    expect(s.dialog).toEqual({ kind: "bridge", pending: true });
+    s = reduce(s, { type: "close_dialog" });
+    expect(s.dialog).toBeNull();
+    s = reduce(loaded(), { type: "open_dialog", kind: "save" });
+    expect(s.dialog).toEqual({ kind: "save", message: null, busy: false });
+    s = apply(loaded(), { type: "set_sensitivity", level: "20v" }, { type: "open_dialog", kind: "bridge" });
+    expect(s.dialog).toEqual({ kind: "bridge", pending: false });
+    s = apply(loaded(), { type: "open_dialog", kind: "option_menu" });
+    expect(s.dialog).toEqual({ kind: "option_menu", sub: null });
+  });
+  it("noise gate dialog starts with the last read threshold as one decimal", () => {
+    let s = apply(loaded(), { type: "master_loaded", master: { volume_db: 0, noise_gate_db: -88 } });
+    s = reduce(s, { type: "open_dialog", kind: "noise_gate" });
+    expect(s.dialog).toEqual({ kind: "noise_gate", text: "-88.0", message: null });
+  });
+  it("sensitivity, gate on/off and noise gate set change the session / master", () => {
+    let s = apply(loaded(), { type: "set_sensitivity", level: "20v" }, { type: "toggle_gate" });
+    expect(s.session).toMatchObject({ sensitivity: "20v", gate_on: false });
+    s = apply(s, { type: "open_dialog", kind: "noise_gate" }, { type: "noise_gate_set", text: "-80" });
+    expect(s.master.noise_gate_db).toBe(-80);
+    expect(s.dialog).toMatchObject({ kind: "noise_gate", text: "-80.0" });
+    s = reduce(s, { type: "noise_gate_set", text: "5" });
+    expect(s.master.noise_gate_db).toBe(0); // clamped
+    const same = reduce(s, { type: "noise_gate_set", text: "x" });
+    expect(same).toBe(s); // invalid: nothing changes
+    expect(reduce(initialState(), { type: "set_sensitivity", level: "36v" }).session.sensitivity).toBe("6v");
+  });
+  it("bridge_ok applies the pending box, clears links and closes; unchanged only closes", () => {
+    let s = apply(loaded(), { type: "toggle_link", ch: 2 }, { type: "open_dialog", kind: "bridge" },
+      { type: "dialog_update", patch: { pending: true } });
+    expect(s.groups).toEqual([[1, 2]]);
+    s = reduce(s, { type: "bridge_ok" });
+    expect(s.session.bridged).toBe(true);
+    expect(s.groups).toEqual([]);
+    expect(s.dialog).toBeNull();
+    const t = apply(s, { type: "open_dialog", kind: "bridge" }, { type: "bridge_ok" });
+    expect(t.session.bridged).toBe(true);
+    expect(t.dialog).toBeNull();
+  });
+  it("preset save sets the active slot, recall clears the links, both close the dialog", () => {
+    let s = apply(loaded(), { type: "open_dialog", kind: "save" }, { type: "preset_save", slot: 3 });
+    expect(s.master.preset_slot).toBe(3);
+    expect(s.dialog).toBeNull();
+    s = apply(s, { type: "toggle_link", ch: 2 }, { type: "open_dialog", kind: "load" }, { type: "preset_recall", slot: 2 });
+    expect(s.groups).toEqual([]);
+    expect(s.dialog).toBeNull();
+    expect(reduce(initialState(), { type: "preset_save", slot: 1 }).master.preset_slot).toBeNull();
+  });
+  it("export and import mark the dialog busy; progress and results are shown", () => {
+    let s = apply(loaded(), { type: "open_dialog", kind: "save" }, { type: "preset_export" });
+    expect(s.dialog).toEqual({ kind: "save", message: null, busy: true });
+    s = reduce(s, { type: "progress", done: 30, total: 358 });
+    expect(s.dialog).toMatchObject({ message: "30 / 358" });
+    s = reduce(s, { type: "dialog_update", patch: { message: "Exported 2387 bytes", busy: false } });
+    expect(s.dialog).toEqual({ kind: "save", message: "Exported 2387 bytes", busy: false });
+  });
+  it("eq_reset closes the dialog", () => {
+    const s = apply(loaded(), { type: "open_dialog", kind: "eq_reset" }, { type: "eq_reset", scope: "all" });
+    expect(s.dialog).toBeNull();
+  });
+  it("engine-calling actions are ignored while disconnected; an open dialog survives a reconnect", () => {
+    let s = apply(loaded(), { type: "open_dialog", kind: "bridge" }, { type: "connection", state: "disconnected" });
+    expect(s.dialog).toEqual({ kind: "bridge", pending: false });
+    const dis = s;
+    for (const a of [
+      { type: "bridge_ok" }, { type: "preset_save", slot: 1 }, { type: "preset_recall", slot: 1 },
+      { type: "toggle_gate" }, { type: "eq_reset", scope: "all" }, { type: "preset_export" },
+    ] as const) expect(reduce(dis, a)).toBe(dis);
+    s = apply(s, { type: "connection", state: "connected" });
+    expect(s.dialog).toMatchObject({ kind: "bridge" });
+    expect(reduce(s, { type: "toggle_gate" }).session.gate_on).toBe(false);
+  });
+  it("engine and app versions are stored", () => {
+    const s = apply(initialState(), { type: "engine_info", engine_version: "1.2" }, { type: "app_info", app_version: "0.1.0" });
+    expect(s.engine_version).toBe("1.2");
+    expect(s.app_version).toBe("0.1.0");
+  });
+  it("master_loaded and refreshed update preset slot, noise gate and channels", () => {
+    let s = apply(loaded(), { type: "master_loaded", master: { volume_db: -3, preset_slot: 4, noise_gate_db: -70 } });
+    expect(s.master).toMatchObject({ volume_db: -3, preset_slot: 4, noise_gate_db: -70 });
+    s = reduce(s, { type: "refreshed", master: { volume_db: -3, preset_slot: 2 },
+      channels: Array.from({ length: 10 }, (_, i) => makeChannel(i + 1, { gain_db: -9 })) });
+    expect(s.channels[0].gain_db).toBe(-9);
+    expect(s.master.preset_slot).toBe(2);
+    expect(s.delay_unit).toBe("ms");
+  });
+  it("loaded carries the routing rows", () => {
+    expect(loaded().channels[2].routing?.levels["HL-3"]).toBe(100);
+  });
+});

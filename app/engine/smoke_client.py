@@ -13,6 +13,7 @@ import argparse
 import json
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from queue import Empty, Queue
@@ -52,6 +53,24 @@ SCRIPTS: dict[str, list[tuple[str, str, dict[str, Any]]]] = {
         ("delay.set_unit", "delay.set_unit", {"unit": "cm", "dry_run": True}),
         ("shutdown", "engine.shutdown", {}),
     ],
+    # feature 003: every method of the dialogs, dry-run (the file round trip uses a temp folder)
+    "dialogs": [
+        ("hello", "engine.hello", {}),
+        ("connect", "device.connect", {}),
+        ("channel.read", "channel.read", {"ch": 3}),
+        ("routing.set", "routing.set", {"ch": 3, "changes": {"HL-3": 40}, "dry_run": True}),
+        ("bridge.set", "bridge.set", {"on": True, "dry_run": True}),
+        ("preset.save", "preset.save", {"slot": 3, "dry_run": True}),
+        ("preset.recall", "preset.recall", {"slot": 3, "dry_run": True}),
+        ("sensitivity.set", "sensitivity.set", {"level": "20v", "dry_run": True}),
+        ("noise_gate.measure", "noise_gate.measure", {"dry_run": True}),
+        ("noise_gate.set_threshold", "noise_gate.set_threshold", {"db": -80, "dry_run": True}),
+        ("noise_gate.set_enabled", "noise_gate.set_enabled", {"on": False, "dry_run": True}),
+        ("eq.reset", "eq.reset", {"all": True, "dry_run": True}),
+        ("preset.export", "preset.export", {"path": "<TMP>/smoke.dat"}),
+        ("preset.import", "preset.import", {"path": "<TMP>/smoke.dat", "dry_run": True}),
+        ("shutdown", "engine.shutdown", {}),
+    ],
 }
 
 MIXER_METHODS = ("channel.read_all", "channel.set_delay", "channel.set_speaker_type",
@@ -61,6 +80,20 @@ MIXER_METHODS = ("channel.read_all", "channel.set_delay", "channel.set_speaker_t
 
 def check(script: str, step: str, result: dict[str, Any]) -> None:
     """Extra assertions of the mixer script (raise on failure)."""
+    if script == "dialogs":
+        if step == "channel.read":
+            if len(result["routing"]["row_hex"]) != 58:
+                raise AssertionError("channel.read must carry the routing row")
+        elif step == "preset.export":
+            if result["bytes"] != 2387:
+                raise AssertionError("export must write 2387 bytes")
+        elif step == "preset.import":
+            if result["sent"] is not False or result["packet_count"] < 300:
+                raise AssertionError("import dry run must send nothing and count packets")
+        elif step not in ("hello", "connect", "shutdown"):
+            if result.get("sent") is not False or len(result.get("packet_hex", "")) != 512:
+                raise AssertionError("dry run must send nothing and return a 256-byte packet")
+        return
     if script != "mixer":
         return
     if step == "hello":
@@ -136,6 +169,10 @@ def detail(step: str, result: dict[str, Any]) -> str:
         return f"ch={result['ch']} band12 {eq['freq_hz']} Hz {eq['gain_db']} dB q={eq['q']}"
     if step == "channel.read_all":
         return f"{len(result['channels'])} channels"
+    if step == "preset.export":
+        return f"{result['bytes']} bytes"
+    if step == "preset.import":
+        return f"sent={result['sent']} packets={result['packet_count']}"
     if step in ("eq.set_band", "channel.set_mute") or "packet_hex" in result:
         return f"sent={result['sent']} {json.dumps(result['applied'], separators=(',', ':'))}"
     return ""
@@ -146,12 +183,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--transport", default="fake", choices=["usb", "hid", "fake"])
     ap.add_argument("--script", default="default", choices=sorted(SCRIPTS))
     ap.add_argument("--mixer", action="store_true", help="same as --script mixer")
+    ap.add_argument("--dialogs", action="store_true", help="same as --script dialogs")
     ap.add_argument("--json-out")
     ap.add_argument("--engine", nargs=argparse.REMAINDER,
                     help="engine command line (default: python -m octapro.engine)")
     args = ap.parse_args(argv)
     if args.mixer:
         args.script = "mixer"
+    if args.dialogs:
+        args.script = "dialogs"
+    tmp = tempfile.TemporaryDirectory()
     cmd = args.engine or [sys.executable, "-m", "octapro.engine"]
 
     report: list[dict[str, Any]] = []
@@ -165,6 +206,8 @@ def main(argv: list[str] | None = None) -> int:
         for step, method, params in SCRIPTS[args.script]:
             if method == "device.connect":
                 params = {"transport": args.transport}
+            params = {k: v.replace("<TMP>", tmp.name) if isinstance(v, str) else v
+                      for k, v in params.items()}
             t0 = time.monotonic()
             try:
                 reply = eng.call(method, params)
@@ -184,6 +227,7 @@ def main(argv: list[str] | None = None) -> int:
                 break
     finally:
         eng.close()
+        tmp.cleanup()
     if args.json_out:
         with open(args.json_out, "w", encoding="utf-8") as f:
             json.dump({"ok": ok_all, "transport": args.transport, "steps": report}, f, indent=2)

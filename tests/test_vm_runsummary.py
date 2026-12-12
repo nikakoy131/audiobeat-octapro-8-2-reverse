@@ -39,3 +39,25 @@ def test_main_writes_one_section_per_scenario_with_links_and_fidelity(tmp_path):
     assert "Fidelity (connected): pass, 1 of 1 elements within tolerance" in text
     assert "deliberate differences: logo" in text
     assert "| fps_drag | 35.5 | fps | 30 |" in text
+
+
+def test_timing_lines_and_per_baseline_fidelity(tmp_path):
+    _scenario(tmp_path, "dialogs-fidelity", "pass")
+    d = tmp_path / "dialogs-fidelity"
+    for b in ("route", "bridge"):
+        (d / f"fidelity-{b}").mkdir()
+        (d / f"fidelity-{b}" / "fidelity.json").write_text(json.dumps({
+            "baseline": b, "result": "pass", "max_offset": 1, "failed": [],
+            "elements": [{"id": "x", "deliberate": False, "ok": True}]}))
+    (d / "steps.jsonl").write_text("\n".join([
+        json.dumps({"n": 1, "name": "open", "ok": True}),
+        json.dumps({"n": 2, "name": "route: click to dump", "ok": True, "ms": 210,
+                    "limit_ms": 300}),
+        json.dumps({"n": 3, "name": "bridge: click to dump", "ok": False, "ms": 450,
+                    "limit_ms": 300}),
+    ]) + "\n")
+    assert runsummary.main([str(tmp_path), "dialogs-fidelity"]) == 0
+    md = (tmp_path / "summary.md").read_text()
+    assert "Fidelity (route)" in md and "Fidelity (bridge)" in md
+    assert "Timing: route: click to dump 210 ms (limit 300 ms)" in md
+    assert "Timing: bridge: click to dump 450 ms (limit 300 ms) FAIL" in md
