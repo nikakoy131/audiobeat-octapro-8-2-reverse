@@ -24,7 +24,9 @@ shoot option_menu "option menu"
 click "hover Language" - opt_item_1 || exit 1
 wait_visible opt_lang_menu 3 >/dev/null || { note "FAIL: no language sub-menu"; exit 1; }
 shoot language "language sub-menu"
-"$ACT" "Escape" - -- key Escape
+# dismiss with an outside click: no window manager, so a key goes to the window under the pointer
+# and the pointer is parked outside the window by shoot()
+click "dismiss menu" - option || exit 1
 
 menu_item opt_item_3 sensitivity || exit 1
 shoot sensitivity "sensitivity"

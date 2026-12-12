@@ -163,7 +163,7 @@ checkout with `.specify/scripts/bash/progress.sh 003-app-dialogs <state> "<Tnnn>
 **Independent Test**: scenario `dialogs-fidelity` passes for all eleven baselines.
 
 - [x] T045 [US7] (repo ., area: harness) Write `app/vm/scenarios/dialogs-fidelity.sh` and `dialogs-fidelity.expect.json` per contracts/vm-harness.md (for each baseline: open, wait for the dialog's id in the layout dump and record the click-to-dump time in `steps.jsonl` (fail above 300 ms, SC-003), snap dump, screenshot, `fidelity.py --baseline <name> --ref-dir $OCTAPRO_UI_REF --ours <png>`, close; channel-0 guards)
-- [ ] T046 [US7] (repo ., area: vm-run) Rebuild, push, run `app/vm/run-scenario.sh dialogs-fidelity`; adjust our rects in `app/shared/layout.json` and styles in `app/tauri/src/theme.css` until every baseline passes or the element is listed as a deliberate difference (D4..D7 of research.md C11, each with a reason, ≤ 6 new); rerun `tests/test_layout_json.py`; finish with `app/vm/assert_untracked.sh`
+- [x] T046 [US7] (repo ., area: vm-run) Rebuild, push, run `app/vm/run-scenario.sh dialogs-fidelity`; adjust our rects in `app/shared/layout.json` and styles in `app/tauri/src/theme.css` until every baseline passes or the element is listed as a deliberate difference (D4..D7 of research.md C11, each with a reason, ≤ 6 new); rerun `tests/test_layout_json.py`; finish with `app/vm/assert_untracked.sh`
 
 ---
 
