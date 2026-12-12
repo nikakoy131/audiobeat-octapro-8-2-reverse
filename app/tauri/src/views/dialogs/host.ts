@@ -3,6 +3,7 @@
 import { el } from "../../dom";
 import type { DialogKind, MixerState } from "../../types";
 import type { Ctx, View } from "../ctx";
+import { buildBridge } from "./bridge";
 import { buildPresets } from "./presets";
 
 export interface DialogView {
@@ -13,6 +14,7 @@ export interface DialogView {
 export type DialogBuilder = (ctx: Ctx) => DialogView;
 
 const BUILDERS: Partial<Record<DialogKind, DialogBuilder>> = {
+  bridge: buildBridge,
   save: (ctx) => buildPresets(ctx, "save"),
   load: (ctx) => buildPresets(ctx, "load"),
 };

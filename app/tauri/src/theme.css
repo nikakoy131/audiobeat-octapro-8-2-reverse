@@ -132,3 +132,5 @@ input.box { font-size: 10px; }
 .rt-row { color: #fff; font-size: 12px; line-height: 18px; display: flex; align-items: center; gap: 4px; }
 .btn.rt-rst { background: #1b1b1b; border-color: #444; color: #fff; line-height: 21px; }
 .hidden-view { display: none !important; }
+.sr { font-size: 0; position: absolute; }
+.dlg-text.wrap { white-space: normal; }
