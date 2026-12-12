@@ -379,9 +379,8 @@ user only when unsure.
 ### Approval
 
 - Default mode: full-auto.
-- Owner rule (2026-12-11): pushes, PRs and merges ALWAYS need the owner's explicit approval, and for
-  the desktop app (feature 001 onward) none until there is a usable app, tested in the VM with
-  screenshots shown to the owner.
+- Owner rule (2026-12-11): pushes, PRs and merges ALWAYS need the owner's explicit approval; for
+  the desktop app they also need a VM end-to-end run with screenshots shown to the owner first.
 - Always stop and ask: cannot be implemented as specified; repeated real failures; data loss or
   security risk; anything the public-repo review is unsure about.
 
