@@ -8,7 +8,8 @@ Reverse-engineering research **and** a working Python CLI (`octaproctl`) for the
 
 Work here is:
 - Analyzing USB packet captures (`.pcapng`) with Wireshark/tshark to discover new commands
-- Maintaining and extending the `octaproctl` Python CLI that talks to the device via `hidapi`
+- Maintaining and extending the `octaproctl` Python CLI that talks to the device via `pyusb`
+  (libusb)
 - Documenting protocol findings in the `.md` files
 
 ## Toolchain
@@ -71,7 +72,8 @@ src/octapro/
     preset_io.py       preset import / preset export (full US002 round-trip)
     monitor.py         live poll loop, diff highlight
     probe.py           raw packet sender (--commit gate)
-    write.py           write hpf / write gain (dry-run default)
+    write.py           all `write <param>` commands (hpf/lpf/gain/eq/routing/bridge/…;
+                       dry-run default)
     decode_pcap.py     offline pcapng decode (tshark required)
     ble.py             ble scan / ble connect (bleak, lazy import)
     config_cmd.py      config show / path / set-transport
@@ -91,16 +93,21 @@ tests/
   test_response_curve.py     curve maths vs RBJ/Butterworth/LR/Bessel facts
   test_vm_*.py, test_app_build_workflow.py   harness helpers and the build-only CI workflow
   test_engine_dialogs.py   dialog engine methods (routing/bridge/preset/sensitivity/noise-gate)
-app/                   desktop app (features 001/002; see app/README.md): engine/ (PyInstaller
-                       spec, smoke client), crates/engine-client (JSON-RPC client, keyed write
-                       coalescing), tauri/ (web UI + Rust shell: src/{store,writer,connection,
-                       format,scales,layout}.ts, src/views/*.ts = one file per window region,
-                       tests/ with vitest + happy-dom; views/dialogs/ = host + one file per
-                       dialog (presets, bridge, option-menu, sensitivity, noise-gate, versions, eq-reset),
-                       views/route-matrix.ts, route.ts, files.ts (system file dialogs)), shared/ (layout.json v3 geometry and
-                       colours, golden/), vm/ (QEMU harness: scenarios mixer-*, geom.py,
-                       packetcheck.py, expected_values.py, fidelity.py, crop.py, delaymap.py,
-                       runsummary.py, routemap.py; scenarios dialog-* and dialogs-fidelity)
+  test_layout_json.py, test_tauri_capabilities.py   layout.json schema; Tauri capability list
+  test_preset_io.py, test_write_guard.py   .dat import/export; refused/dangerous writes
+app/                   desktop app (features 001-003; see app/README.md and specs/): engine/
+                       (PyInstaller spec, smoke client), crates/engine-client (JSON-RPC client,
+                       keyed write coalescing), tauri/ (web UI + Rust shell:
+                       src/{store,writer,connection,format,scales,layout}.ts, src/views/*.ts =
+                       one file per window region, tests/ with vitest + happy-dom;
+                       views/dialogs/ = host.ts (one modal at a time), modal.ts (shared frame),
+                       menu.ts (Option/Language menus) + one file per dialog (presets, bridge,
+                       option-menu, sensitivity, noise-gate, versions, eq-reset);
+                       views/route-matrix.ts, route.ts, files.ts (system file dialogs)),
+                       shared/ (layout.json v3 geometry and colours, golden/), vm/ (QEMU
+                       harness: scenarios mixer-*, geom.py, packetcheck.py, expected_values.py,
+                       fidelity.py, crop.py, delaymap.py, runsummary.py, routemap.py;
+                       scenarios dialog-* and dialogs-fidelity)
 .github/workflows/app-build.yml   build-only matrix (ubuntu, macOS, Windows): engine + Tauri app
 ```
 
@@ -154,7 +161,6 @@ is mandatory after connect — otherwise READ_BLOCK returns a short `ee 55` refu
 - `0x05` (addr=`0x00b7`, sub=`0x1103`) — session open, mandatory first packet
 - `0x05` READ_BLOCK — read full channel state; wire bytes [6:8] are `04 CH`
   (LE u16 sub = `(CH << 8) | 0x04` — byte order matters, the checksum can't catch a swap)
-- `0x05` (addr=`0xNNb7`, sub=`0x01`) — DSP commit trigger after WRITE_DSP batch
 - `0x05` **channel-flag family** (addr=`0xNNb7`, byte[6]=selector,
   byte[7]=`01`/`00`) — per-channel booleans, live-decoded 2026-07-06 via uhid
   shim. Selectors: `0x01`=mute, `0x02`=phase invert, `0x07`=EQ pass/bypass,
