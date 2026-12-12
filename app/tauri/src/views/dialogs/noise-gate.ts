@@ -47,7 +47,7 @@ export function buildNoiseGate(ctx: Ctx): DialogView {
     e.stopPropagation();
     if (online()) ctx.dispatch({ type: "toggle_gate" });
   });
-  const msg = dlgText({ x: f.x + 20, y: f.y + 120, w: f.w - 40, h: 16 }, "", "dlg-text status center");
+  const msg = dlgText({ x: f.x + 20, y: f.y + 148, w: f.w - 40, h: 14 }, "", "dlg-text status center");
   const status = el("div", { id: "dlg_status", cls: "dlg-text status center" });
   Object.assign(status.style, { position: "absolute", left: `${f.x}px`, top: `${f.y + f.h - 22}px`, width: `${f.w}px`, height: "18px" });
   modal.add(field, get, setBtn, onoff, msg, status);
