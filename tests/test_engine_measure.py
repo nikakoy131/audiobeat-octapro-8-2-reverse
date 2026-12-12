@@ -4,6 +4,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "app" / "engine"))
 sys.path.insert(0, str(ROOT / "app" / "vm"))
@@ -11,6 +13,9 @@ sys.path.insert(0, str(ROOT / "app" / "vm"))
 import measure  # noqa: E402
 
 ENGINE = [sys.executable, "-m", "octapro.engine"]
+
+# measure.rss_kb reads /proc, which exists only on Linux (the measurements run in the Linux VM).
+linux_only = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="needs /proc")
 
 
 def test_sizes(tmp_path):
@@ -23,6 +28,7 @@ def test_sizes(tmp_path):
     assert 0 < tgz < 1500  # compressible content
 
 
+@linux_only
 def test_first_reply_and_rss():
     ms = measure.first_reply_ms(ENGINE, runs=3)
     assert 0 < ms < 10_000
@@ -34,6 +40,7 @@ def test_median_of_odd_runs():
     assert measure.median([3.0, 1.0, 2.0]) == 2.0
 
 
+@linux_only
 def test_main_writes_measurement_records(tmp_path):
     d = tmp_path / "dist"
     d.mkdir()

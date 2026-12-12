@@ -19,6 +19,7 @@ def normalise(line: str) -> str:
     res = obj.get("result")
     if isinstance(res, dict) and "engine_version" in res:
         res["engine_version"] = "<ver>"
+        res["platform"] = "<platform>"  # linux / darwin / win32 depending on the runner
     return json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
 
 
