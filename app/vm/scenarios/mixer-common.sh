@@ -141,3 +141,29 @@ chooser_path() {
   WAIT=0.5 "$ACT" "$1 path" - -- type --delay 40 -- "$3"
   WAIT=0.5 "$ACT" "$1 confirm" - -- key Return
 }
+
+# wait_visible <id> <timeout-s> : poll the dump until the element has a non-empty rectangle; prints ms
+wait_visible() {
+  local t0 end; t0=${T0:-$(date +%s%N)}; end=$((SECONDS + ${2:-5}))
+  while [ $SECONDS -le $end ]; do
+    if python3 - "$DUMP" "$1" 2>/dev/null <<'PY'
+import json, sys
+r = json.load(open(sys.argv[1])).get("elements", {}).get(sys.argv[2])
+sys.exit(0 if r and r["w"] > 0 and r["h"] > 0 else 1)
+PY
+    then echo $(( ($(date +%s%N) - t0) / 1000000 )); return 0; fi
+    sleep 0.05
+  done
+  return 1
+}
+
+# open_timed <label> <click-id> <wait-id> : click an element and time click -> element in the dump
+open_timed() {
+  read -r ox oy < <(xy element "$2")
+  WAIT=0.2 "$ACT" "$1 (move)" - -- mousemove "$ox" "$oy" sleep 0.2
+  rm -f "$DUMP"
+  T0=$(date +%s%N)
+  DISPLAY=${DISPLAY:-:99} xdotool click 1
+  ms=$(T0=$T0 wait_visible "$3" 5) || { note "FAIL: $1: $3 never appeared"; return 1; }
+  record_time "$1: click to dump" "$ms" "${OPEN_LIMIT_MS:-300}"
+}
