@@ -23,8 +23,21 @@ source selectors), 31-band EQ with graph, table and sliders, HPF/LPF panels, ten
 with Main, link row and the car / delay panel. It connects by itself, retries every 2 s unless you
 disconnected with the button, and ignores input while disconnected.
 
-Limitations: Route, Option, Bridge, Save, Call and PEQ are drawn but inactive (their dialogs are a
-later feature); EQ bypass, master mute, the high source, link groups, delay unit and the
+## Dialogs and the route matrix (feature 003)
+
+Route toggles a 14 x 10 routing matrix in place of the EQ and filter panels (type a level 0..100 into
+a cell; the IN-1..IN-6 columns follow the low source). Option opens the menu: Sensitivity (6/20/36 V),
+Noise gate threshold (Get / Set / ON-OFF; the threshold is factory-locked, change it with care),
+Firmware Version and Software Version; Language shows English only. **Factory Reset is shown but
+permanently disabled** - the app never sends it. Bridge joins CH7 and CH8. Save and Call write or
+recall the six built-in presets M1..M6 and export / import `.dat` preset files through the system
+file dialog (`tauri-plugin-dialog`; the only extra permissions are the dialog's save/open and the
+documents-folder lookup). EQ RST asks whether to reset the current channel or all of them.
+
+Session-only states (no read-back on the amp, restored to defaults on every connect): bridge,
+input sensitivity, noise-gate ON/OFF, as well as the 002 ones below.
+
+Limitations: PEQ is drawn but inactive; EQ bypass, master mute, the high source, link groups, delay unit and the
 sensitivity have no read-back on the amp, so they are session-only states (research.md C8);
 macOS and Windows are build-only (untested); the Windows engine cannot reach an amp yet.
 

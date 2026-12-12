@@ -4,6 +4,7 @@ import "./theme.css";
 import { Connection } from "./connection";
 import { appConfig, call, layoutDump, onEvent, writeCoalesced, writeDrop, writeFlush } from "./engine";
 import { el } from "./dom";
+import { pickOpen, pickSave } from "./files";
 import { collectDump } from "./layout-dump";
 import { element } from "./layout";
 import { metrics } from "./metrics";
@@ -11,10 +12,12 @@ import { Store } from "./store";
 import { Writer } from "./writer";
 import { mountCar } from "./views/car";
 import type { Ctx, View } from "./views/ctx";
+import { mountDialogs } from "./views/dialogs/host";
 import { mountEqGraph } from "./views/eq-graph";
 import { mountEqSliders } from "./views/eq-sliders";
 import { mountEqTable } from "./views/eq-table";
 import { mountLinkRow } from "./views/link-row";
+import { mountRouteMatrix } from "./views/route-matrix";
 import { mountMainStrip } from "./views/main-strip";
 import { mountStrips } from "./views/strips";
 import { mountTopbar } from "./views/topbar";
@@ -34,19 +37,31 @@ function build(): HTMLElement {
 async function start(): Promise<void> {
   const root = build();
   const store = new Store();
-  const cfg = await appConfig().catch(() => ({ transport: "usb" }));
+  const cfg = await appConfig().catch(() => ({ transport: "usb" } as { transport: string; version?: string }));
   const conn = new Connection({
     call: (m, p) => call(m, p), drop: writeDrop, dispatch: store.dispatch, getState: () => store.state,
     transport: () => cfg.transport,
   });
   const writer = new Writer(
-    { call: (m, p) => call(m, p), coalesced: writeCoalesced, flush: writeFlush },
+    { call: (m, p) => call(m, p), coalesced: writeCoalesced, flush: writeFlush, pickSave, pickOpen },
     store.dispatch, (text) => store.dispatch({ type: "status", text }),
   );
   const ctx: Ctx = { dispatch: store.dispatch, toggleConnection: () => void conn.userToggle(), root };
+  // the matrix replaces the EQ graph, table, sliders and filter panels while the Route view shows
+  const eqSide: Element[] = ["eq_panel", "hpf_panel", "lpf_panel"]
+    .map((id) => root.querySelector(`[data-layout="${id}"]`)).filter((e): e is Element => e !== null);
+  const collect = (mk: (c: Ctx) => View): View => {
+    const before = new Set(Array.from(root.children));
+    const v = mk(ctx);
+    for (const c of Array.from(root.children)) if (!before.has(c)) eqSide.push(c);
+    return v;
+  };
+  const eqViews = [mountEqGraph, mountEqTable, mountEqSliders, mountXover].map(collect);
   const views: View[] = [
-    mountTopbar(ctx), mountEqGraph(ctx), mountEqTable(ctx), mountEqSliders(ctx), mountXover(ctx),
+    mountTopbar(ctx), ...eqViews, mountRouteMatrix(ctx),
     mountMainStrip(ctx), mountStrips(ctx), mountLinkRow(ctx), mountCar(ctx),
+    mountDialogs(ctx),
+    { update: (s) => eqSide.forEach((e) => e.classList.toggle("hidden-view", s.view === "route")) },
   ];
   let dumpTimer: ReturnType<typeof setTimeout> | null = null;
   const scheduleDump = (): void => {
@@ -71,6 +86,7 @@ async function start(): Promise<void> {
     render(after);
     void writer.handle(a, before, after);
   });
+  if (cfg.version) store.dispatch({ type: "app_info", app_version: cfg.version });
   await onEvent((e) => void conn.onEvent(e));
   // The shell starts the engine on a thread: ask until it answers, then check the API version.
   for (;;) {

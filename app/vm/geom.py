@@ -93,6 +93,23 @@ def element(eid: str) -> tuple[int, int]:
     return _centre(element_rect(eid))
 
 
+def rtcell(ch: int, col: int) -> tuple[int, int]:
+    """Centre of routing-matrix cell (output ch 1..10, column 1..14)."""
+    if not (1 <= ch <= 10 and 1 <= col <= 14):
+        raise ValueError("rtcell: ch must be 1..10 and col 1..14")
+    rep = _layout()["repeat"]
+    r = element_rect("rt_cell_1_1")
+    return _centre({"x": r["x"] + (col - 1) * rep["rt_col_pitch"],
+                    "y": r["y"] + (ch - 1) * rep["rt_row_pitch"], "w": r["w"], "h": r["h"]})
+
+
+def psbtn(slot: int) -> tuple[int, int]:
+    """Centre of preset slot button M<slot> (1..6) in the save/load dialog."""
+    if not 1 <= slot <= 6:
+        raise ValueError("psbtn: slot must be 1..6")
+    return element(f"ps_m{slot}")
+
+
 def fader(ch: int, db: float) -> tuple[int, int]:
     """Point on the fader of channel ch (1..10) or of Main (ch 0) for a level in dB."""
     sc = _layout()["scales"]
@@ -184,6 +201,11 @@ def main(argv: list[str] | None = None) -> int:
     ar.add_argument("--gain", type=float, required=True)
     ar.add_argument("--q", type=float, required=True)
     ar.add_argument("--side", choices=["left", "right"], required=True)
+    rc = sub.add_parser("rtcell")
+    rc.add_argument("--ch", type=int, required=True)
+    rc.add_argument("--col", type=int, required=True)
+    pb = sub.add_parser("psbtn")
+    pb.add_argument("--slot", type=int, required=True)
     mk = sub.add_parser("marker")
     mk.add_argument("--k", type=int, required=True)
     mk.add_argument("--value", action="store_true")
@@ -203,6 +225,10 @@ def main(argv: list[str] | None = None) -> int:
             xy = cell(a.row, a.band)
         elif a.cmd == "bottom":
             xy = bottom(a.id)
+        elif a.cmd == "rtcell":
+            xy = rtcell(a.ch, a.col)
+        elif a.cmd == "psbtn":
+            xy = psbtn(a.slot)
         elif a.cmd == "arrow":
             xy = arrow(a.freq, a.gain, a.q, a.side)
         else:

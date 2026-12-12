@@ -231,3 +231,97 @@ def test_absent_addr_selector_ignores_other_selectors_at_the_same_address():
     assert ok["expectations"][0]["ok"]
     bad = packetcheck.analyse(log, {"absent_addr": [{**spec, "addr": "0x01b7"}]})
     assert not bad["expectations"][0]["ok"]
+
+
+# --- feature 003: routing_rmw, bridge_set, preset_recall_seq, dat_import, dump_values --------
+
+def _seed():
+    from octapro.transport.amp_state import AmpState, load_fixture
+
+    return AmpState.from_fixture(load_fixture())
+
+
+def _rmw(state, ch, changes):
+    """The packet the app would send: row read from the (emulated) amp, one crosspoint changed."""
+    resp = state.serve(bytes(P.build_read_channel(ch)))
+    ip = P.InPacket(resp)
+    row = P.routing_row_from_block(ip.data[: ip.data_len])
+    pkt = bytes(P.build_routing_row(ch, row, changes))
+    state.apply(pkt)
+    return pkt
+
+
+def test_routing_rmw_follows_earlier_packets_of_the_log():
+    st = _seed()
+    a = _rmw(st, 3, {"HL-3": 40})
+    b = _rmw(st, 3, {"BT-R": 0})  # keeps HL-3 = 40 because the first row was applied
+    log = _log([("###", "x"), (1, a), (2, b)])
+    expect = {"builder_packets": [
+        {"helper": "routing_rmw", "args": [3, {"HL-3": 40}]},
+        {"helper": "routing_rmw", "args": [3, {"BT-R": 0}]}]}
+    res = packetcheck.analyse(log, expect)
+    assert res["expectations"][0]["ok"], res["expectations"]
+    # a second row built from the seed (HL-3 back at 100) is NOT what the app would send
+    fresh = _seed()
+    b_wrong = _rmw(fresh, 3, {"BT-R": 0})
+    res = packetcheck.analyse(_log([(1, a), (2, b_wrong)]), expect)
+    assert not res["expectations"][0]["ok"]
+
+
+def test_bridge_set_and_preset_recall_seq_helpers():
+    log = _log([(1, P.build_link_reset()), (2, P.build_bridge(True)),
+                (3, P.build_preset_recall(3)), (4, P.build_link_reset())])
+    ok = {"builder_packets": [{"helper": "bridge_set", "args": [True]},
+                              {"helper": "preset_recall_seq", "args": [3]}]}
+    assert packetcheck.analyse(log, ok)["expectations"][0]["ok"]
+    bad = {"builder_packets": [{"helper": "bridge_set", "args": [False]}]}
+    assert not packetcheck.analyse(log, bad)["expectations"][0]["ok"]
+
+
+def test_dat_import_helper_uses_the_run_folder_file(tmp_path):
+    from octapro.commands.preset_io import dat_channel_packets
+    from octapro.protocol.dat import parse_dat
+
+    src = ROOT / "dsp_m2.dat"
+    (tmp_path / "octapro-export.dat").write_bytes(src.read_bytes())
+    pk = [p for ch in parse_dat(src).channels for _, p in dat_channel_packets(ch)]
+    log = _log([(i % 50, p) for i, p in enumerate(pk)])
+    expect = {"builder_packets": [{"helper": "dat_import", "args": ["octapro-export.dat"]}]}
+    assert packetcheck.analyse(log, expect, run_dir=tmp_path)["expectations"][0]["ok"]
+    assert not packetcheck.analyse(_log([(1, P.build_mute(1, True))]), expect,
+                                   run_dir=tmp_path)["expectations"][0]["ok"]
+    missing = {"builder_packets": [{"helper": "dat_import", "args": ["nope.dat"]}]}
+    assert not packetcheck.analyse(log, missing, run_dir=tmp_path)["expectations"][0]["ok"]
+
+
+def test_dump_values_items_compare_texts_of_dump_files(tmp_path):
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "shim.log").write_text(_log([(1, EQ)]))
+    (run / "summary.json").write_text(json.dumps({"scenario": "x", "result": "pass"}))
+    (run / "dump-final.json").write_text(json.dumps(
+        {"values": {"rt_cell_3_3": "40", "ng_field": "-80.0"}}))
+    expect = tmp_path / "e.json"
+    good = {"dump_values": [
+        {"dump": "dump-final.json", "values": {"rt_cell_3_3": "40", "ng_field": "-80.0"}}]}
+    expect.write_text(json.dumps(good))
+    assert check_packets.main([str(run), str(expect)]) == 0
+    bad = {"dump_values": [{"dump": "dump-final.json", "values": {"rt_cell_3_3": "41"}}]}
+    expect.write_text(json.dumps(bad))
+    assert check_packets.main([str(run), str(expect)]) == 1
+    assert "rt_cell_3_3" in (run / "packets.txt").read_text()
+    gone = {"dump_values": [{"dump": "dump-none.json", "values": {"a": "1"}}]}
+    expect.write_text(json.dumps(gone))
+    assert check_packets.main([str(run), str(expect)]) == 1
+
+
+def test_files_expectation_checks_size_and_parse(tmp_path):
+    src = ROOT / "dsp_m2.dat"
+    (tmp_path / "out.dat").write_bytes(src.read_bytes())
+    expect = {"files": [{"name": "out.dat", "size": 2387, "dat_channels": 10}]}
+    res = packetcheck.analyse(_log([]), expect, run_dir=tmp_path)
+    assert res["expectations"][0]["ok"], res["expectations"][0]
+    bad = {"files": [{"name": "out.dat", "size": 5}]}
+    assert not packetcheck.analyse(_log([]), bad, run_dir=tmp_path)["expectations"][0]["ok"]
+    gone = {"files": [{"name": "nope.dat", "size": 1}]}
+    assert not packetcheck.analyse(_log([]), gone, run_dir=tmp_path)["expectations"][0]["ok"]

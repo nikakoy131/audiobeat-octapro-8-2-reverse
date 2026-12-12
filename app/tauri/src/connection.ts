@@ -45,7 +45,7 @@ export class Connection {
       };
       this.d.dispatch({ type: "connection", state: "connected", firmware: r.firmware, device_count: r.device_count ?? 1 });
       this.d.dispatch({ type: "status", text: "" });
-      await this.d.call("events.subscribe", { topics: ["knob", "connection"] });
+      await this.d.call("events.subscribe", { topics: ["knob", "connection", "progress"] });
       const master = (await this.d.call("master.read", {})) as MasterState;
       const all = (await this.d.call("channel.read_all", {})) as { channels: ChannelState[] };
       this.d.dispatch({ type: "loaded", master, channels: all.channels });
@@ -86,6 +86,7 @@ export class Connection {
   async onEvent(e: EngineEvent): Promise<void> {
     switch (e.kind) {
       case "hello":
+        this.d.dispatch({ type: "engine_info", engine_version: e.hello.engine_version });
         if (e.hello.api_version !== 1) {
           this.blocked = true;
           this.d.dispatch({ type: "status", text: `engine API mismatch (${e.hello.api_version})` });
@@ -109,6 +110,14 @@ export class Connection {
         break;
       case "log":
         if (e.level === "error") this.d.dispatch({ type: "status", text: e.message });
+        break;
+      case "other":
+        if (e.method === "event.progress") {
+          const p = e.params as { done?: number; total?: number };
+          if (typeof p.done === "number" && typeof p.total === "number") {
+            this.d.dispatch({ type: "progress", done: p.done, total: p.total });
+          }
+        }
         break;
       default:
         break;

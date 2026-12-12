@@ -1,0 +1,73 @@
+{
+  "builder_packets": [
+    {
+      "builder": "build_eq_pass",
+      "args": [
+        2,
+        false
+      ]
+    },
+    {
+      "builder": "build_link",
+      "args": [
+        [
+          [
+            1,
+            2
+          ]
+        ]
+      ]
+    },
+    {
+      "helper": "bridge_set",
+      "args": [
+        true
+      ]
+    },
+    {
+      "helper": "bridge_set",
+      "args": [
+        false
+      ]
+    }
+  ],
+  "count_cmd": [
+    {
+      "cmd": "0x1c",
+      "addr": "0x00b7",
+      "selector": "0x28",
+      "max": 2
+    }
+  ],
+  "dump_values": [
+    {
+      "dump": "dump-after-bridge.json",
+      "values": {
+        "link_2": "off"
+      }
+    },
+    {
+      "dump": "dump-reopened.json",
+      "values": {
+        "br_box": "on"
+      }
+    },
+    {
+      "dump": "dump-final.json",
+      "values": {
+        "link_2": "off"
+      }
+    }
+  ],
+  "absent_addr": [
+    {
+      "cmd": "0x0a",
+      "addr": "0x00b7"
+    },
+    {
+      "cmd": "0x05",
+      "addr": "0x00b7",
+      "selector": "0x01"
+    }
+  ]
+}

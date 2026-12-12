@@ -1,7 +1,7 @@
 // Test fixtures: a populated MixerState like the emulator's (bands at 50/100/250/1600 Hz).
 import { initialState, reduce } from "../src/store";
 import type { Action } from "../src/store";
-import type { ChannelState, EqBand, MixerState } from "../src/types";
+import type { ChannelState, EqBand, MixerState, RoutingState } from "../src/types";
 
 export function makeBands(): EqBand[] {
   const freqs = [20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800,
@@ -9,8 +9,19 @@ export function makeBands(): EqBand[] {
   return freqs.map((f, i) => ({ band: i + 1, freq_hz: f, gain_db: 0, q: 1 }));
 }
 
+const LEVEL_NAMES = [...[1, 2, 3, 4, 5, 6].map((n) => `HL-${n}`), ...[1, 2, 3, 4, 5, 6].map((n) => `LL-${n}`),
+  "BT-L", "BT-R", "UDISK-L", "UDISK-R", "OPT-L", "OPT-R", "USB-L", "USB-R"];
+
+/** Routing state like the emulator's: output n gets HL-n and LL-n at 100 %, the rest 0. */
+export function makeRouting(ch: number): RoutingState {
+  const levels: Record<string, number | null> = {};
+  for (const n of LEVEL_NAMES) levels[n] = n === `HL-${ch}` || n === `LL-${ch}` ? 100 : 0;
+  return { row_hex: "00".repeat(29), levels };
+}
+
 export function makeChannel(ch: number, over: Partial<ChannelState> = {}): ChannelState {
   return {
+    routing: makeRouting(ch),
     ch, gain_db: -7, delay_ms: 0, muted: false, phase_inverted: false, speaker_type: 6,
     hpf: { freq_hz: 20, slope_db_oct: 24, type: "lr" },
     lpf: { freq_hz: 20600, slope_db_oct: 24, type: "lr" },

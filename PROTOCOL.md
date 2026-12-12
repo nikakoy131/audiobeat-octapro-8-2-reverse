@@ -895,6 +895,16 @@ set_phase/set_speaker_type/solo`, `master.set_volume/set_mute`, `eq.set_band/set
 `xover.set_hpf`/`xover.set_lpf`, `source.set_low/set_high`, `link.set`, `delay.set_unit`. Each uses the
 builder named in this document; nothing in the app sends a packet the CLI cannot.
 
+### Desktop app (feature 003) — engine method per command
+
+The dialogs of the desktop app use only the packets documented above, through these engine methods
+(`specs/003-app-dialogs/contracts/engine-api.md`): `routing.set` (CMD 0x20 read-modify-write row),
+`bridge.set` (link reset + CMD 0x1c sub 0x28), `preset.save` / `preset.recall` (CMD 0x08 sub 0x06),
+`preset.export` / `preset.import` (the `.dat` round trip of `preset export` / `preset import`),
+`sensitivity.set` (selector 0x70), `noise_gate.measure` / `set_threshold` / `set_enabled` (the noise
+gate get / set / on-off packets), and `eq.reset` with `{ch}` or `{all: true}`. Factory reset stays
+shown but disabled; the app has no path to it. No new protocol claims.
+
 ### Factory reset — CAPTURED 2026-12-09 (DANGER: selector 0x01 at the master address)
 
 Option > Factory Reset sends `e0 a2 05 00 b7 00 01 cc 64` (then re-reads every

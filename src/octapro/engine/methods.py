@@ -5,9 +5,12 @@ itself. Writes are sent immediately (no --commit) but the builders still enforce
 app's value ranges, and channel 0 is not addressable by any write except the master volume.
 """
 
+import hashlib
+import logging
 import sys
 import threading
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from octapro import __version__
@@ -17,13 +20,14 @@ from octapro.errors import DeviceNotFound, TransportTimeout, UnsupportedTranspor
 from octapro.logging import warn_unknown
 from octapro.protocol import packet as P
 from octapro.protocol.channel import parse_channel_block, parse_master_block
-from octapro.protocol.constants import speaker_type_code
+from octapro.protocol.constants import EQ_RESET_ALL, ROUTING_CROSSPOINTS, speaker_type_code
 from octapro.transport.base import Transport
 
 Params = dict[str, Any]
 TransportFactory = Callable[[str, int], Transport]
 
-TOPICS = ("knob", "connection")
+TOPICS = ("knob", "connection", "progress")
+NOISE_GATE_RANGE_DB = (-100.0, 0.0)  # engine window (research.md C8), not a device limit
 _TYPE_CODES = {"lr": 0, "bessel": 1, "butterworth": 2}
 
 
@@ -160,6 +164,17 @@ class EngineCore:
             "source.set_high": self.source_set_high,
             "link.set": self.link_set,
             "delay.set_unit": self.delay_set_unit,
+            # feature 003 (dialogs)
+            "routing.set": self.routing_set,
+            "bridge.set": self.bridge_set,
+            "preset.save": self.preset_save,
+            "preset.recall": self.preset_recall,
+            "preset.export": self.preset_export,
+            "preset.import": self.preset_import,
+            "sensitivity.set": self.sensitivity_set,
+            "noise_gate.measure": self.noise_gate_measure,
+            "noise_gate.set_threshold": self.noise_gate_set_threshold,
+            "noise_gate.set_enabled": self.noise_gate_set_enabled,
         }
 
     # --- dispatch -----------------------------------------------------------------------
@@ -357,6 +372,13 @@ class EngineCore:
         return self._write(params, P.build_eq_pass(ch, on), {"ch": ch, "on": on})
 
     def eq_reset(self, params: Params) -> Params:
+        has_all = "all" in params
+        if has_all == ("ch" in params):  # both or neither
+            raise _bad("ch", "give either ch or all: true")
+        if has_all:
+            if params["all"] is not True:
+                raise _bad("all", "must be true")
+            return self._write(params, P.build_eq_reset(EQ_RESET_ALL), {"all": True})
         ch = p_ch(params)
         return self._write(params, P.build_eq_reset(ch), {"ch": ch})
 
@@ -466,6 +488,140 @@ class EngineCore:
         name = p_enum(params, "unit", tuple(serialize.DELAY_UNITS))
         code = serialize.DELAY_UNITS[name]
         return self._write(params, P.build_delay_unit(code), {"unit": name, "code": code})
+
+    # --- feature 003: dialogs ------------------------------------------------------------------
+
+    def _send_all(self, params: Params, packets: list[bytes | bytearray],
+                  applied: Params, progress_op: str | None = None) -> Params:
+        """Send packets in order; a failure reports how many went out (`data.sent_count`)."""
+        dry = p_bool(params, "dry_run", False)
+        sent = 0
+        total = len(packets)
+        try:
+            if not dry:
+                for pkt in packets:
+                    self._xact(pkt)
+                    sent += 1
+                    if progress_op and "progress" in self.topics and (
+                            sent % 10 == 0 or sent == total):
+                        self.emit("event.progress",
+                                  {"op": progress_op, "done": sent, "total": total})
+        except Exception as exc:
+            err = map_exception(exc)
+            data = dict(err.data) if isinstance(err.data, dict) else {}
+            data["sent_count"] = sent
+            raise rpc.RpcError(err.code, data=data) from exc
+        hexes = [_hex(p) for p in packets]
+        return {"sent": not dry, "applied": applied, "packet_hex": hexes[-1],
+                "packets_hex": hexes}
+
+    def routing_set(self, params: Params) -> Params:
+        ch = p_ch(params)
+        changes = params.get("changes")
+        if not isinstance(changes, dict):
+            raise _bad("changes", "must be an object of crosspoint -> percent")
+        p_bool(params, "dry_run", False)
+        if not changes:
+            raise rpc.RpcError(rpc.OUT_OF_RANGE, data={"message": "changes is empty"})
+        clean: dict[str, int] = {}
+        for name, lv in changes.items():
+            if name not in ROUTING_CROSSPOINTS:
+                raise rpc.RpcError(rpc.OUT_OF_RANGE, data={"message": f"unknown input {name!r}"})
+            if isinstance(lv, bool) or not isinstance(lv, int) or not 0 <= lv <= 100:
+                raise rpc.RpcError(rpc.OUT_OF_RANGE,
+                                   data={"message": f"{name} level must be an integer 0..100"})
+            clean[name] = lv
+        row = P.routing_row_from_block(self._read_block(ch))  # read-modify-write, like the app
+        pkt = P.build_routing_row(ch, row, clean)
+        new_row = bytes(pkt[6:35])
+        applied = {"ch": ch, "changes": clean, **serialize.routing_state(new_row)}
+        return self._write(params, pkt, applied)
+
+    def bridge_set(self, params: Params) -> Params:
+        on = p_bool(params, "on")
+        res = self._send_all(params, [P.build_link_reset(), P.build_bridge(on)], {"on": on})
+        return res
+
+    def preset_save(self, params: Params) -> Params:
+        slot = p_int(params, "slot")
+        return self._write(params, P.build_preset_save(slot), {"slot": slot})
+
+    def preset_recall(self, params: Params) -> Params:
+        slot = p_int(params, "slot")
+        return self._send_all(params, [P.build_preset_recall(slot), P.build_link_reset()],
+                              {"slot": slot})
+
+    def sensitivity_set(self, params: Params) -> Params:
+        level = p_enum(params, "level", tuple(serialize.SENSITIVITY))
+        code = serialize.SENSITIVITY[level]
+        return self._write(params, P.build_sensitivity(code), {"level": level, "code": code})
+
+    def noise_gate_measure(self, params: Params) -> Params:
+        res = self._write(params, P.build_noise_gate_get(), {})
+        res["threshold_db"] = (None if not res["sent"]
+                               else round(self._read_master().noise_gate_db, 3))
+        return res
+
+    def noise_gate_set_threshold(self, params: Params) -> Params:
+        db = p_num(params, "db")
+        lo, hi = NOISE_GATE_RANGE_DB
+        if not lo <= db <= hi:
+            raise rpc.RpcError(rpc.OUT_OF_RANGE,
+                               data={"message": f"noise gate threshold must be {lo}..{hi} dB"})
+        return self._write(params, P.build_noise_gate_set(db), {"db": db})
+
+    def noise_gate_set_enabled(self, params: Params) -> Params:
+        on = p_bool(params, "on")
+        return self._write(params, P.build_noise_gate_onoff(on), {"on": on})
+
+    @staticmethod
+    def _file_error(message: str) -> rpc.RpcError:
+        return rpc.RpcError(rpc.FILE_ERROR, data={"message": message})
+
+    def preset_export(self, params: Params) -> Params:
+        from octapro.commands.preset_io import channel_payload_to_dat_block, serialize_dat
+
+        path = params.get("path")
+        if not isinstance(path, str) or not Path(path).is_absolute():
+            raise self._file_error("path must be an absolute file path")
+        if not Path(path).parent.is_dir():
+            raise self._file_error(f"folder does not exist: {Path(path).parent}")
+        blocks = [channel_payload_to_dat_block(self._read_block(ch)) for ch in range(1, 11)]
+        data = serialize_dat(blocks)  # the file is written only after all ten reads worked
+        try:
+            Path(path).write_bytes(data)
+        except OSError as exc:
+            raise self._file_error(f"cannot write {path}: {exc.strerror or exc}") from exc
+        return {"path": path, "bytes": len(data), "channels": 10}
+
+    def preset_import(self, params: Params) -> Params:
+        from octapro.commands.preset_io import dat_channel_packets
+        from octapro.protocol.dat import parse_dat
+
+        path = params.get("path")
+        if not isinstance(path, str):
+            raise _bad("path", "missing")
+        p_bool(params, "dry_run", False)
+        try:
+            preset = parse_dat(Path(path), warn=warn_unknown)
+        except Exception as exc:  # missing, unreadable, wrong magic, too short
+            raise self._file_error(f"{Path(path).name}: {exc}") from exc
+        skipped: list[str] = []
+
+        class _Collect(logging.Handler):
+            def emit(self, record: logging.LogRecord) -> None:
+                skipped.append(record.getMessage())
+
+        handler, log = _Collect(), logging.getLogger("octapro.preset")
+        log.addHandler(handler)
+        try:
+            packets = [pkt for ch in preset.channels for _, pkt in dat_channel_packets(ch)]
+        finally:
+            log.removeHandler(handler)
+        digest = hashlib.sha256(b"".join(packets)).hexdigest()
+        res = self._send_all(params, list(packets), {}, progress_op="preset.import")
+        return {"sent": res["sent"], "packet_count": len(packets), "digest": digest,
+                "channels": [ch.index for ch in preset.channels], "skipped": skipped}
 
     # --- events.subscribe ---------------------------------------------------------------
 
