@@ -11,6 +11,7 @@ import { Store } from "./store";
 import { Writer } from "./writer";
 import { mountCar } from "./views/car";
 import type { Ctx, View } from "./views/ctx";
+import { mountDialogs } from "./views/dialogs/host";
 import { mountEqGraph } from "./views/eq-graph";
 import { mountEqSliders } from "./views/eq-sliders";
 import { mountEqTable } from "./views/eq-table";
@@ -58,6 +59,7 @@ async function start(): Promise<void> {
   const views: View[] = [
     mountTopbar(ctx), ...eqViews, mountRouteMatrix(ctx),
     mountMainStrip(ctx), mountStrips(ctx), mountLinkRow(ctx), mountCar(ctx),
+    mountDialogs(ctx),
     { update: (s) => eqSide.forEach((e) => e.classList.toggle("hidden-view", s.view === "route")) },
   ];
   let dumpTimer: ReturnType<typeof setTimeout> | null = null;

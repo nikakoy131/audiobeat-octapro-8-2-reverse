@@ -42,8 +42,8 @@ export function mountTopbar(ctx: Ctx): View {
     routeBtn,
     inactiveButton("option", element("option"), "Option"),
     inactiveButton("bridge", element("bridge"), "Bridge"),
-    inactiveButton("save", element("save"), "Save"),
-    inactiveButton("call", element("call"), "Call"),
+    button("save", element("save"), "Save", () => ctx.dispatch({ type: "open_dialog", kind: "save" })),
+    button("call", element("call"), "Call", () => ctx.dispatch({ type: "open_dialog", kind: "load" })),
   );
 
   return {
