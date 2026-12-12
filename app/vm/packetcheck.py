@@ -10,6 +10,10 @@ JSON understands:
 * ``builder_packets``: [{builder, args} | {helper: "solo_packets", args}] the packets the project's
   builders produce for these arguments appear in the log in this order (other packets such as
   keepalives and reads may be interleaved)
+  Feature 003 helpers (the packets the app sends for a dialog action): ``routing_rmw`` [ch,
+  {name: pct}] (read-modify-write against the emulator state rebuilt from the log's earlier OUT
+  packets), ``bridge_set`` [on], ``preset_recall_seq`` [slot], ``dat_import`` [file relative to
+  the run folder]
 * ``count_cmd``: [{cmd, addr, selector?, max, window_ms?}] at most ``max`` matching packets in
   total, or in any ``window_ms`` window when given (rate limit of coalesced drags)
 * ``read_blocks``: {channels: [..], min_rounds}: every listed channel (0 = master) is read at least
@@ -94,34 +98,82 @@ def _exp_last_eq(pkts: list[bytes], e: dict) -> dict:
     return {"name": name, "ok": not errs, "detail": detail}
 
 
-def _expected_packets(spec: dict[str, Any]) -> list[bytes]:
-    """The packets one builder_packets item stands for (built with the project's code)."""
+def _pad(b: bytes | bytearray) -> bytes:
+    return bytes(b).ljust(256, b"\x00")
+
+
+def _seed_state() -> Any:
+    from octapro.transport.amp_state import AmpState, load_fixture
+
+    return AmpState.from_fixture(load_fixture())
+
+
+def _rmw_packet(state: Any, ch: int, changes: dict[str, int]) -> bytes:
+    from octapro.protocol import packet as P
+
+    ip = P.InPacket(state.serve(bytes(P.build_read_channel(ch))))
+    row = P.routing_row_from_block(ip.data[: ip.data_len])
+    return _pad(P.build_routing_row(ch, row, changes))
+
+
+Want = tuple[str, Any]  # (label, bytes | callable(state) -> bytes)
+
+
+def _expected_packets(spec: dict[str, Any], run_dir: Path | None = None) -> list[Want]:
+    """The packets one builder_packets item stands for (built with the project's code).
+
+    Items are bytes, or a callable taking the emulator state rebuilt from the packets that came
+    earlier in the log (routing read-modify-write).
+    """
     from octapro.commands import write as W
     from octapro.protocol import packet as P
 
     args = spec.get("args", [])
+    label = spec.get("builder") or spec.get("helper") or "?"
+    if spec.get("helper") == "routing_rmw":
+        ch, changes = args
+        return [(f"{label}{tuple(args)}", lambda st, ch=ch, changes=changes: _rmw_packet(st, ch, changes))]
+    if spec.get("helper") == "bridge_set":
+        return [(label, _pad(P.build_link_reset())), (label, _pad(P.build_bridge(args[0])))]
+    if spec.get("helper") == "preset_recall_seq":
+        return [(label, _pad(P.build_preset_recall(args[0]))), (label, _pad(P.build_link_reset()))]
+    if spec.get("helper") == "dat_import":
+        from octapro.commands.preset_io import dat_channel_packets
+        from octapro.protocol.dat import parse_dat
+
+        if run_dir is None:
+            raise ValueError("dat_import needs the run folder")
+        preset = parse_dat(run_dir / args[0])
+        return [(f"{label}[{i}]", _pad(p)) for i, p in enumerate(
+            pkt for ch in preset.channels for _, pkt in dat_channel_packets(ch))]
     if "helper" in spec:
         fn = getattr(W, spec["helper"])
-        return [bytes(p).ljust(256, b"\x00") for _, p in fn(*args)]
+        return [(f"{label}{tuple(args)}", _pad(p)) for _, p in fn(*args)]
     fn = getattr(P, spec["builder"])
-    return [bytes(fn(*args)).ljust(256, b"\x00")]
+    return [(f"{label}{tuple(args)}", _pad(fn(*args)))]
 
 
-def _exp_builder_packets(pkts: list[bytes], specs: list[dict]) -> dict:
+def _exp_builder_packets(pkts: list[bytes], specs: list[dict], run_dir: Path | None = None) -> dict:
     name = "builder_packets"
-    wanted: list[tuple[str, bytes]] = []
+    wanted: list[Want] = []
     for sp in specs:
         label = sp.get("builder") or sp.get("helper")
         try:
-            wanted += [(f"{label}{tuple(sp.get('args', []))}", p) for p in _expected_packets(sp)]
-        except Exception as exc:  # unknown builder, bad arguments
+            wanted += _expected_packets(sp, run_dir)
+        except Exception as exc:  # unknown builder, bad arguments, missing file
             return {"name": name, "ok": False, "detail": f"{label}: {type(exc).__name__}: {exc}"}
+    state = _seed_state()  # follows the log so a routing row is built from what the amp then held
     pos = 0
     for label, want in wanted:
-        while pos < len(pkts) and pkts[pos] != want:
+        while pos < len(pkts):
+            cand = want(state) if callable(want) else want
+            if pkts[pos] == cand:
+                break
+            state.apply(pkts[pos])
             pos += 1
         if pos == len(pkts):
             return {"name": name, "ok": False, "detail": f"not found in order: {label}"}
+        state.apply(pkts[pos])
         pos += 1
     return {"name": name, "ok": True, "detail": f"{len(wanted)} packet(s) found in order"}
 
@@ -160,7 +212,7 @@ def _exp_read_blocks(pkts: list[bytes], e: dict) -> dict:
             "detail": ("too few reads: " + ", ".join(short)) if short else "every channel read"}
 
 
-def analyse(text: str, expect: dict[str, Any]) -> dict[str, Any]:
+def analyse(text: str, expect: dict[str, Any], run_dir: Path | None = None) -> dict[str, Any]:
     entries = parse_log(text)
     pkts = [e["pkt"] for e in entries if e["kind"] == "packet"]
     counts = {"match": 0, "match_star": 0, "mismatch": 0, "no_builder": 0}
@@ -189,7 +241,7 @@ def analyse(text: str, expect: dict[str, Any]) -> dict[str, Any]:
                      + (f" sel 0x{sel:02x}" if sel is not None else ""), "ok": not hits,
                      "detail": f"{len(hits)} packet(s)"})
     if expect.get("builder_packets"):
-        exps.append(_exp_builder_packets(pkts, expect["builder_packets"]))
+        exps.append(_exp_builder_packets(pkts, expect["builder_packets"], run_dir))
     for c in expect.get("count_cmd", []):
         exps.append(_exp_count_cmd(entries, c))
     if expect.get("read_blocks"):

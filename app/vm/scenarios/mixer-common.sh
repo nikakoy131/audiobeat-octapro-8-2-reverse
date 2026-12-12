@@ -71,6 +71,9 @@ type_into() {
   WAIT=0.8 "$ACT" "$1" "$2" -- key Return
 }
 
+# copy_back <guest-file> <name> : keep a file the app wrote (e.g. an exported .dat) in the run dir
+copy_back() { cp "$1" "$RUN/$2" 2>/dev/null; }
+
 # pick <label> <shot> <dropdown-id> <item-index> : open a drop-down, click entry <index> (0-based);
 # entries are 18 px high and start right below the head (theme.css .dd-item)
 pick() {

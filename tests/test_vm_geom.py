@@ -119,3 +119,44 @@ def test_bottom_and_arrow_commands():
     assert cx - lx > 12 and rx - cx > 12
     lx2, _ = geom.arrow(250, 3, 20.0, "left")  # very narrow band: clamped to 12 px
     assert cx - lx2 == 12
+
+
+def _mid(r):
+    return r["x"] + r["w"] // 2, r["y"] + r["h"] // 2
+
+
+def test_dialog_ids_resolve_to_layout_rects():
+    els = LAYOUT["elements"]
+    for eid in ("dlg_sensitivity", "dlg_save_close", "ps_m3", "rt_rst"):
+        assert geom.element(eid) == _mid(els[eid])
+
+
+def test_rtcell_centres_follow_pitch():
+    els = LAYOUT["elements"]
+    assert geom.rtcell(1, 1) == _mid(els["rt_cell_1_1"])
+    assert geom.rtcell(10, 14) == _mid(els["rt_cell_10_14"])
+    x, y = geom.rtcell(4, 6)
+    rep = LAYOUT["repeat"]
+    x1, y1 = geom.rtcell(1, 1)
+    assert (x - x1, y - y1) == (5 * rep["rt_col_pitch"], 3 * rep["rt_row_pitch"])
+
+
+@pytest.mark.parametrize("ch,col", [(0, 1), (11, 1), (1, 0), (1, 15)])
+def test_rtcell_range(ch, col):
+    with pytest.raises(ValueError):
+        geom.rtcell(ch, col)
+
+
+def test_psbtn_slots():
+    els = LAYOUT["elements"]
+    assert geom.psbtn(1) == _mid(els["ps_m1"])
+    assert geom.psbtn(6) == _mid(els["ps_m6"])
+    with pytest.raises(ValueError):
+        geom.psbtn(7)
+
+
+def test_cli_rtcell_psbtn(capsys):
+    assert geom.main(["rtcell", "--ch", "1", "--col", "1"]) == 0
+    assert capsys.readouterr().out.split() == [str(v) for v in geom.rtcell(1, 1)]
+    assert geom.main(["psbtn", "--slot", "2"]) == 0
+    assert geom.main(["psbtn", "--slot", "9"]) == 2
