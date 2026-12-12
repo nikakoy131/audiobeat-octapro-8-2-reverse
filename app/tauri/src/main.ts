@@ -15,6 +15,7 @@ import { mountEqGraph } from "./views/eq-graph";
 import { mountEqSliders } from "./views/eq-sliders";
 import { mountEqTable } from "./views/eq-table";
 import { mountLinkRow } from "./views/link-row";
+import { mountRouteMatrix } from "./views/route-matrix";
 import { mountMainStrip } from "./views/main-strip";
 import { mountStrips } from "./views/strips";
 import { mountTopbar } from "./views/topbar";
@@ -44,9 +45,20 @@ async function start(): Promise<void> {
     store.dispatch, (text) => store.dispatch({ type: "status", text }),
   );
   const ctx: Ctx = { dispatch: store.dispatch, toggleConnection: () => void conn.userToggle(), root };
+  // the matrix replaces the EQ graph, table, sliders and filter panels while the Route view shows
+  const eqSide: Element[] = ["eq_panel", "hpf_panel", "lpf_panel"]
+    .map((id) => root.querySelector(`[data-layout="${id}"]`)).filter((e): e is Element => e !== null);
+  const collect = (mk: (c: Ctx) => View): View => {
+    const before = new Set(Array.from(root.children));
+    const v = mk(ctx);
+    for (const c of Array.from(root.children)) if (!before.has(c)) eqSide.push(c);
+    return v;
+  };
+  const eqViews = [mountEqGraph, mountEqTable, mountEqSliders, mountXover].map(collect);
   const views: View[] = [
-    mountTopbar(ctx), mountEqGraph(ctx), mountEqTable(ctx), mountEqSliders(ctx), mountXover(ctx),
+    mountTopbar(ctx), ...eqViews, mountRouteMatrix(ctx),
     mountMainStrip(ctx), mountStrips(ctx), mountLinkRow(ctx), mountCar(ctx),
+    { update: (s) => eqSide.forEach((e) => e.classList.toggle("hidden-view", s.view === "route")) },
   ];
   let dumpTimer: ReturnType<typeof setTimeout> | null = null;
   const scheduleDump = (): void => {

@@ -44,11 +44,11 @@ describe("top bar", () => {
     (q(m, "hi_select").querySelectorAll(".dd-item")[1] as HTMLElement).click();
     expect(m.sent.at(-1)).toEqual({ type: "set_high_source", source: "usb_disk" });
   });
-  it("Route, Option, Bridge, Save and Call send nothing", () => {
+  it("Option, Bridge, Save and Call send nothing", () => {
     const m = mount(mountTopbar);
     connected(m);
     const before = m.sent.length;
-    for (const id of ["route", "option", "bridge", "save", "call"]) {
+    for (const id of ["option", "bridge", "save", "call"]) {
       q(m, id).click();
       expect(q(m, id).classList.contains("inactive")).toBe(true);
     }
