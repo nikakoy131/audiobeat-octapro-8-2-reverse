@@ -18,10 +18,11 @@ def test_dialog_plugin_is_declared_in_cargo_and_npm():
     assert "tauri_plugin_dialog::init()" in main
 
 
-def test_only_event_and_save_open_permissions():
+def test_only_event_save_open_and_documents_folder_permissions():
     perms = set(json.loads(CAP.read_text())["permissions"])
     assert perms == {"core:event:allow-listen", "core:event:allow-unlisten",
-                     "dialog:allow-save", "dialog:allow-open"}
+                     "dialog:allow-save", "dialog:allow-open",
+                     "core:path:allow-resolve-directory"}
 
 
 def test_no_fs_or_shell_permission_anywhere():

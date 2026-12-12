@@ -89,7 +89,8 @@ fn write_drop(state: tauri::State<'_, Shell>) -> Result<(), String> {
 /// Start-up settings from the environment (`OCTAPRO_TRANSPORT`, default usb).
 #[tauri::command]
 fn app_config() -> Value {
-    json!({"transport": std::env::var("OCTAPRO_TRANSPORT").unwrap_or_else(|_| "usb".into())})
+    json!({"transport": std::env::var("OCTAPRO_TRANSPORT").unwrap_or_else(|_| "usb".into()),
+           "version": env!("CARGO_PKG_VERSION")})
 }
 
 /// Write the layout dump (window-relative element rectangles and displayed values) to the file

@@ -4,6 +4,7 @@ import "./theme.css";
 import { Connection } from "./connection";
 import { appConfig, call, layoutDump, onEvent, writeCoalesced, writeDrop, writeFlush } from "./engine";
 import { el } from "./dom";
+import { pickOpen, pickSave } from "./files";
 import { collectDump } from "./layout-dump";
 import { element } from "./layout";
 import { metrics } from "./metrics";
@@ -36,13 +37,13 @@ function build(): HTMLElement {
 async function start(): Promise<void> {
   const root = build();
   const store = new Store();
-  const cfg = await appConfig().catch(() => ({ transport: "usb" }));
+  const cfg = await appConfig().catch(() => ({ transport: "usb" } as { transport: string; version?: string }));
   const conn = new Connection({
     call: (m, p) => call(m, p), drop: writeDrop, dispatch: store.dispatch, getState: () => store.state,
     transport: () => cfg.transport,
   });
   const writer = new Writer(
-    { call: (m, p) => call(m, p), coalesced: writeCoalesced, flush: writeFlush },
+    { call: (m, p) => call(m, p), coalesced: writeCoalesced, flush: writeFlush, pickSave, pickOpen },
     store.dispatch, (text) => store.dispatch({ type: "status", text }),
   );
   const ctx: Ctx = { dispatch: store.dispatch, toggleConnection: () => void conn.userToggle(), root };
@@ -85,6 +86,7 @@ async function start(): Promise<void> {
     render(after);
     void writer.handle(a, before, after);
   });
+  if (cfg.version) store.dispatch({ type: "app_info", app_version: cfg.version });
   await onEvent((e) => void conn.onEvent(e));
   // The shell starts the engine on a thread: ask until it answers, then check the API version.
   for (;;) {
