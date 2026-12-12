@@ -23,6 +23,9 @@ def normalise(line: str) -> str:
     return json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
 
 
+TMP = "<TMP>"  # placeholder for a per-test temporary folder in golden files that touch files
+
+
 def run_engine(requests: list[str]) -> list[str]:
     proc = subprocess.run(
         [sys.executable, "-m", "octapro.engine"],
@@ -43,9 +46,10 @@ def split(path: Path) -> tuple[list[str], list[str]]:
 
 
 @pytest.mark.parametrize("path", FILES, ids=lambda p: p.stem)
-def test_golden(path: Path) -> None:
+def test_golden(path: Path, tmp_path: Path) -> None:
     reqs, expected = split(path)
-    actual = run_engine(reqs)
+    folder = tmp_path.as_posix()
+    actual = [a.replace(folder, TMP) for a in run_engine([r.replace(TMP, folder) for r in reqs])]
     if os.environ.get("OCTAPRO_REGEN_GOLDEN"):
         path.write_text("".join(f"> {r}\n" for r in reqs) + "".join(f"< {a}\n" for a in actual))
         return
@@ -56,4 +60,5 @@ def test_golden(path: Path) -> None:
 def test_golden_files_present() -> None:
     assert {p.stem for p in FILES} == {
         "hello_connect_read", "eq_writes", "errors", "events",
-        "mixer_writes", "mixer_solo", "mixer_errors", "mixer_read_all"}
+        "mixer_writes", "mixer_solo", "mixer_errors", "mixer_read_all",
+        "dialogs_writes", "dialogs_presets", "dialogs_files", "dialogs_errors"}

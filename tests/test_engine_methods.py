@@ -65,6 +65,10 @@ def test_hello_lists_all_contract_methods(h):
         # feature 002 (main mixer window)
         "channel.read_all", "channel.set_delay", "channel.set_speaker_type", "channel.solo",
         "master.set_mute", "source.set_low", "source.set_high", "link.set", "delay.set_unit",
+        # feature 003 (dialogs)
+        "routing.set", "bridge.set", "preset.save", "preset.recall", "preset.export",
+        "preset.import", "sensitivity.set", "noise_gate.measure", "noise_gate.set_threshold",
+        "noise_gate.set_enabled",
     }
     assert set(res["methods"]) == expected
     assert {"usb", "hid", "fake"} <= set(res["transports"])
