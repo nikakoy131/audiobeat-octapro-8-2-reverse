@@ -113,7 +113,7 @@ input.box { font-size: 10px; }
 .dlg-field { position: absolute; background: #00111f; border: 1px solid #c8d0d8; color: #fff; text-align: center; font: inherit; font-size: 13px; padding: 0; outline: none; }
 .dlg-onoff { position: absolute; background: #333; color: #fff; font-size: 11px; text-align: center; line-height: 17px; cursor: pointer; }
 .menu { background: var(--menu-bg); border: 1px solid #3a3a3a; }
-.menu-wrap { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.menu-wrap { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 45; }
 .menu-item { color: #fff; font-size: 12px; line-height: 22px; padding-left: 26px; position: absolute; cursor: pointer; white-space: nowrap; }
 .menu-item.hover { background: var(--menu-hover); }
 .menu-item.disabled { opacity: 0.6; cursor: default; }
