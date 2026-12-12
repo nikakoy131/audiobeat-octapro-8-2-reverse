@@ -29,7 +29,16 @@
    "#f2872e",
    "#9acd32",
    "#00d0e0"
-  ]
+  ],
+  "dialog_title": "#003467",
+  "dialog_body": "#757575",
+  "dialog_text": "#dfe3e8",
+  "menu_bg": "#757575",
+  "menu_hover": "#1997ff",
+  "route_bg": "#00253b",
+  "route_row_alt": "#0b2f44",
+  "route_left": "#f08a3c",
+  "route_right": "#3aa0ff"
  },
  "elements": {
   "logo": {
@@ -66,7 +75,12 @@
     "y": 2,
     "w": 124,
     "h": 21
-   }
+   },
+   "baselines": [
+    "connected",
+    "disconnected",
+    "route"
+   ]
   },
   "connect": {
    "x": 210,
@@ -174,7 +188,13 @@
     "y": 28,
     "w": 72,
     "h": 23
-   }
+   },
+   "baselines": [
+    "connected",
+    "disconnected",
+    "option_menu",
+    "language"
+   ]
   },
   "bridge": {
    "x": 1018,
@@ -1195,12 +1215,912 @@
     "w": 39,
     "h": 16
    }
+  },
+  "route_panel": {
+   "x": 8,
+   "y": 57,
+   "w": 1184,
+   "h": 401,
+   "ref": {
+    "x": 8,
+    "y": 57,
+    "w": 1184,
+    "h": 401
+   },
+   "baselines": [
+    "route"
+   ]
+  },
+  "rt_hdr_1": {
+   "x": 17,
+   "y": 92,
+   "w": 77,
+   "h": 16,
+   "ref": {
+    "x": 17,
+    "y": 92,
+    "w": 77,
+    "h": 16
+   },
+   "baselines": [
+    "route"
+   ]
+  },
+  "rt_hdr_14": {
+   "x": 1031,
+   "y": 92,
+   "w": 77,
+   "h": 16,
+   "ref": {
+    "x": 1031,
+    "y": 92,
+    "w": 77,
+    "h": 16
+   },
+   "baselines": [
+    "route"
+   ]
+  },
+  "rt_row_1": {
+   "x": 1118,
+   "y": 120,
+   "w": 52,
+   "h": 18,
+   "ref": {
+    "x": 1118,
+    "y": 120,
+    "w": 52,
+    "h": 18
+   },
+   "baselines": [
+    "route"
+   ]
+  },
+  "rt_row_10": {
+   "x": 1118,
+   "y": 426,
+   "w": 52,
+   "h": 18,
+   "ref": {
+    "x": 1118,
+    "y": 426,
+    "w": 52,
+    "h": 18
+   },
+   "baselines": [
+    "route"
+   ]
+  },
+  "rt_cell_1_1": {
+   "x": 17,
+   "y": 113,
+   "w": 77,
+   "h": 33,
+   "ref": {
+    "x": 17,
+    "y": 113,
+    "w": 77,
+    "h": 33
+   },
+   "baselines": [
+    "route"
+   ]
+  },
+  "rt_cell_10_14": {
+   "x": 1031,
+   "y": 419,
+   "w": 77,
+   "h": 33,
+   "ref": {
+    "x": 1031,
+    "y": 419,
+    "w": 77,
+    "h": 33
+   },
+   "baselines": [
+    "route"
+   ]
+  },
+  "rt_rst": {
+   "x": 1118,
+   "y": 84,
+   "w": 36,
+   "h": 23,
+   "ref": {
+    "x": 1118,
+    "y": 84,
+    "w": 36,
+    "h": 23
+   },
+   "baselines": [
+    "route"
+   ]
+  },
+  "opt_menu": {
+   "x": 936,
+   "y": 53,
+   "w": 178,
+   "h": 132,
+   "ref": {
+    "x": 936,
+    "y": 53,
+    "w": 178,
+    "h": 132
+   },
+   "baselines": [
+    "option_menu",
+    "language"
+   ]
+  },
+  "opt_item_1": {
+   "x": 936,
+   "y": 53,
+   "w": 178,
+   "h": 22,
+   "ref": {
+    "x": 936,
+    "y": 53,
+    "w": 178,
+    "h": 22
+   },
+   "baselines": [
+    "option_menu",
+    "language"
+   ]
+  },
+  "opt_item_2": {
+   "x": 936,
+   "y": 75,
+   "w": 178,
+   "h": 22,
+   "ref": {
+    "x": 936,
+    "y": 75,
+    "w": 178,
+    "h": 22
+   },
+   "baselines": [
+    "option_menu",
+    "language"
+   ]
+  },
+  "opt_item_3": {
+   "x": 936,
+   "y": 97,
+   "w": 178,
+   "h": 22,
+   "ref": {
+    "x": 936,
+    "y": 97,
+    "w": 178,
+    "h": 22
+   },
+   "baselines": [
+    "option_menu",
+    "language"
+   ]
+  },
+  "opt_item_4": {
+   "x": 936,
+   "y": 119,
+   "w": 178,
+   "h": 22,
+   "ref": {
+    "x": 936,
+    "y": 119,
+    "w": 178,
+    "h": 22
+   },
+   "baselines": [
+    "option_menu",
+    "language"
+   ]
+  },
+  "opt_item_5": {
+   "x": 936,
+   "y": 141,
+   "w": 178,
+   "h": 22,
+   "ref": {
+    "x": 936,
+    "y": 141,
+    "w": 178,
+    "h": 22
+   },
+   "baselines": [
+    "option_menu",
+    "language"
+   ]
+  },
+  "opt_item_6": {
+   "x": 936,
+   "y": 163,
+   "w": 178,
+   "h": 22,
+   "ref": {
+    "x": 936,
+    "y": 163,
+    "w": 178,
+    "h": 22
+   },
+   "baselines": [
+    "option_menu",
+    "language"
+   ]
+  },
+  "opt_lang_menu": {
+   "x": 810,
+   "y": 54,
+   "w": 126,
+   "h": 44,
+   "ref": {
+    "x": 1112,
+    "y": 54,
+    "w": 126,
+    "h": 44
+   },
+   "baselines": [
+    "language"
+   ]
+  },
+  "opt_lang_1": {
+   "x": 810,
+   "y": 54,
+   "w": 126,
+   "h": 22,
+   "ref": {
+    "x": 1112,
+    "y": 54,
+    "w": 126,
+    "h": 22
+   },
+   "baselines": [
+    "language"
+   ]
+  },
+  "opt_lang_2": {
+   "x": 810,
+   "y": 76,
+   "w": 126,
+   "h": 22,
+   "ref": {
+    "x": 1112,
+    "y": 76,
+    "w": 126,
+    "h": 22
+   },
+   "baselines": [
+    "language"
+   ]
+  },
+  "dlg_sensitivity": {
+   "x": 450,
+   "y": 220,
+   "w": 280,
+   "h": 180,
+   "ref": {
+    "x": 450,
+    "y": 220,
+    "w": 280,
+    "h": 180
+   },
+   "baselines": [
+    "sensitivity"
+   ]
+  },
+  "dlg_sensitivity_title": {
+   "x": 450,
+   "y": 220,
+   "w": 280,
+   "h": 37,
+   "ref": {
+    "x": 450,
+    "y": 220,
+    "w": 280,
+    "h": 37
+   },
+   "baselines": [
+    "sensitivity"
+   ]
+  },
+  "dlg_sensitivity_close": {
+   "x": 694,
+   "y": 229,
+   "w": 20,
+   "h": 20,
+   "ref": {
+    "x": 694,
+    "y": 229,
+    "w": 20,
+    "h": 20
+   },
+   "baselines": [
+    "sensitivity"
+   ]
+  },
+  "dlg_noise_gate": {
+   "x": 433,
+   "y": 220,
+   "w": 315,
+   "h": 180,
+   "ref": {
+    "x": 433,
+    "y": 220,
+    "w": 315,
+    "h": 180
+   },
+   "baselines": [
+    "noise_gate"
+   ]
+  },
+  "dlg_noise_gate_title": {
+   "x": 433,
+   "y": 220,
+   "w": 315,
+   "h": 37,
+   "ref": {
+    "x": 433,
+    "y": 220,
+    "w": 315,
+    "h": 37
+   },
+   "baselines": [
+    "noise_gate"
+   ]
+  },
+  "dlg_noise_gate_close": {
+   "x": 712,
+   "y": 229,
+   "w": 20,
+   "h": 20,
+   "ref": {
+    "x": 712,
+    "y": 229,
+    "w": 20,
+    "h": 20
+   },
+   "baselines": [
+    "noise_gate"
+   ]
+  },
+  "dlg_fw_version": {
+   "x": 412,
+   "y": 220,
+   "w": 357,
+   "h": 180,
+   "ref": {
+    "x": 412,
+    "y": 220,
+    "w": 357,
+    "h": 180
+   },
+   "baselines": [
+    "fw_version"
+   ]
+  },
+  "dlg_fw_version_title": {
+   "x": 412,
+   "y": 220,
+   "w": 357,
+   "h": 37,
+   "ref": {
+    "x": 412,
+    "y": 220,
+    "w": 357,
+    "h": 37
+   },
+   "baselines": [
+    "fw_version"
+   ]
+  },
+  "dlg_fw_version_close": {
+   "x": 733,
+   "y": 229,
+   "w": 20,
+   "h": 20,
+   "ref": {
+    "x": 733,
+    "y": 229,
+    "w": 20,
+    "h": 20
+   },
+   "baselines": [
+    "fw_version"
+   ]
+  },
+  "dlg_sw_version": {
+   "x": 433,
+   "y": 220,
+   "w": 315,
+   "h": 180,
+   "ref": {
+    "x": 433,
+    "y": 220,
+    "w": 315,
+    "h": 180
+   },
+   "baselines": [
+    "sw_version"
+   ]
+  },
+  "dlg_sw_version_title": {
+   "x": 433,
+   "y": 220,
+   "w": 315,
+   "h": 37,
+   "ref": {
+    "x": 433,
+    "y": 220,
+    "w": 315,
+    "h": 37
+   },
+   "baselines": [
+    "sw_version"
+   ]
+  },
+  "dlg_sw_version_close": {
+   "x": 712,
+   "y": 229,
+   "w": 20,
+   "h": 20,
+   "ref": {
+    "x": 712,
+    "y": 229,
+    "w": 20,
+    "h": 20
+   },
+   "baselines": [
+    "sw_version"
+   ]
+  },
+  "dlg_bridge": {
+   "x": 284,
+   "y": 194,
+   "w": 613,
+   "h": 232,
+   "ref": {
+    "x": 284,
+    "y": 194,
+    "w": 613,
+    "h": 232
+   },
+   "baselines": [
+    "bridge"
+   ]
+  },
+  "dlg_bridge_title": {
+   "x": 284,
+   "y": 194,
+   "w": 613,
+   "h": 37,
+   "ref": {
+    "x": 284,
+    "y": 194,
+    "w": 613,
+    "h": 37
+   },
+   "baselines": [
+    "bridge"
+   ]
+  },
+  "dlg_bridge_close": {
+   "x": 861,
+   "y": 203,
+   "w": 20,
+   "h": 20,
+   "ref": {
+    "x": 861,
+    "y": 203,
+    "w": 20,
+    "h": 20
+   },
+   "baselines": [
+    "bridge"
+   ]
+  },
+  "dlg_save": {
+   "x": 411,
+   "y": 195,
+   "w": 359,
+   "h": 232,
+   "ref": {
+    "x": 411,
+    "y": 195,
+    "w": 359,
+    "h": 232
+   },
+   "baselines": [
+    "save"
+   ]
+  },
+  "dlg_save_title": {
+   "x": 411,
+   "y": 195,
+   "w": 359,
+   "h": 37,
+   "ref": {
+    "x": 411,
+    "y": 195,
+    "w": 359,
+    "h": 37
+   },
+   "baselines": [
+    "save"
+   ]
+  },
+  "dlg_save_close": {
+   "x": 734,
+   "y": 204,
+   "w": 20,
+   "h": 20,
+   "ref": {
+    "x": 734,
+    "y": 204,
+    "w": 20,
+    "h": 20
+   },
+   "baselines": [
+    "save"
+   ]
+  },
+  "dlg_load": {
+   "x": 411,
+   "y": 195,
+   "w": 359,
+   "h": 232,
+   "ref": {
+    "x": 411,
+    "y": 195,
+    "w": 359,
+    "h": 232
+   },
+   "baselines": [
+    "load"
+   ]
+  },
+  "dlg_load_title": {
+   "x": 411,
+   "y": 195,
+   "w": 359,
+   "h": 37,
+   "ref": {
+    "x": 411,
+    "y": 195,
+    "w": 359,
+    "h": 37
+   },
+   "baselines": [
+    "load"
+   ]
+  },
+  "dlg_load_close": {
+   "x": 734,
+   "y": 204,
+   "w": 20,
+   "h": 20,
+   "ref": {
+    "x": 734,
+    "y": 204,
+    "w": 20,
+    "h": 20
+   },
+   "baselines": [
+    "load"
+   ]
+  },
+  "sens_box_1": {
+   "x": 506,
+   "y": 258,
+   "w": 14,
+   "h": 14,
+   "ref": {
+    "x": 506,
+    "y": 258,
+    "w": 14,
+    "h": 14
+   },
+   "baselines": [
+    "sensitivity"
+   ]
+  },
+  "sens_box_2": {
+   "x": 506,
+   "y": 308,
+   "w": 14,
+   "h": 14,
+   "ref": {
+    "x": 506,
+    "y": 308,
+    "w": 14,
+    "h": 14
+   },
+   "baselines": [
+    "sensitivity"
+   ]
+  },
+  "sens_box_3": {
+   "x": 506,
+   "y": 358,
+   "w": 14,
+   "h": 14,
+   "ref": {
+    "x": 506,
+    "y": 358,
+    "w": 14,
+    "h": 14
+   },
+   "baselines": [
+    "sensitivity"
+   ]
+  },
+  "ng_onoff": {
+   "x": 612,
+   "y": 307,
+   "w": 43,
+   "h": 17,
+   "ref": {
+    "x": 612,
+    "y": 307,
+    "w": 43,
+    "h": 17
+   },
+   "baselines": [
+    "noise_gate"
+   ]
+  },
+  "ng_field": {
+   "x": 465,
+   "y": 340,
+   "w": 101,
+   "h": 25,
+   "ref": {
+    "x": 465,
+    "y": 340,
+    "w": 101,
+    "h": 25
+   },
+   "baselines": [
+    "noise_gate"
+   ]
+  },
+  "ng_get": {
+   "x": 577,
+   "y": 340,
+   "w": 63,
+   "h": 25,
+   "ref": {
+    "x": 577,
+    "y": 340,
+    "w": 63,
+    "h": 25
+   },
+   "baselines": [
+    "noise_gate"
+   ]
+  },
+  "ng_set": {
+   "x": 652,
+   "y": 340,
+   "w": 73,
+   "h": 25,
+   "ref": {
+    "x": 652,
+    "y": 340,
+    "w": 73,
+    "h": 25
+   },
+   "baselines": [
+    "noise_gate"
+   ]
+  },
+  "fw_text": {
+   "x": 428,
+   "y": 285,
+   "w": 325,
+   "h": 60,
+   "ref": {
+    "x": 428,
+    "y": 285,
+    "w": 325,
+    "h": 60
+   },
+   "baselines": [
+    "fw_version"
+   ]
+  },
+  "sw_text": {
+   "x": 449,
+   "y": 285,
+   "w": 283,
+   "h": 60,
+   "ref": {
+    "x": 449,
+    "y": 285,
+    "w": 283,
+    "h": 60
+   },
+   "baselines": [
+    "sw_version"
+   ]
+  },
+  "br_box": {
+   "x": 529,
+   "y": 300,
+   "w": 19,
+   "h": 19,
+   "ref": {
+    "x": 529,
+    "y": 300,
+    "w": 19,
+    "h": 19
+   },
+   "baselines": [
+    "bridge"
+   ]
+  },
+  "br_ok": {
+   "x": 484,
+   "y": 362,
+   "w": 61,
+   "h": 19,
+   "ref": {
+    "x": 484,
+    "y": 362,
+    "w": 61,
+    "h": 19
+   },
+   "baselines": [
+    "bridge"
+   ]
+  },
+  "br_cancel": {
+   "x": 635,
+   "y": 362,
+   "w": 61,
+   "h": 19,
+   "ref": {
+    "x": 635,
+    "y": 362,
+    "w": 61,
+    "h": 19
+   },
+   "baselines": [
+    "bridge"
+   ]
+  },
+  "ps_m1": {
+   "x": 437,
+   "y": 273,
+   "w": 89,
+   "h": 27,
+   "ref": {
+    "x": 437,
+    "y": 273,
+    "w": 89,
+    "h": 27
+   },
+   "baselines": [
+    "save",
+    "load"
+   ]
+  },
+  "ps_m2": {
+   "x": 545,
+   "y": 273,
+   "w": 89,
+   "h": 27,
+   "ref": {
+    "x": 545,
+    "y": 273,
+    "w": 89,
+    "h": 27
+   },
+   "baselines": [
+    "save",
+    "load"
+   ]
+  },
+  "ps_m3": {
+   "x": 652,
+   "y": 273,
+   "w": 89,
+   "h": 27,
+   "ref": {
+    "x": 652,
+    "y": 273,
+    "w": 89,
+    "h": 27
+   },
+   "baselines": [
+    "save",
+    "load"
+   ]
+  },
+  "ps_m4": {
+   "x": 437,
+   "y": 310,
+   "w": 89,
+   "h": 27,
+   "ref": {
+    "x": 437,
+    "y": 310,
+    "w": 89,
+    "h": 27
+   },
+   "baselines": [
+    "save",
+    "load"
+   ]
+  },
+  "ps_m5": {
+   "x": 545,
+   "y": 310,
+   "w": 89,
+   "h": 27,
+   "ref": {
+    "x": 545,
+    "y": 310,
+    "w": 89,
+    "h": 27
+   },
+   "baselines": [
+    "save",
+    "load"
+   ]
+  },
+  "ps_m6": {
+   "x": 652,
+   "y": 310,
+   "w": 89,
+   "h": 27,
+   "ref": {
+    "x": 652,
+    "y": 310,
+    "w": 89,
+    "h": 27
+   },
+   "baselines": [
+    "save",
+    "load"
+   ]
+  },
+  "ps_export": {
+   "x": 641,
+   "y": 367,
+   "w": 97,
+   "h": 35,
+   "ref": {
+    "x": 641,
+    "y": 367,
+    "w": 97,
+    "h": 35
+   },
+   "baselines": [
+    "save"
+   ]
+  },
+  "ps_import": {
+   "x": 641,
+   "y": 367,
+   "w": 97,
+   "h": 35,
+   "ref": {
+    "x": 641,
+    "y": 367,
+    "w": 97,
+    "h": 35
+   },
+   "baselines": [
+    "load"
+   ]
   }
  },
  "repeat": {
   "strip_pitch": 88,
   "eq_col_pitch": 31,
-  "ch_list_pitch": 16
+  "ch_list_pitch": 16,
+  "rt_col_pitch": 78,
+  "rt_row_pitch": 34
  },
  "plot": {
   "x0": 47,
@@ -1454,6 +2374,26 @@
   {
    "id": "plot",
    "reason": "H/L corner-frequency badges sit in a boxed badge at the bottom of the plot instead of the original's bare letter under the 0 dB line, where it collides with band numerals (rectangle still equals the reference)"
+  },
+  {
+   "id": "opt_lang_menu",
+   "reason": "the language sub-menu opens to the left of the menu: our window has no room to the right (the original's native pop-up leaves the window)"
+  },
+  {
+   "id": "opt_lang_1",
+   "reason": "same as opt_lang_menu"
+  },
+  {
+   "id": "opt_lang_2",
+   "reason": "same as opt_lang_menu"
+  },
+  {
+   "id": "dlg_fw_version",
+   "reason": "firmware text is shown in full inside the frame (the original clips long banners)"
+  },
+  {
+   "id": "dlg_sw_version",
+   "reason": "our own wording: app version plus engine version instead of the vendor version string"
   }
  ],
  "fidelity": {
@@ -1464,7 +2404,129 @@
   },
   "baselines": {
    "connected": "15-eq-band-selected.png",
-   "disconnected": "01-launch.png"
+   "disconnected": "01-launch.png",
+   "route": "42-routing-matrix.png",
+   "option_menu": "46-option-menu.png",
+   "language": "49-option-language.png",
+   "sensitivity": "56-dialog-sensitivity.png",
+   "noise_gate": "59-dialog-noise-gate.png",
+   "fw_version": "62-dialog-firmware-version.png",
+   "sw_version": "65-dialog-software-version.png",
+   "bridge": "67-dialog-bridge.png",
+   "save": "69-dialog-save.png",
+   "load": "71-dialog-load.png",
+   "eq_reset": "eq-rst.png"
+  },
+  "regions": {
+   "route": {
+    "matrix": [
+     8,
+     57,
+     1184,
+     401
+    ],
+    "topbar": [
+     0,
+     0,
+     1200,
+     58
+    ]
+   },
+   "option_menu": {
+    "menu": [
+     936,
+     53,
+     178,
+     132
+    ],
+    "topbar": [
+     0,
+     0,
+     1200,
+     58
+    ]
+   },
+   "language": {
+    "menu": [
+     936,
+     53,
+     178,
+     132
+    ]
+   },
+   "sensitivity": {
+    "dialog": [
+     450,
+     220,
+     280,
+     180
+    ]
+   },
+   "noise_gate": {
+    "dialog": [
+     433,
+     220,
+     315,
+     180
+    ]
+   },
+   "fw_version": {
+    "dialog": [
+     412,
+     220,
+     357,
+     180
+    ]
+   },
+   "sw_version": {
+    "dialog": [
+     433,
+     220,
+     315,
+     180
+    ]
+   },
+   "bridge": {
+    "dialog": [
+     284,
+     194,
+     613,
+     232
+    ]
+   },
+   "save": {
+    "dialog": [
+     411,
+     195,
+     359,
+     232
+    ]
+   },
+   "load": {
+    "dialog": [
+     411,
+     195,
+     359,
+     232
+    ]
+   },
+   "eq_reset": {
+    "dialog": [
+     411,
+     195,
+     359,
+     232
+    ]
+   }
   }
+ },
+ "route": {
+  "in_bank": {
+   "high_level": "HL",
+   "low_level": "LL",
+   "optical": "LL",
+   "usb_audio": "LL"
+  },
+  "rst": "inactive"
  }
 }
