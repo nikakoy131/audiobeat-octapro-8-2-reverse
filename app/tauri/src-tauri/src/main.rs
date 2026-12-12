@@ -1,5 +1,6 @@
-//! Prototype A shell: owns the engine process (via `engine-client`), forwards engine events to
-//! the web UI and exposes three commands. Everything device-related stays in the engine.
+//! Desktop shell: owns the engine process (via `engine-client`), forwards engine events to the
+//! web UI and exposes a few commands. Everything device-related stays in the engine; the web UI
+//! decides when to connect (auto-connect, retry, user disconnect).
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -59,25 +60,46 @@ fn engine_call(
     c.call(&method, params).map_err(|e| err_json(&e))
 }
 
+/// Rate-limited keyed write (`eq:<ch>:<band>`, `gain:<ch>`, `master`, `delay:<ch>`, `hpf:<ch>`,
+/// `lpf:<ch>`): latest value wins, at most one send per 33 ms per key.
 #[tauri::command]
-fn eq_set_band_coalesced(
+fn write_coalesced(
     state: tauri::State<'_, Shell>,
-    ch: u8,
-    band: u8,
-    freq_hz: f64,
-    gain_db: f64,
-    q: f64,
+    method: String,
+    key: String,
+    params: Value,
 ) -> Result<(), String> {
-    client(&state)?.eq_set_band_coalesced(ch, band, freq_hz, gain_db, q);
+    client(&state)?.write_coalesced(&method, &key, params);
     Ok(())
 }
 
+/// Send the held final value of `key` now (pointer-up, Enter, focus-out) and return the reply.
 #[tauri::command]
-fn eq_flush(state: tauri::State<'_, Shell>, ch: u8, band: u8) -> Result<Option<Value>, String> {
-    let r = client(&state)?
-        .eq_flush(ch, band)
-        .map_err(|e| err_json(&e))?;
-    Ok(r.map(|w| serde_json::to_value(w).unwrap_or(Value::Null)))
+fn write_flush(state: tauri::State<'_, Shell>, key: String) -> Result<Option<Value>, String> {
+    client(&state)?.flush(&key).map_err(|e| err_json(&e))
+}
+
+/// Forget every held write (device lost).
+#[tauri::command]
+fn write_drop(state: tauri::State<'_, Shell>) -> Result<(), String> {
+    client(&state)?.drop_pending();
+    Ok(())
+}
+
+/// Start-up settings from the environment (`OCTAPRO_TRANSPORT`, default usb).
+#[tauri::command]
+fn app_config() -> Value {
+    json!({"transport": std::env::var("OCTAPRO_TRANSPORT").unwrap_or_else(|_| "usb".into())})
+}
+
+/// Write the layout dump (window-relative element rectangles and displayed values) to the file
+/// named by `OCTAPRO_LAYOUT_DUMP`; a no-op when the variable is not set.
+#[tauri::command]
+fn layout_dump(dump: Value) {
+    let Some(path) = std::env::var_os("OCTAPRO_LAYOUT_DUMP") else {
+        return;
+    };
+    let _ = std::fs::write(path, dump.to_string());
 }
 
 /// Append one metrics line (`{"t_ms":<epoch ms>,"event":...}`) when `OCTAPRO_METRICS_FILE` is set.
@@ -123,7 +145,6 @@ fn engine_program(app: &tauri::AppHandle) -> PathBuf {
 }
 
 fn start_engine(app: tauri::AppHandle) {
-    let transport = std::env::var("OCTAPRO_TRANSPORT").unwrap_or_else(|_| "usb".into());
     let (client, rx) = match EngineClient::spawn(ClientConfig::new(engine_program(&app))) {
         Ok(v) => v,
         Err(e) => {
@@ -138,15 +159,21 @@ fn start_engine(app: tauri::AppHandle) {
     let hello = client.hello();
     let _ = app.emit("engine-event", json!({"kind": "hello", "hello": hello}));
 
-    // Event forwarder.
+    // Event forwarder; held writes are dropped when the device goes away (never replayed).
     let a = app.clone();
     thread::spawn(move || {
         for ev in rx {
+            let lost = match &ev {
+                Event::Connection(c) => c.state == "disconnected",
+                Event::EngineExited { .. } => true,
+                _ => false,
+            };
+            if lost {
+                client.drop_pending();
+            }
             let _ = a.emit("engine-event", event_json(&ev));
         }
     });
-    // Connects at start and again after an unplug or an engine restart.
-    client.supervise(&transport);
 }
 
 fn main() {
@@ -154,8 +181,11 @@ fn main() {
         .manage(Shell::default())
         .invoke_handler(tauri::generate_handler![
             engine_call,
-            eq_set_band_coalesced,
-            eq_flush,
+            write_coalesced,
+            write_flush,
+            write_drop,
+            app_config,
+            layout_dump,
             metrics_line
         ])
         .setup(|app| {

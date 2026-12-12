@@ -9,7 +9,7 @@ vm_require
 here=$OCTAPRO_REPO_ROOT/app/vm
 [ -f "$here/scenarios/$name.sh" ] || { echo "no such scenario: $name" >&2; exit 2; }
 run_id=${OCTAPRO_RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)}
-if [ "$name" = ref-original ]; then dest=$OCTAPRO_VM_OUT/ui-reference/$run_id
+if [ "$name" = ref-original ] || [ "$name" = ref-delay-map ]; then dest=$OCTAPRO_VM_OUT/ui-reference/$run_id
 else dest=$OCTAPRO_VM_OUT/$run_id/$name; fi
 mkdir -p "$dest"
 "$here/sync.sh" >/dev/null

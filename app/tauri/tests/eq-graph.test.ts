@@ -12,7 +12,7 @@ import {
   parseField,
   wheelQ,
   type Band,
-} from "../src/eq-graph";
+} from "../src/views/eq-graph";
 import { layout } from "../src/layout";
 
 const ax = makeAxis(layout());

@@ -1,8 +1,9 @@
-# OctaPro desktop app (feature 001, prototype)
+# OctaPro desktop app
 
 Foundation for a fast, small desktop app for the OctaPro 8.2 / SP601 DSP amplifier. The Python
-core runs as a packaged sidecar "engine" (JSON-RPC 2.0 over stdio); two UI prototypes (Tauri +
-web canvas, and Slint) draw the EQ graph and are compared in a decision report.
+core runs as a packaged sidecar "engine" (JSON-RPC 2.0 over stdio); the UI is a Tauri + web
+window. Feature 001 compared a Tauri and a Slint prototype; the Slint prototype is removed and
+`specs/001-desktop-app-foundation/decision-report.md` is kept as history of that decision.
 
 Design documents: `specs/001-desktop-app-foundation/` (spec, plan, research, data model,
 contracts, tasks).
@@ -10,16 +11,33 @@ contracts, tasks).
 - Built for Linux, macOS and Windows; **tested on Linux only**.
 - Builds are unsigned (no signing, no notarisation).
 - Verification runs against the emulated amp (`scripts/uhid_shim.py`) in a local QEMU VM; see
-  `app/vm/*.sh`. Output (screenshots, logs, metrics) goes to the git-ignored `app/vm/out/`.
+  `app/vm/*.sh`. The emulator is stateful (writes show up on the next read, shared model
+  `src/octapro/transport/amp_state.py`; `--stateless` on the shim restores the static replay;
+  scenario `emulator-state` proves it). Output (screenshots, logs, metrics) goes to the git-ignored `app/vm/out/`.
+
+## What the window does (feature 002)
+
+One fixed 1200 x 700 window laid out like the vendor's main window (geometry in
+`shared/layout.json`, artwork drawn by this project): top bar (connection button, device and
+source selectors), 31-band EQ with graph, table and sliders, HPF/LPF panels, ten channel strips
+with Main, link row and the car / delay panel. It connects by itself, retries every 2 s unless you
+disconnected with the button, and ignores input while disconnected.
+
+Limitations: Route, Option, Bridge, Save, Call and PEQ are drawn but inactive (their dialogs are a
+later feature); EQ bypass, master mute, the high source, link groups, delay unit and the
+sensitivity have no read-back on the amp, so they are session-only states (research.md C8);
+macOS and Windows are build-only (untested); the Windows engine cannot reach an amp yet.
+
+Try it without a device: `OCTAPRO_TRANSPORT=fake OCTAPRO_ENGINE=app/engine/dist/octapro-engine/octapro-engine
+npm --prefix app/tauri run tauri dev`.
 
 ## Layout
 
 ```text
 app/
   engine/        PyInstaller spec + build.sh, smoke_client.py (stdlib), measure.py
-  crates/        engine-client (JSON-RPC client, restart-once, coalescing), eq-math (curve + axis)
-  tauri/         prototype A: Vite + TypeScript canvas UI, src-tauri shell
-  proto-slint/   prototype B: Slint UI (software renderer)
+  crates/        engine-client (JSON-RPC client, restart-once, coalescing)
+  tauri/         Vite + TypeScript web UI, src-tauri shell
   shared/        layout.json (geometry/colour contract), golden/eq_curve.json (curve vectors)
   vm/            VM harness: scenarios, helpers, build/measure/report scripts
 ```
@@ -31,8 +49,7 @@ the already-built binaries.
 
 - `uv` (Python 3.11), `node` 22+ with `npm`, Rust stable via `rustup` (user space).
 - Linux system packages for the Tauri build: `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
-  libxdo-dev libssl-dev pkg-config build-essential`; for Slint: `libfontconfig1-dev
-  libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev`.
+  libxdo-dev libssl-dev pkg-config build-essential`.
 - VM runtime libraries (`libwebkit2gtk-4.1-0 libgtk-3-0 librsvg2-2`) are installed by
   `app/vm/doctor.sh --install`.
 
@@ -41,18 +58,20 @@ the already-built binaries.
 ```bash
 app/engine/build.sh                  # frozen engine -> app/engine/dist/octapro-engine/
 app/vm/check.sh                      # cargo fmt/clippy/test + npm ci/typecheck/test
-app/vm/build.sh engine|tauri|slint   # host builds, then app/vm/push-artifacts.sh (tar over ssh)
+app/vm/build.sh engine|tauri         # host builds, then app/vm/push-artifacts.sh (tar over ssh)
 app/vm/vm.sh start                   # boot the existing VM (no-op if it answers)
 app/vm/run-scenario.sh <name>        # one scenario -> app/vm/out/<run_id>/<name>/
 app/vm/run-all.sh                    # every scenario + summary.md
 app/vm/measure.sh engine             # SC-002 numbers -> app/vm/out/metrics/engine-linux.json
+app/vm/measure.sh app                # SC-003..005 numbers -> app/vm/out/metrics/app.json
 app/vm/assert_untracked.sh           # nothing under app/vm/out/ may be tracked
 ```
 
 Environment: `OCTAPRO_VM_DIR`, `OCTAPRO_VM_SSH_CONFIG`, `OCTAPRO_VM_HOST` (host side);
 `OCTAPRO_ENGINE` (engine path override), `OCTAPRO_TRANSPORT` (`usb` default, `hid` for the Linux
-HID layer, `fake` for development without a device), `OCTAPRO_METRICS_FILE` (prototype metric
-lines) for the apps.
+HID layer, `fake` for development without a device), `OCTAPRO_METRICS_FILE` (metric lines), `OCTAPRO_LAYOUT_DUMP` (writes the layout dump the
+fidelity check reads), `OCTAPRO_UI_REF` (local directory with the original's reference
+screenshots, never committed).
 
 ## VM gotchas
 
@@ -63,7 +82,7 @@ Under Xvfb the Tauri shell needs `WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_
 
 ## CI
 
-`.github/workflows/app-build.yml` builds the engine, prototype A and prototype B on
+`.github/workflows/app-build.yml` builds the engine and the Tauri app on
 `ubuntu-22.04`, `macos-latest` and `windows-latest` and uploads the outputs. It **builds only**:
 no tests, no scenarios, no signing. The macOS and Windows jobs are untested, and the Windows
 engine cannot reach an amp until follow-up F-005 (a Windows `hid.dll` transport) exists. The

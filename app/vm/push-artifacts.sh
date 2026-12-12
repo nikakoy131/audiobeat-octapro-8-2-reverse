@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # push-artifacts.sh — copy host-built artefacts into the guest (tar over ssh; the guest has no
 # toolchains). Layout in the guest: ~/octapro/app/engine/dist/octapro-engine/, and
-# ~/octapro/app/bin/ for the prototype binaries (octapro-tauri, octapro-slint) if built.
+# ~/octapro/app/bin/ for the prototype binaries (octapro-tauri) if built.
 set -euo pipefail
 . "$(dirname "$0")/common.sh"
 vm_require
@@ -18,7 +18,7 @@ if [ -f app/engine/dist-onefile/octapro-engine ]; then
   echo "push-artifacts: engine (one-file)"
 fi
 stage=$(mktemp -d); trap 'rm -rf "$stage"' EXIT
-for pair in "app/target/release/octapro-tauri:octapro-tauri" "app/target/release/proto-slint:octapro-slint"; do
+for pair in "app/target/release/octapro-tauri:octapro-tauri"; do
   src=${pair%%:*}; dst=${pair##*:}
   [ -f "$src" ] && { cp "$src" "$stage/$dst"; pushed=1; echo "push-artifacts: $dst"; }
 done

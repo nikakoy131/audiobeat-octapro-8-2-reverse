@@ -18,12 +18,12 @@ def test_matrix_is_exactly_the_three_runners():
         "ubuntu-22.04", "macos-latest", "windows-latest"]
 
 
-def test_builds_engine_prototype_a_and_b():
+def test_builds_engine_and_tauri_app_without_slint():
     t = text()
     assert "app/engine/octapro-engine.spec" in t
     assert "pyinstaller" in t
     assert re.search(r"npm run tauri build", t)
-    assert "cargo build --release -p proto-slint" in t
+    assert "slint" not in t.lower()
 
 
 def test_build_only_no_tests_scenarios_or_signing():
@@ -36,9 +36,9 @@ def test_build_only_no_tests_scenarios_or_signing():
 def test_artefacts_uploaded_per_os():
     t = text()
     uploads = re.findall(r"actions/upload-artifact@", t)
-    assert len(uploads) >= 3
+    assert len(uploads) >= 2
     assert "matrix.os" in t
-    for name in ("engine", "prototype-a", "prototype-b"):
+    for name in ("engine", "app"):
         assert re.search(rf"name:\s*{name}-\$\{{\{{ matrix\.os \}}\}}", t), name
 
 

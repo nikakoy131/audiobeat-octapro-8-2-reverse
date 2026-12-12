@@ -54,4 +54,6 @@ def test_golden(path: Path) -> None:
 
 
 def test_golden_files_present() -> None:
-    assert {p.stem for p in FILES} == {"hello_connect_read", "eq_writes", "errors", "events"}
+    assert {p.stem for p in FILES} == {
+        "hello_connect_read", "eq_writes", "errors", "events",
+        "mixer_writes", "mixer_solo", "mixer_errors", "mixer_read_all"}

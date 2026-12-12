@@ -17,6 +17,7 @@ from octapro.errors import DeviceNotFound, TransportTimeout, UnsupportedTranspor
 from octapro.logging import warn_unknown
 from octapro.protocol import packet as P
 from octapro.protocol.channel import parse_channel_block, parse_master_block
+from octapro.protocol.constants import speaker_type_code
 from octapro.transport.base import Transport
 
 Params = dict[str, Any]
@@ -95,6 +96,13 @@ def p_bool(params: Params, name: str, default: bool | None = None) -> bool:
     return bool(params[name])
 
 
+def p_enum(params: Params, name: str, allowed: tuple[str, ...]) -> str:
+    v = params.get(name)
+    if not isinstance(v, str) or v not in allowed:
+        raise _bad(name, f"must be one of {', '.join(allowed)}")
+    return v
+
+
 def p_ch(params: Params) -> int:
     return p_int(params, "ch", 1, 10)
 
@@ -143,6 +151,15 @@ class EngineCore:
             "xover.set_lpf": self.xover_set_lpf,
             "master.set_volume": self.master_set_volume,
             "events.subscribe": self.events_subscribe,
+            "channel.read_all": self.channel_read_all,
+            "channel.set_delay": self.channel_set_delay,
+            "channel.set_speaker_type": self.channel_set_speaker_type,
+            "channel.solo": self.channel_solo,
+            "master.set_mute": self.master_set_mute,
+            "source.set_low": self.source_set_low,
+            "source.set_high": self.source_set_high,
+            "link.set": self.link_set,
+            "delay.set_unit": self.delay_set_unit,
         }
 
     # --- dispatch -----------------------------------------------------------------------
@@ -377,6 +394,78 @@ class EngineCore:
         db = p_num(params, "db")
         pkt = P.build_write_master_volume(db)
         return self._write(params, pkt, {"db": round(serialize.f32(pkt), 3)})
+
+    # --- feature 002: main mixer window ----------------------------------------------------
+
+    def channel_read_all(self, params: Params) -> Params:
+        states = []
+        for ch in range(1, 11):
+            block = parse_channel_block(self._read_block(ch), ch, warn=warn_unknown)
+            states.append(serialize.channel_state(block, ch))
+        return {"channels": states}
+
+    def channel_set_delay(self, params: Params) -> Params:
+        ch, ms = p_ch(params), p_num(params, "ms")
+        pkt = P.build_channel_delay(ch, ms)
+        return self._write(params, pkt, {"ch": ch, "ms": round(serialize.f32(pkt), 4)})
+
+    def channel_set_speaker_type(self, params: Params) -> Params:
+        ch = p_ch(params)
+        name = p_enum(params, "type", serialize.SPEAKER_TYPES)
+        code = speaker_type_code(name)
+        return self._write(params, P.build_speaker_type(ch, code),
+                           {"ch": ch, "type": name, "code": code})
+
+    def channel_solo(self, params: Params) -> Params:
+        from octapro.commands.write import solo_packets
+
+        ch, on = p_ch(params), p_bool(params, "on")
+        dry = p_bool(params, "dry_run", False)
+        packets = solo_packets(ch, on)
+        sent = 0
+        try:
+            if not dry:
+                for _, pkt in packets:
+                    self._xact(pkt)
+                    sent += 1
+        except Exception as exc:
+            err = map_exception(exc)
+            data = dict(err.data) if isinstance(err.data, dict) else {}
+            data["sent_count"] = sent
+            raise rpc.RpcError(err.code, data=data) from exc
+        hexes = [p.hex() for _, p in packets]
+        return {"sent": not dry, "packet_hex": hexes[-1], "packets_hex": hexes,
+                "applied": {"ch": ch, "on": on, "muted_channels": [c for c, _ in packets] if on
+                            else []}}
+
+    def master_set_mute(self, params: Params) -> Params:
+        on = p_bool(params, "on")
+        return self._write(params, P.build_mute(0, on), {"on": on})
+
+    def source_set_low(self, params: Params) -> Params:
+        name = p_enum(params, "source", tuple(serialize.LOW_SOURCES))
+        code = serialize.LOW_SOURCES[name]
+        return self._write(params, P.build_source_low(code), {"source": name, "code": code})
+
+    def source_set_high(self, params: Params) -> Params:
+        name = p_enum(params, "source", tuple(serialize.HIGH_SOURCES))
+        code = serialize.HIGH_SOURCES[name]
+        return self._write(params, P.build_source_high(code), {"source": name, "code": code})
+
+    def link_set(self, params: Params) -> Params:
+        groups = params.get("groups")
+        if not isinstance(groups, list) or not all(
+                isinstance(g, list) and all(isinstance(c, int) and not isinstance(c, bool)
+                                            for c in g) for g in groups):
+            raise _bad("groups", "must be a list of lists of channel numbers")
+        norm = [sorted(set(g)) for g in groups]
+        pkt = P.build_link(norm) if norm else P.build_link_reset()
+        return self._write(params, pkt, {"groups": sorted(norm)})
+
+    def delay_set_unit(self, params: Params) -> Params:
+        name = p_enum(params, "unit", tuple(serialize.DELAY_UNITS))
+        code = serialize.DELAY_UNITS[name]
+        return self._write(params, P.build_delay_unit(code), {"unit": name, "code": code})
 
     # --- events.subscribe ---------------------------------------------------------------
 

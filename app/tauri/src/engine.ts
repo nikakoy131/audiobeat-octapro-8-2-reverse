@@ -11,7 +11,7 @@ export interface EngineError {
 export type EngineEvent =
   | { kind: "hello"; hello: { api_version: number; engine_version: string; platform: string } }
   | { kind: "connection"; state: string; transport: string | null; reason: string | null }
-  | { kind: "knob"; knob: { volume_db: number; knob_step: number; source_name: string } }
+  | { kind: "knob"; knob: { volume_db: number; knob_step?: number; source_name: string } }
   | { kind: "log"; level: string; message: string }
   | { kind: "engine_exited"; restarting: boolean }
   | { kind: "restarted" }
@@ -38,22 +38,28 @@ export async function call<T>(method: string, params: object = {}): Promise<T> {
   }
 }
 
-export async function eqSetBandCoalesced(
-  ch: number,
-  band: number,
-  freqHz: number,
-  gainDb: number,
-  q: number,
-): Promise<void> {
-  await invoke("eq_set_band_coalesced", { ch, band, freqHz, gainDb, q });
+export async function writeCoalesced(method: string, key: string, params: object): Promise<void> {
+  await invoke("write_coalesced", { method, key, params });
 }
 
-export async function eqFlush(ch: number, band: number): Promise<unknown | null> {
+export async function writeFlush(key: string): Promise<unknown | null> {
   try {
-    return await invoke("eq_flush", { ch, band });
+    return await invoke("write_flush", { key });
   } catch (e) {
     throw parseError(e);
   }
+}
+
+export async function writeDrop(): Promise<void> {
+  await invoke("write_drop");
+}
+
+export async function appConfig(): Promise<{ transport: string }> {
+  return (await invoke("app_config")) as { transport: string };
+}
+
+export async function layoutDump(dump: object): Promise<void> {
+  await invoke("layout_dump", { dump });
 }
 
 export function onEvent(cb: (e: EngineEvent) => void): Promise<() => void> {

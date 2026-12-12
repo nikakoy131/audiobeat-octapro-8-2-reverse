@@ -882,6 +882,18 @@ The MS / CM / IN tick boxes store the delay *display* unit on the device:
 `…b7 00 0b 00 a2` (ms) / `0b 01 a3` (cm) / `0b 02 a4` (inch). Delay writes
 themselves stay float **milliseconds** (in CM mode the app converts at
 34.0 cm/ms: typing 1.5 cm sent 0.0441 ms). Builder `build_delay_unit(code)`.
+Observed in the original app under emulation (2026-12-11, feature 002): the ten value fields
+beside the car outline write the delay of channels 1..10 in marker order (left column CH1, 3, 5,
+7, 9, right column CH2, 4, 6, 8, 10), and typing 1 in IN mode sent 0.0747 ms, i.e. 13.386
+inch/ms (34.0 cm/ms ÷ 2.54).
+
+### Desktop app (feature 002) — engine method per command
+
+The desktop app (`app/`) drives every command above through the engine sidecar (JSON-RPC, see
+`specs/002-main-mixer-screen/contracts/engine-api.md`): `channel.set_gain/set_delay/set_mute/
+set_phase/set_speaker_type/solo`, `master.set_volume/set_mute`, `eq.set_band/set_bypass/reset`,
+`xover.set_hpf`/`xover.set_lpf`, `source.set_low/set_high`, `link.set`, `delay.set_unit`. Each uses the
+builder named in this document; nothing in the app sends a packet the CLI cannot.
 
 ### Factory reset — CAPTURED 2026-12-09 (DANGER: selector 0x01 at the master address)
 
@@ -1265,6 +1277,19 @@ EQ bands, faders and Main to both ends, HPF/LPF, speaker type, both source
 selectors, bridge, link, save/recall, RST current/all, routing, delay + units,
 sensitivity, factory reset) ends with **every packet matching** after the
 fixes above, except factory reset, which deliberately has no builder.
+
+**Emulator state (2026-12-11).** The shim is stateful: it feeds every write to
+`octapro.transport.amp_state.AmpState` (the same model behind `--transport fake`), which
+patches the CH0..CH10 READ_BLOCK responses and the keepalive echo, so the app (or CLI) reads
+back what it wrote. It models only what the real amp reports: routing row, mute, phase,
+fader, delay, HPF/LPF, speaker type, 31 EQ bands, active preset slot, master volume, noise-gate
+threshold (blocks) and input source / per-source volume (keepalive). EQ pass, master mute, high
+source, link/bridge groups, delay unit, sensitivity and noise-gate on/off are accepted and kept
+internally (tests only), like the hardware gives no read-back for them. CMD `0x0a` at CH0
+switches the source to high level (payload ignored); factory reset restores the seed state.
+The block trailer ([239] / master [134]) is `sum(resp[0:247]) - 138` / `sum(resp[0:142]) - 0xb8`
+(mod 256), fitted to the 11 captured blocks. `uhid_shim.py --stateless` restores the old static
+replay (only master volume patched). Scenario `app/vm/scenarios/emulator-state.sh` checks it.
 
 Findings it produced: routing bank layout (builder bug), channel link and its
 role in bridge/recall, input sensitivity, delay unit, factory reset address,

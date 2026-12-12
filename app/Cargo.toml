@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/engine-client", "crates/eq-math", "tauri/src-tauri", "proto-slint"]
+members = ["crates/engine-client", "tauri/src-tauri"]
 
 [workspace.package]
 edition = "2021"

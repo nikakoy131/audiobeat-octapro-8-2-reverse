@@ -1,0 +1,22 @@
+> {"jsonrpc":"2.0","id":1,"method":"engine.hello","params":{}}
+> {"jsonrpc":"2.0","id":2,"method":"device.connect","params":{"transport":"fake"}}
+> {"jsonrpc":"2.0","id":3,"method":"channel.set_speaker_type","params":{"ch":1,"type":"woofer"}}
+> {"jsonrpc":"2.0","id":4,"method":"source.set_low","params":{"source":"radio"}}
+> {"jsonrpc":"2.0","id":5,"method":"link.set","params":{"groups":[[1,2],[2,3]]}}
+> {"jsonrpc":"2.0","id":6,"method":"channel.set_delay","params":{"ch":1,"ms":25}}
+> {"jsonrpc":"2.0","id":7,"method":"channel.set_delay","params":{"ch":0,"ms":1}}
+> {"jsonrpc":"2.0","id":8,"method":"delay.set_unit","params":{"unit":"mile"}}
+> {"jsonrpc":"2.0","id":9,"method":"device.status","params":{}}
+> {"jsonrpc":"2.0","id":10,"method":"engine.shutdown","params":{}}
+< {"jsonrpc":"2.0","id":1,"result":{"api_version":1,"engine_version":"<ver>","methods":["channel.read","channel.read_all","channel.set_delay","channel.set_gain","channel.set_mute","channel.set_phase","channel.set_speaker_type","channel.solo","delay.set_unit","device.connect","device.disconnect","device.status","engine.hello","engine.shutdown","eq.reset","eq.set_band","eq.set_bypass","events.subscribe","link.set","master.read","master.set_mute","master.set_volume","source.set_high","source.set_low","xover.set_hpf","xover.set_lpf"],"transports":["usb","hid","fake"],"platform":"linux"}}
+< {"jsonrpc":"2.0","method":"event.connection","params":{"state":"connecting","transport":"fake"}}
+< {"jsonrpc":"2.0","method":"event.connection","params":{"state":"connected","transport":"fake"}}
+< {"jsonrpc":"2.0","id":2,"result":{"state":"connected","transport":"fake","firmware":"A239-A-DP603-U5.6-250110-DSP1452-BMP885","device_count":1}}
+< {"jsonrpc":"2.0","id":3,"error":{"code":-32602,"message":"INVALID_PARAMS","data":{"field":"type","detail":"must be one of hf, mf, lf, mhf, mlf, ff"}}}
+< {"jsonrpc":"2.0","id":4,"error":{"code":-32602,"message":"INVALID_PARAMS","data":{"field":"source","detail":"must be one of high_level, low_level, optical, usb_audio"}}}
+< {"jsonrpc":"2.0","id":5,"error":{"code":-32004,"message":"OUT_OF_RANGE","data":{"message":"channel 2 is in more than one group"}}}
+< {"jsonrpc":"2.0","id":6,"error":{"code":-32004,"message":"OUT_OF_RANGE","data":{"message":"delay (ms) must be 0..20.01, got 25"}}}
+< {"jsonrpc":"2.0","id":7,"error":{"code":-32602,"message":"INVALID_PARAMS","data":{"field":"ch","detail":"must be 1..10"}}}
+< {"jsonrpc":"2.0","id":8,"error":{"code":-32602,"message":"INVALID_PARAMS","data":{"field":"unit","detail":"must be one of ms, cm, inch"}}}
+< {"jsonrpc":"2.0","id":9,"result":{"state":"connected","transport":"fake","api_version":1,"device_count":1}}
+< {"jsonrpc":"2.0","id":10,"result":{}}

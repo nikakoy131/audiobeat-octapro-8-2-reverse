@@ -5,6 +5,19 @@
 # need. Never touches wine, the shim or the original app. Exit 3 = needs owner (no network).
 set -uo pipefail
 . "$(dirname "$0")/common.sh"
+# Reference screenshots of the original app (local-only, proprietary): $OCTAPRO_UI_REF or the
+# newest app/vm/out/ui-reference/<run_id>/ that holds the two baselines.
+ref_dir=${OCTAPRO_UI_REF:-}
+if [ -z "$ref_dir" ]; then
+  for d in $(ls -dt "$OCTAPRO_VM_OUT"/ui-reference/*/ 2>/dev/null); do
+    [ -f "$d/15-eq-band-selected.png" ] && { ref_dir=$d; break; }
+  done
+fi
+if [ -n "$ref_dir" ] && [ -f "$ref_dir/15-eq-band-selected.png" ] && [ -f "$ref_dir/01-launch.png" ]; then
+  echo "reference screenshots: ok ($ref_dir)"
+else
+  echo "reference screenshots: MISSING (set OCTAPRO_UI_REF, or: app/vm/vm.sh start && app/vm/run-scenario.sh ref-original)"
+fi
 vm_require
 install=0; [ "${1:-}" = "--install" ] && install=1
 

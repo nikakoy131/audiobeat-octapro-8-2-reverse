@@ -9,6 +9,12 @@ from octapro.protocol.constants import FILTER_TYPE_NAMES, KNOWN_SLOPES, SLOPE_ST
 
 _TYPE_JSON = {0: "lr", 1: "bessel", 2: "butterworth"}
 
+# Enum names of the main-window methods -> builder codes (data-model.md "Enumerations").
+SPEAKER_TYPES = ("hf", "mf", "lf", "mhf", "mlf", "ff")  # codes 1..6 (speaker_type_code)
+LOW_SOURCES = {"high_level": 0, "low_level": 1, "optical": 2, "usb_audio": 3}
+HIGH_SOURCES = {"bluetooth": 0, "usb_disk": 1}
+DELAY_UNITS = {"ms": 0, "cm": 1, "inch": 2}
+
 
 def slope_json(code: int, context: str) -> int | str:
     """dB/oct for a known slope code, else "unknown:<hex>" (logged for research)."""

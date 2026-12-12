@@ -62,6 +62,9 @@ def test_hello_lists_all_contract_methods(h):
         "device.status", "channel.read", "master.read", "eq.set_band", "eq.set_bypass",
         "eq.reset", "channel.set_gain", "channel.set_mute", "channel.set_phase",
         "xover.set_hpf", "xover.set_lpf", "master.set_volume", "events.subscribe",
+        # feature 002 (main mixer window)
+        "channel.read_all", "channel.set_delay", "channel.set_speaker_type", "channel.solo",
+        "master.set_mute", "source.set_low", "source.set_high", "link.set", "delay.set_unit",
     }
     assert set(res["methods"]) == expected
     assert {"usb", "hid", "fake"} <= set(res["transports"])
@@ -292,3 +295,126 @@ def test_events_subscribe_returns_topics(hc):
         "topics": ["knob", "connection"]}
     assert err(hc, "events.subscribe", topics=["nope"]).data["field"] == "topics"
     assert err(hc, "events.subscribe", topics="knob").data["field"] == "topics"
+
+
+# --- feature 002: methods of the main mixer window ----------------------------------------------
+
+def _hexs(b):
+    return bytes(b).hex()
+
+
+def test_set_delay_dry_run_matches_builder_and_works_disconnected(h):
+    res = h.call("channel.set_delay", ch=2, ms=1.5, dry_run=True)
+    assert res["sent"] is False and res["packet_hex"] == _hexs(P.build_channel_delay(2, 1.5))
+    assert res["applied"]["ch"] == 2 and res["applied"]["ms"] == pytest.approx(1.5)
+
+
+def test_set_delay_real_write_changes_next_read(hc):
+    hc.call("channel.set_delay", ch=3, ms=2.0)
+    assert hc.call("channel.read", ch=3)["delay_ms"] == pytest.approx(2.0, abs=1e-3)
+
+
+@pytest.mark.parametrize("name,code", [("hf", 1), ("mf", 2), ("lf", 3), ("mhf", 4),
+                                       ("mlf", 5), ("ff", 6)])
+def test_set_speaker_type_names(h, name, code):
+    res = h.call("channel.set_speaker_type", ch=5, type=name, dry_run=True)
+    assert res["packet_hex"] == _hexs(P.build_speaker_type(5, code))
+    assert res["applied"] == {"ch": 5, "type": name, "code": code}
+
+
+def test_speaker_type_write_visible_on_read(hc):
+    hc.call("channel.set_speaker_type", ch=4, type="mlf")
+    assert hc.call("channel.read", ch=4)["speaker_type"] == 5
+
+
+def test_solo_nine_packets_equal_helper(h):
+    from octapro.commands.write import solo_packets
+
+    for on in (True, False):
+        res = h.call("channel.solo", ch=3, on=on, dry_run=True)
+        expected = [p.hex() for _, p in solo_packets(3, on)]
+        assert res["packets_hex"] == expected and len(expected) == 9
+        assert res["packet_hex"] == expected[-1] and res["sent"] is False
+        assert res["applied"]["muted_channels"] == ([1, 2, 4, 5, 6, 7, 8, 9, 10] if on else [])
+
+
+def test_solo_real_write_mutes_the_others(hc):
+    hc.call("channel.solo", ch=3, on=True)
+    assert hc.call("channel.read", ch=1)["muted"] is True
+    assert hc.call("channel.read", ch=3)["muted"] is False
+    hc.call("channel.solo", ch=3, on=False)
+    assert hc.call("channel.read", ch=1)["muted"] is False
+
+
+def test_master_set_mute_uses_selector_0d_only(h):
+    for on in (True, False):
+        res = h.call("master.set_mute", on=on, dry_run=True)
+        pkt = bytes.fromhex(res["packet_hex"])
+        assert pkt == bytes(P.build_mute(0, on)) and pkt[4:8] == bytes([0xB7, 0x00, 0x0D, int(on)])
+
+
+@pytest.mark.parametrize("name,code", [("high_level", 0), ("low_level", 1), ("optical", 2),
+                                       ("usb_audio", 3)])
+def test_source_low(h, name, code):
+    res = h.call("source.set_low", source=name, dry_run=True)
+    assert res["packet_hex"] == _hexs(P.build_source_low(code))
+    assert res["applied"] == {"source": name, "code": code}
+
+
+@pytest.mark.parametrize("name,code", [("bluetooth", 0), ("usb_disk", 1)])
+def test_source_high(h, name, code):
+    res = h.call("source.set_high", source=name, dry_run=True)
+    assert res["packet_hex"] == _hexs(P.build_source_high(code))
+    assert res["applied"] == {"source": name, "code": code}
+
+
+@pytest.mark.parametrize("name,code", [("ms", 0), ("cm", 1), ("inch", 2)])
+def test_delay_unit(h, name, code):
+    res = h.call("delay.set_unit", unit=name, dry_run=True)
+    assert res["packet_hex"] == _hexs(P.build_delay_unit(code))
+    assert res["applied"] == {"unit": name, "code": code}
+
+
+def test_link_set_groups_and_reset(h):
+    res = h.call("link.set", groups=[[3, 1, 2]], dry_run=True)
+    assert res["packet_hex"] == _hexs(P.build_link([[1, 2, 3]]))
+    assert res["applied"] == {"groups": [[1, 2, 3]]}
+    res = h.call("link.set", groups=[], dry_run=True)
+    assert res["packet_hex"] == _hexs(P.build_link_reset())
+
+
+def test_new_methods_range_and_param_errors(hc):
+    assert err(hc, "channel.set_delay", ch=1, ms=25).code == rpc.OUT_OF_RANGE
+    assert err(hc, "channel.set_delay", ch=0, ms=1).code == rpc.INVALID_PARAMS
+    assert err(hc, "channel.set_speaker_type", ch=1, type="xx").code == rpc.INVALID_PARAMS
+    assert err(hc, "source.set_low", source="radio").code == rpc.INVALID_PARAMS
+    assert err(hc, "source.set_high", source="radio").code == rpc.INVALID_PARAMS
+    assert err(hc, "delay.set_unit", unit="mile").code == rpc.INVALID_PARAMS
+    assert err(hc, "link.set", groups=[[1, 2], [2, 3]]).code == rpc.OUT_OF_RANGE
+    assert err(hc, "link.set", groups=[[1]]).code == rpc.OUT_OF_RANGE
+    assert err(hc, "link.set", groups=[[1, 11]]).code == rpc.OUT_OF_RANGE
+    assert err(hc, "link.set", groups="x").code == rpc.INVALID_PARAMS
+    assert err(hc, "channel.solo", ch=0, on=True).code == rpc.INVALID_PARAMS
+    assert err(hc, "master.set_mute", on="yes").code == rpc.INVALID_PARAMS
+
+
+@pytest.mark.parametrize("method,params", [
+    ("channel.set_delay", {"ch": 1, "ms": 1.0}),
+    ("channel.set_speaker_type", {"ch": 1, "type": "hf"}),
+    ("channel.solo", {"ch": 1, "on": True}),
+    ("master.set_mute", {"on": True}),
+    ("source.set_low", {"source": "optical"}),
+    ("source.set_high", {"source": "usb_disk"}),
+    ("link.set", {"groups": []}),
+    ("delay.set_unit", {"unit": "cm"}),
+    ("channel.read_all", {}),
+])
+def test_new_methods_need_a_connection_unless_dry_run(h, method, params):
+    assert err(h, method, **params).code == rpc.NOT_CONNECTED
+
+
+def test_read_all_equals_ten_single_reads(hc):
+    allres = hc.call("channel.read_all")["channels"]
+    assert [c["ch"] for c in allres] == list(range(1, 11))
+    for c in allres:
+        assert c == hc.call("channel.read", ch=c["ch"])
