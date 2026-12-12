@@ -60,7 +60,10 @@ def test_unknown_id_is_not_derivable():
     assert ev.dialog_values({}, ["fw_text"]) == {}
 
 
-@pytest.mark.parametrize("path", sorted(SCENARIOS.glob("dialog-*.expect.json")), ids=lambda p: p.stem)
+FILES = sorted(SCENARIOS.glob("dialog-*.expect.json"))
+
+
+@pytest.mark.parametrize("path", FILES, ids=lambda p: p.stem)
 def test_scenario_expectations_match_derived_values(path):
     expect = json.loads(path.read_text())
     for item in _items(expect):
