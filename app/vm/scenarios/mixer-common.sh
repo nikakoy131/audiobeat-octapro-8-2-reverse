@@ -91,3 +91,16 @@ close_app() {
   done
   for _ in $(seq 1 15); do pgrep -f 'dist/octapro-engine/octapro-engine' >/dev/null || break; sleep 0.2; done
 }
+
+# type_xy <label> <shot> x y <text> : click at a point (opens an editable cell), select all, type, Enter
+type_xy() {
+  WAIT=0.3 "$ACT" "$1 select" - -- mousemove "$3" "$4" sleep 0.3 click 1 sleep 0.4 key ctrl+a
+  WAIT=0.3 "$ACT" "$1 type" - -- type --delay 100 -- "$5"
+  WAIT=0.8 "$ACT" "$1" "$2" -- key Return
+}
+
+# route_cell <label> <shot> <ch> <col> <text> : type into a route-matrix cell
+route_cell() {
+  read -r cx cy < <(xy rtcell --ch "$3" --col "$4")
+  type_xy "$1" "$2" "$cx" "$cy" "$5"
+}

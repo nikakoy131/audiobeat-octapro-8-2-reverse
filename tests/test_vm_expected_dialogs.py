@@ -67,7 +67,11 @@ FILES = sorted(SCENARIOS.glob("dialog-*.expect.json"))
 def test_scenario_expectations_match_derived_values(path):
     expect = json.loads(path.read_text())
     for item in _items(expect):
-        derived = ev.dialog_values(expect, list(item["values"]))
+        spec = dict(expect)
+        if "upto" in item:  # the dump was taken after the first n expected packet groups
+            spec["builder_packets"] = expect["builder_packets"][: item["upto"]]
+        derived = ev.dialog_values(spec, list(item["values"]))
         for k, want in item["values"].items():
+            assert k in derived, f"{path.name}: {k} not derivable"
             if k in derived:
                 assert derived[k] == want, f"{path.name}: {k}"
