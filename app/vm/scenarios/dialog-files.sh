@@ -6,13 +6,14 @@
 set -u
 . "$OCTAPRO_HOME/app/vm/scenarios/mixer-common.sh"
 FILE=/tmp/octapro-export.dat
-rm -f "$FILE"
+rm -f "${FILE%.dat}"*
 
 launch_app || exit 1
 "$ACT" "open: connected" open || exit 1
 click "open Save" save-open save || exit 1
 click "Export" export ps_export || exit 1
-chooser_path "Export" export-chooser "$FILE" || exit 1
+# the save dialog appends the .dat of its filter itself: type the name without it
+chooser_path "Export" export-chooser "${FILE%.dat}" || exit 1
 ms=$(PREFIX=1 wait_text ps_msg "Exported" 10) || { note "FAIL: no export result"; exit 1; }
 "$ACT" "export result" export-result || exit 1
 copy_back "$FILE" octapro-export.dat
