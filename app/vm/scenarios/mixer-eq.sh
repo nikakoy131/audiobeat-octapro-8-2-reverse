@@ -39,7 +39,8 @@ read -r sx1 sy1 < <(xy slider --band 8 --db -6)
 drag "slider band 8 to -6 dB" slider8 "$sx0" "$sy0" "$sx1" "$sy1" || exit 1
 click "Pass on" pass-on pass || exit 1
 click "Pass off" pass-off pass || exit 1
-click "RST" rst rst || exit 1
+click "RST opens the choice" rst rst || exit 1
+click "choose Current" rst-current rst_current || exit 1
 click "tick CH3 in the graph list (overlay)" overlay ch_list_3 || exit 1
 click "select CH5" ch5 ch_btn_5 || exit 1
 sleep 1

@@ -1,0 +1,86 @@
+{
+  "builder_packets": [
+    {
+      "builder": "build_eq_band",
+      "args": [
+        1,
+        12,
+        3.0,
+        250.0,
+        1.0
+      ]
+    },
+    {
+      "builder": "build_eq_reset",
+      "args": [
+        1
+      ]
+    },
+    {
+      "builder": "build_eq_band",
+      "args": [
+        2,
+        5,
+        2.0,
+        50.0,
+        1.0
+      ]
+    },
+    {
+      "builder": "build_eq_reset",
+      "args": [
+        255
+      ]
+    }
+  ],
+  "count_cmd": [
+    {
+      "cmd": "0x05",
+      "addr": "0x00b7",
+      "selector": "0x07",
+      "max": 2
+    }
+  ],
+  "read_blocks": {
+    "channels": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "min_rounds": 2
+  },
+  "dump_values": [
+    {
+      "dump": "dump-after-cancel.json",
+      "upto": 1,
+      "values": {
+        "gain_12": "3.0"
+      }
+    },
+    {
+      "dump": "dump-after-current.json",
+      "upto": 2,
+      "values": {
+        "gain_12": "0.0"
+      }
+    }
+  ],
+  "absent_addr": [
+    {
+      "cmd": "0x0a",
+      "addr": "0x00b7"
+    },
+    {
+      "cmd": "0x05",
+      "addr": "0x00b7",
+      "selector": "0x01"
+    }
+  ]
+}
