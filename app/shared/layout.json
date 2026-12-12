@@ -2113,6 +2113,96 @@
    "baselines": [
     "load"
    ]
+  },
+  "dlg_eq_reset": {
+   "x": 433,
+   "y": 213,
+   "w": 315,
+   "h": 194,
+   "ref": {
+    "x": 433,
+    "y": 213,
+    "w": 315,
+    "h": 194
+   },
+   "baselines": [
+    "eq_reset"
+   ]
+  },
+  "dlg_eq_reset_title": {
+   "x": 433,
+   "y": 213,
+   "w": 315,
+   "h": 37,
+   "ref": {
+    "x": 433,
+    "y": 213,
+    "w": 315,
+    "h": 37
+   },
+   "baselines": [
+    "eq_reset"
+   ]
+  },
+  "dlg_eq_reset_close": {
+   "x": 712,
+   "y": 222,
+   "w": 20,
+   "h": 20,
+   "ref": {
+    "x": 712,
+    "y": 222,
+    "w": 20,
+    "h": 20
+   },
+   "baselines": [
+    "eq_reset"
+   ]
+  },
+  "rst_all": {
+   "x": 461,
+   "y": 343,
+   "w": 84,
+   "h": 26,
+   "ref": {
+    "x": 461,
+    "y": 343,
+    "w": 84,
+    "h": 26
+   },
+   "baselines": [
+    "eq_reset"
+   ]
+  },
+  "rst_current": {
+   "x": 548,
+   "y": 343,
+   "w": 84,
+   "h": 26,
+   "ref": {
+    "x": 548,
+    "y": 343,
+    "w": 84,
+    "h": 26
+   },
+   "baselines": [
+    "eq_reset"
+   ]
+  },
+  "rst_cancel": {
+   "x": 635,
+   "y": 343,
+   "w": 84,
+   "h": 26,
+   "ref": {
+    "x": 635,
+    "y": 343,
+    "w": 84,
+    "h": 26
+   },
+   "baselines": [
+    "eq_reset"
+   ]
   }
  },
  "repeat": {
@@ -2415,7 +2505,7 @@
    "bridge": "67-dialog-bridge.png",
    "save": "69-dialog-save.png",
    "load": "71-dialog-load.png",
-   "eq_reset": "eq-rst.png"
+   "eq_reset": "eq-reset-dialog.png"
   },
   "regions": {
    "route": {
@@ -2512,10 +2602,10 @@
    },
    "eq_reset": {
     "dialog": [
-     411,
-     195,
-     359,
-     232
+     433,
+     213,
+     315,
+     194
     ]
    }
   }

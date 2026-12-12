@@ -302,6 +302,17 @@ build-only macOS/Windows CI.
 - **Rationale**: no protocol claim without evidence (constitution IV); typing into a matrix cell
   and switching the low source are not dialogs and only change the emulated amp.
 
+- **C4 evidence (2026-12-12, scenario `ref-dialogs`, run 20261212T144453Z, emulator only)**: with
+  low source High Level a typed IN-3 value (37) produced a CMD `0x20` row with `HL-3=37%`; with Low
+  Level (38 in IN-4), Optical (39 in IN-5) and USB audio (40 in IN-6) the changed byte was
+  `LL-4=38%`, `LL-5=39%`, `LL-6=40%`. So `in_bank` = high_level `HL`, low_level `LL`, optical `LL`,
+  usb_audio `LL` (`route-map.json`, values copied into `layout.json route.in_bank`). Clicking the
+  matrix RST opened a confirmation dialog titled "Tips" ("Output clear or restore to default" with
+  buttons Clear / Default / Cancel) and sent no packet; it was cancelled with Escape and never
+  confirmed. What Clear and Default write was therefore NOT captured, so `route.rst` = `inactive`
+  (the button is drawn, inert, with a tooltip). Open item for the owner: capture Clear/Default
+  against the emulator if matrix RST should work.
+
 ### C5. EQ RST choice
 - **Decision**: T006 also clicks the EQ RST button in the original, screenshots what opens and
   cancels/closes it (never confirms). The dialog is then built after that screenshot's layout
@@ -310,6 +321,12 @@ build-only macOS/Windows CI.
   here. The "all channels" action calls `eq.reset {all: true}` then `channel.read_all`; "current"
   calls `eq.reset {ch}` then `channel.read {ch}`.
 - **Rationale**: PROTOCOL.md mentions the dialog option but not its look.
+
+- **C5 evidence (2026-12-12, same run)**: clicking the EQ RST button opened a "Tips" dialog
+  "Reset all or current EQ" with buttons All / Current / Cancel and sent no packet; Escape closed
+  it with no packet. US5 stands. Measured with `crop.py`: frame (433, 213, 315, 194), title bar 37 px,
+  buttons All (461, 343), Current (548, 343), Cancel (635, 343), each 84 x 26 (window-relative);
+  rects are in `layout.json` (`dlg_eq_reset`, `rst_all`, `rst_current`, `rst_cancel`).
 
 ### C6. Presets
 - **Decision**: Save/Load highlight `master.preset_slot` (none when null). Clicking Mn: Save →

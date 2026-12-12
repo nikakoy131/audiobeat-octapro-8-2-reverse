@@ -69,11 +69,11 @@ def test_fidelity_and_colors():
 
 NEW_BASELINES = ("route option_menu language sensitivity noise_gate fw_version sw_version bridge "
                  "save load eq_reset").split()
-DIALOGS = "sensitivity noise_gate fw_version sw_version bridge save load".split()
+DIALOGS = "sensitivity noise_gate fw_version sw_version bridge save load eq_reset".split()
 DIALOG_IDS = (
     "route_panel rt_hdr_1 rt_hdr_14 rt_row_1 rt_row_10 rt_cell_1_1 rt_cell_10_14 rt_rst "
     "opt_menu opt_lang_menu sens_box_1 sens_box_3 ng_onoff ng_field ng_get ng_set fw_text "
-    "sw_text br_box br_ok br_cancel ps_m1 ps_m6 ps_export ps_import"
+    "sw_text br_box br_ok br_cancel ps_m1 ps_m6 ps_export ps_import rst_all rst_current rst_cancel"
 ).split() + [f"opt_item_{i}" for i in range(1, 7)] + [f"opt_lang_{i}" for i in (1, 2)] + [
     f"dlg_{k}{s}" for k in DIALOGS for s in ("", "_title", "_close")]
 
