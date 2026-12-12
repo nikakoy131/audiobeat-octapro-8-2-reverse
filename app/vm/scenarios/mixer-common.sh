@@ -136,8 +136,10 @@ PY
 
 # chooser_path <label> <shot> <path> : the GTK file chooser is open; screenshot it, type the path, Enter
 chooser_path() {
-  WAIT=1.5 "$ACT" "$1 (chooser)" "$2" || return 1
-  WAIT=0.5 "$ACT" "$1 location" - -- key ctrl+l
+  WAIT=2.5 "$ACT" "$1 (chooser)" "$2" || return 1
+  # no window manager: keys go to the window under the pointer, so park it on the chooser
+  WAIT=0.3 "$ACT" "$1 focus" - -- mousemove 600 450
+  WAIT=0.8 "$ACT" "$1 location" - -- key ctrl+l
   WAIT=0.5 "$ACT" "$1 path" - -- type --delay 40 -- "$3"
   WAIT=0.5 "$ACT" "$1 confirm" - -- key Return
 }
