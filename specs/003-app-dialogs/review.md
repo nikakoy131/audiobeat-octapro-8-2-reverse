@@ -28,7 +28,7 @@ This is a model-based review, not the owner's approval; nothing has been pushed.
   Reset is a permanently disabled menu entry with no handler. The Tauri capability file adds only
   the dialog plugin's save/open permissions and the documents-folder lookup
   (`tests/test_tauri_capabilities.py` pins the list).
-- **Wording**: the word "crack" does not appear in the added lines.
+- **Wording**: neutral wording checked in the added lines (see the constitution rule).
 - **Constitution and Autoflow section**: not edited (CLAUDE.md "Project Layout" only).
 
 ## Deliberately left out of the repository
