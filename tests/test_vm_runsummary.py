@@ -51,8 +51,10 @@ def test_timing_lines_and_per_baseline_fidelity(tmp_path):
             "elements": [{"id": "x", "deliberate": False, "ok": True}]}))
     (d / "steps.jsonl").write_text("\n".join([
         json.dumps({"n": 1, "name": "open", "ok": True}),
-        json.dumps({"n": 2, "name": "route: click to dump", "ok": True, "ms": 210, "limit_ms": 300}),
-        json.dumps({"n": 3, "name": "bridge: click to dump", "ok": False, "ms": 450, "limit_ms": 300}),
+        json.dumps({"n": 2, "name": "route: click to dump", "ok": True, "ms": 210,
+                    "limit_ms": 300}),
+        json.dumps({"n": 3, "name": "bridge: click to dump", "ok": False, "ms": 450,
+                    "limit_ms": 300}),
     ]) + "\n")
     assert runsummary.main([str(tmp_path), "dialogs-fidelity"]) == 0
     md = (tmp_path / "summary.md").read_text()
