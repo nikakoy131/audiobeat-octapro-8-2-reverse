@@ -299,9 +299,11 @@ def test_dump_values_items_compare_texts_of_dump_files(tmp_path):
     run.mkdir()
     (run / "shim.log").write_text(_log([(1, EQ)]))
     (run / "summary.json").write_text(json.dumps({"scenario": "x", "result": "pass"}))
-    (run / "dump-final.json").write_text(json.dumps({"values": {"rt_cell_3_3": "40", "ng_field": "-80.0"}}))
+    (run / "dump-final.json").write_text(json.dumps(
+        {"values": {"rt_cell_3_3": "40", "ng_field": "-80.0"}}))
     expect = tmp_path / "e.json"
-    good = {"dump_values": [{"dump": "dump-final.json", "values": {"rt_cell_3_3": "40", "ng_field": "-80.0"}}]}
+    good = {"dump_values": [
+        {"dump": "dump-final.json", "values": {"rt_cell_3_3": "40", "ng_field": "-80.0"}}]}
     expect.write_text(json.dumps(good))
     assert check_packets.main([str(run), str(expect)]) == 0
     bad = {"dump_values": [{"dump": "dump-final.json", "values": {"rt_cell_3_3": "41"}}]}

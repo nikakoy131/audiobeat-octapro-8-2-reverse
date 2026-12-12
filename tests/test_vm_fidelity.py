@@ -44,7 +44,9 @@ def test_beyond_tolerance_fails_and_per_element_tol_is_used():
 
 
 def test_size_differences_count():
-    rep = fidelity.compare(dump(a=r(10, 10, 60, 20), b=r(100, 10), c=r(200, 10)), LAYOUT, "connected")
+    rep = fidelity.compare(
+        dump(a=r(10, 10, 60, 20), b=r(100, 10), c=r(200, 10)),
+        LAYOUT, "connected")
     assert rep["failed"] == ["a"]
 
 
@@ -127,7 +129,8 @@ def test_absent_baselines_mean_connected_and_disconnected_so_002_is_unchanged():
 
 
 def test_regions_for_a_baseline_come_from_the_layout():
-    lay = {**BASELINED, "fidelity": {"default_tol": 4, "regions": {"bridge": {"dialog": [0, 0, 4, 2]}}}}
+    lay = {**BASELINED, "fidelity": {"default_tol": 4, "regions": {
+        "bridge": {"dialog": [0, 0, 4, 2]}}}}
     assert fidelity.regions_for(lay, "bridge") == {"dialog": (0, 0, 4, 2)}
     assert fidelity.regions_for(lay, "connected") is None
 
@@ -137,15 +140,19 @@ def test_cli_scores_dialog_regions_when_images_are_given(tmp_path: Path):
 
     lay = {**BASELINED, "window": {"w": 1200, "h": 700},
            "fidelity": {"default_tol": 4, "ref_offset": {"x": 0, "y": 0},
-                        "baselines": {"bridge": "ref.png"}, "regions": {"bridge": {"dialog": [0, 0, 4, 2]}}}}
+                        "baselines": {"bridge": "ref.png"},
+                        "regions": {"bridge": {"dialog": [0, 0, 4, 2]}}}}
     (tmp_path / "layout.json").write_text(json.dumps(lay))
     (tmp_path / "dump.json").write_text(json.dumps(dump(dlg=r(100, 10), both=r(200, 10))))
     img = [[(10, 20, 30)] * 1200 for _ in range(700)]
     crop.write_png(tmp_path / "ref.png", img)
     crop.write_png(tmp_path / "ours.png", img)
     out = tmp_path / "out"
-    rc = fidelity.main(["--dump", str(tmp_path / "dump.json"), "--layout", str(tmp_path / "layout.json"),
-                        "--baseline", "bridge", "--ref-dir", str(tmp_path), "--ours", str(tmp_path / "ours.png"),
+    rc = fidelity.main(["--dump", str(tmp_path / "dump.json"),
+                        "--layout", str(tmp_path / "layout.json"),
+
+                        "--baseline", "bridge", "--ref-dir", str(tmp_path),
+                        "--ours", str(tmp_path / "ours.png"),
                         "--out", str(out), "--allow-any-out"])
     assert rc == 0
     vis = json.loads((out / "visual.json").read_text())
