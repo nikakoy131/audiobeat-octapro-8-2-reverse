@@ -134,3 +134,4 @@ input.box { font-size: 10px; }
 .hidden-view { display: none !important; }
 .sr { font-size: 0; position: absolute; }
 .dlg-text.wrap { white-space: normal; }
+.dlg-text.big { font-size: 15px; display: flex; align-items: center; justify-content: center; }
