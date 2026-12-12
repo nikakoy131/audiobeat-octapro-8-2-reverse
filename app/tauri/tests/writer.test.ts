@@ -59,12 +59,21 @@ describe("action -> engine call", () => {
   });
 });
 
-function fakeIo() {
+function fakeIo(over: Record<string, unknown> = {}) {
   const log: string[] = [];
   return {
     log,
     io: {
-      call: async (m: string, p: object) => { log.push(`call ${m} ${JSON.stringify(p)}`); return m === "channel.read" ? makeChannel(1) : {}; },
+      call: async (m: string, p: object) => {
+        log.push(`call ${m} ${JSON.stringify(p)}`);
+        if (over[m] !== undefined) return typeof over[m] === "function" ? (over[m] as () => unknown)() : over[m];
+        if (m === "channel.read") return makeChannel(1);
+        if (m === "channel.read_all") return { channels: Array.from({ length: 10 }, (_, i) => makeChannel(i + 1)) };
+        if (m === "master.read") return { volume_db: 0, preset_slot: 3, noise_gate_db: -88 };
+        return {};
+      },
+      pickSave: async () => ("pickSave" in over ? (over.pickSave as string | null) : "/tmp/x.dat"),
+      pickOpen: async () => ("pickOpen" in over ? (over.pickOpen as string | null) : "/tmp/x.dat"),
       coalesced: async (m: string, k: string, p: object) => { log.push(`coalesced ${m} ${k} ${JSON.stringify(p)}`); },
       flush: async (k: string) => { log.push(`flush ${k}`); return null; },
     },
@@ -112,5 +121,98 @@ describe("Writer", () => {
     const a: Action = { type: "toggle_mute", ch: 1 };
     await w.handle(a, s, reduce(s, a));
     expect(errors[0]).toContain("OUT_OF_RANGE");
+  });
+});
+
+
+describe("dialog actions -> engine calls (feature 003)", () => {
+  const run = async (a: Action, s = loaded(), over: Record<string, unknown> = {}) => {
+    const { io, log } = fakeIo(over);
+    const got: Action[] = [];
+    const errors: string[] = [];
+    const w = new Writer(io, (x) => got.push(x), (m) => errors.push(m));
+    await w.handle(a, s, reduce(s, a));
+    return { log, got, errors };
+  };
+
+  it("set_route sends the clamped crosspoint", async () => {
+    expect((await run({ type: "set_route", ch: 3, col: 3, pct: 140 })).log).toEqual([
+      'call routing.set {"ch":3,"changes":{"HL-3":100}}']);
+    const s = apply(loaded(), { type: "set_low_source", source: "low_level" });
+    expect((await run({ type: "set_route", ch: 9, col: 1, pct: 25 }, s)).log).toEqual([
+      'call routing.set {"ch":9,"changes":{"LL-1":25}}']);
+    expect((await run({ type: "set_route", ch: 2, col: 8, pct: 0 })).log).toEqual([
+      'call routing.set {"ch":2,"changes":{"BT-R":0}}']);
+  });
+  it("sensitivity and noise gate", async () => {
+    expect((await run({ type: "set_sensitivity", level: "36v" })).log).toEqual(['call sensitivity.set {"level":"36v"}']);
+    const get = await run({ type: "noise_gate_get" });
+    expect(get.log).toEqual(["call noise_gate.measure {}", "call master.read {}"]);
+    expect(get.got[0]).toMatchObject({ type: "master_loaded" });
+    const s = apply(loaded(), { type: "open_dialog", kind: "noise_gate" });
+    expect((await run({ type: "noise_gate_set", text: "-80" }, s)).log).toEqual(['call noise_gate.set_threshold {"db":-80}']);
+    expect((await run({ type: "noise_gate_set", text: "zzz" }, s)).log).toEqual([]);
+    expect((await run({ type: "toggle_gate" })).log).toEqual(['call noise_gate.set_enabled {"on":false}']);
+  });
+  it("bridge_ok calls bridge.set only when the box changed", async () => {
+    let s = apply(loaded(), { type: "open_dialog", kind: "bridge" }, { type: "dialog_update", patch: { pending: true } });
+    expect((await run({ type: "bridge_ok" }, s)).log).toEqual(['call bridge.set {"on":true}']);
+    s = apply(loaded(), { type: "open_dialog", kind: "bridge" });
+    expect((await run({ type: "bridge_ok" }, s)).log).toEqual([]);
+  });
+  it("preset save re-reads the master; recall re-reads master and all channels", async () => {
+    const save = await run({ type: "preset_save", slot: 3 });
+    expect(save.log).toEqual(['call preset.save {"slot":3}', "call master.read {}"]);
+    expect(save.got[0]).toMatchObject({ type: "master_loaded" });
+    const rec = await run({ type: "preset_recall", slot: 3 });
+    expect(rec.log).toEqual(['call preset.recall {"slot":3}', "call master.read {}", "call channel.read_all {}"]);
+    expect(rec.got[0]).toMatchObject({ type: "refreshed" });
+  });
+  it("eq_reset current re-reads the channel, all re-reads everything", async () => {
+    const cur = await run({ type: "eq_reset", scope: "current" }, apply(loaded(), { type: "select_ch", ch: 4 }));
+    expect(cur.log).toEqual(['call eq.reset {"ch":4}', 'call channel.read {"ch":4}']);
+    expect(cur.got[0]).toMatchObject({ type: "channel_loaded" });
+    const all = await run({ type: "eq_reset", scope: "all" });
+    expect(all.log).toEqual(['call eq.reset {"all":true}', "call channel.read_all {}"]);
+    expect(all.got[0]).toMatchObject({ type: "refreshed" });
+  });
+  it("export asks for a file, calls preset.export and reports the size; cancel calls nothing", async () => {
+    const r = await run({ type: "preset_export" }, apply(loaded(), { type: "open_dialog", kind: "save" }),
+      { "preset.export": { path: "/tmp/x.dat", bytes: 2387, channels: 10 } });
+    expect(r.log).toEqual(['call preset.export {"path":"/tmp/x.dat"}']);
+    expect(r.got.at(-1)).toEqual({ type: "dialog_update", patch: { message: "Exported 2387 bytes", busy: false } });
+    const c = await run({ type: "preset_export" }, apply(loaded(), { type: "open_dialog", kind: "save" }), { pickSave: null });
+    expect(c.log).toEqual([]);
+  });
+  it("import calls preset.import, shows the packet count and re-reads everything", async () => {
+    const r = await run({ type: "preset_import" }, apply(loaded(), { type: "open_dialog", kind: "load" }),
+      { "preset.import": { sent: true, packet_count: 358, digest: "d", channels: [], skipped: [] } });
+    expect(r.log).toEqual(['call preset.import {"path":"/tmp/x.dat"}', "call master.read {}", "call channel.read_all {}"]);
+    expect(r.got.map((g) => g.type)).toEqual(["refreshed", "dialog_update"]);
+    expect(r.got.at(-1)).toEqual({ type: "dialog_update", patch: { message: "Imported 358 packets", busy: false } });
+  });
+  it("a failed import shows the engine message and the sent count in the dialog", async () => {
+    const err = { code: -32006, message: "TRANSPORT_ERROR", data: { sent_count: 12 } };
+    const r = await run({ type: "preset_import" }, apply(loaded(), { type: "open_dialog", kind: "load" }),
+      { "preset.import": () => { throw err; } });
+    expect(r.errors).toEqual([]);
+    expect(r.got.at(-1)).toEqual({ type: "dialog_update", patch: { message: "TRANSPORT_ERROR (12 packets sent)", busy: false } });
+    const file = { code: -32009, message: "FILE_ERROR", data: { message: "short.dat: file too short" } };
+    const f = await run({ type: "preset_import" }, apply(loaded(), { type: "open_dialog", kind: "load" }),
+      { "preset.import": () => { throw file; } });
+    expect(f.got.at(-1)).toEqual({ type: "dialog_update", patch: { message: "short.dat: file too short", busy: false } });
+  });
+  it("no dialog action can target channel 0 or a factory reset", async () => {
+    const all: Action[] = [
+      { type: "set_route", ch: 3, col: 3, pct: 1 }, { type: "preset_save", slot: 1 }, { type: "bridge_ok" },
+      { type: "eq_reset", scope: "all" }, { type: "noise_gate_get" }, { type: "toggle_gate" },
+    ];
+    for (const a of all) {
+      const r = await run(a);
+      for (const line of r.log) {
+        expect(line).not.toMatch(/"ch":0/);
+        expect(line).not.toMatch(/factory|firmware|probe/);
+      }
+    }
   });
 });
