@@ -5,8 +5,9 @@ core runs as a packaged sidecar "engine" (JSON-RPC 2.0 over stdio); the UI is a 
 window. Feature 001 compared a Tauri and a Slint prototype; the Slint prototype is removed and
 `specs/001-desktop-app-foundation/decision-report.md` is kept as history of that decision.
 
-Design documents: `specs/001-desktop-app-foundation/` (spec, plan, research, data model,
-contracts, tasks).
+Design documents (spec, plan, research, data model, contracts, tasks): `specs/001-desktop-app-foundation/`
+(foundation, engine, emulator, VM harness), `specs/002-main-mixer-screen/` (main mixer window) and
+`specs/003-app-dialogs/` (route matrix, option menu, bridge, presets and other dialogs).
 
 - Built for Linux, macOS and Windows; **tested on Linux only**.
 - Builds are unsigned (no signing, no notarisation).
