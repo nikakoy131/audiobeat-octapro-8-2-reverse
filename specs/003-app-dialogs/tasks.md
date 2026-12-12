@@ -126,7 +126,7 @@ checkout with `.specify/scripts/bash/progress.sh 003-app-dialogs <state> "<Tnnn>
 - [x] T033 [US4] (repo ., area: ui) Implement `app/tauri/src/views/dialogs/option-menu.ts` and wire Option in `app/tauri/src/views/topbar.ts`; app gate clean
 - [x] T034 [US4] (repo ., area: ui) Implement `app/tauri/src/views/dialogs/sensitivity.ts`, `noise-gate.ts`, `versions.ts` (texts in our own wording, research.md C11 D7); app gate clean
 - [x] T035 [US4] (repo ., area: harness) Write `app/vm/scenarios/dialog-option.sh` and `dialog-option.expect.json` per contracts/vm-harness.md (`build_sensitivity(1/2)`, `build_noise_gate_get()`, `build_noise_gate_set(-80.0)`, `build_noise_gate_onoff(false)`, `count_cmd` for sub 0x12, `dump_values` `ng_field` and `fw_text`, factory-reset guard)
-- [ ] T036 [US4] (repo ., area: vm-run) Rebuild, push, run `app/vm/run-scenario.sh dialog-option`; fix until it passes
+- [x] T036 [US4] (repo ., area: vm-run) Rebuild, push, run `app/vm/run-scenario.sh dialog-option`; fix until it passes
 
 ---
 
@@ -139,7 +139,7 @@ checkout with `.specify/scripts/bash/progress.sh 003-app-dialogs <state> "<Tnnn>
 - [x] T037 [US5] (repo ., area: ui) Tests first in `app/tauri/tests/eq-reset.test.ts` and update `app/tauri/tests/eq-table.test.ts`: RST opens `eq_reset` (data-model.md DialogState.kind); Cancel/× → no call; Current → `eq.reset {ch}` + `channel.read {ch}`; All → `eq.reset {all: true}` + `channel.read_all`; if T006 recorded that the original has no dialog, instead assert 002's immediate reset and mark US5 dropped in research.md C5
 - [x] T038 [US5] (repo ., area: ui) Implement `app/tauri/src/views/dialogs/eq-reset.ts` (layout from T006) and make RST open it in `app/tauri/src/views/eq-table.ts`; app gate clean
 - [x] T039 [US5] (repo ., area: harness) Write `app/vm/scenarios/dialog-eq-reset.sh` and `dialog-eq-reset.expect.json` (`build_eq_reset(1)` once, `build_eq_reset(255)` once, re-reads, `dump_values` CH1 band 12 gain "0.0"); update the RST step of `app/vm/scenarios/mixer-eq.sh` (and `mixer-eq.expect.json` if needed) to go through the choice
-- [ ] T040 [US5] (repo ., area: vm-run) Rebuild, push, run `app/vm/run-scenario.sh dialog-eq-reset` and `app/vm/run-scenario.sh mixer-eq` (one after the other); fix until both pass
+- [x] T040 [US5] (repo ., area: vm-run) Rebuild, push, run `app/vm/run-scenario.sh dialog-eq-reset` and `app/vm/run-scenario.sh mixer-eq` (one after the other); fix until both pass
 
 ---
 
