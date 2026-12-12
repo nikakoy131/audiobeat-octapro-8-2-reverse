@@ -4,7 +4,9 @@
 
 **Created**: 2026-12-11
 
-**Status**: Draft
+**Status**: Merged (PR #15)
+
+Rollout: merged to master as PR #15 (dialogs). Public-repo review: `review.md`.
 
 **Input**: User description: "Dialogs of the desktop app: Route matrix, Option, Bridge, Save/Call presets (and channel-link dialog if the original has one)."
 

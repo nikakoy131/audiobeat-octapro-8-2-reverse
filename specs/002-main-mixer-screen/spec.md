@@ -4,7 +4,9 @@
 
 **Created**: 2026-12-11
 
-**Status**: Draft
+**Status**: Merged (PR #12)
+
+Rollout: merged to master as PR #12 (main mixer window). Public-repo review: `review.md`.
 
 **Input**: User description: "Main mixer window of the desktop app: a usable app that copies the original vendor app's main window (Tauri 2 web UI + Python sidecar engine)."
 

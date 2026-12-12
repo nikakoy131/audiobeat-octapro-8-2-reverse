@@ -4,7 +4,10 @@
 
 **Created**: 2026-12-10
 
-**Status**: Draft
+**Status**: Merged (PR #11)
+
+Rollout: merged to master as PR #11 (engine, emulator, VM harness, Tauri prototype). Later
+features 002 and 003 superseded parts of it; see the "Historical" notes in this folder.
 
 **Input**: User description: "Cross-platform desktop app for the OctaPro amp (foundation + EQ-graph prototype)." The long-term goal is a fast, small desktop app for macOS, Linux and Windows that reproduces the layout, dark/green look and workflow of the original vendor Windows tuning app (all artwork redrawn by us), built on this project's protocol knowledge. This feature delivers only the foundation and a decision prototype, **built for Linux, macOS and Windows but tested on Linux only**: the device engine that the app will talk to, the emulated-device test path, a minimal app shell, a screenshot reference of the original app's screens (captured in the existing VM, kept local), the interactive EQ graph built twice (once per candidate UI technology), automated verification in the existing local emulator VM, and a decision report for the owner.
 
