@@ -1,3 +1,6 @@
+// GUI subsystem in release builds: no console window next to the app on Windows.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 //! Desktop shell: owns the engine process (via `engine-client`), forwards engine events to the
 //! web UI and exposes a few commands. Everything device-related stays in the engine; the web UI
 //! decides when to connect (auto-connect, retry, user disconnect).
