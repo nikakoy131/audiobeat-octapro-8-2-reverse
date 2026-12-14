@@ -2505,6 +2505,10 @@
   {
    "id": "ch_btn_10",
    "reason": "member CH buttons of a link group use an approximated light blue with an orange border"
+  },
+  {
+   "id": "rt_cell_1_1",
+   "reason": "invalid text typed into a route cell (abc) reverts and writes nothing (the original writes 0); Escape reverts too (the original has no Escape); the view does not open with CH1 BT-L focused"
   }
  ],
  "fidelity": {

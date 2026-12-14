@@ -50,7 +50,7 @@ src/octapro/
                        noise_gate.measure/set_threshold/set_enabled, eq.reset {ch}|{all})
     serialize.py       decoded blocks -> JSON shapes
     poller.py          keepalive thread + `event.knob`, 3 timeouts -> disconnect
-  protocol/response.py reference EQ response curve (RBJ peaking + HP/LP), golden-file source
+  protocol/response.py reference EQ response curve (RBJ peaking + the original app's HP/LP drawing model), golden-file source
   transport/
     __init__.py        open_transport() factory — USB/BLE/HID selection via config.resolve_transport()
     oshid.py           HidLayerTransport (`--transport hid`): OS HID layer, injectable backend

@@ -186,6 +186,15 @@ Fully live-decoded 2026-07-06 — see "HPF/LPF crossover" and "EQ band" below.
 **Slope code** (byte[11]) = `dB/oct = (code+1)*6`: `0x00`=6 … `0x05`=36 … `0x07`=48.
 **Filter type** (byte[12]): `0x00`=Linkwitz-Riley, `0x01`=Bessel, `0x02`=Butterworth.
 
+**How the vendor app DRAWS these filters (2026-12-14).** The packets above were verified byte-identical
+to the original's for all 96 slope/type/freq combinations; the original's EQ graph does not draw a true
+filter of that slope though. Its curve code (EXE, disassembled) is one RBJ biquad at a fixed corner
+w0 = pi/2 with Q by type (LR 0.64, Bessel 0.72, Butterworth 0.67), scaled by slope/12 in dB, with a
+linear template-to-frequency map (w/w0 = 1 + log10(f/fc)/0.7785) on a 512-point 10.6 Hz..28.5 kHz grid;
+OFF (HPF <= 19.7 Hz, LPF >= 20600 Hz) is flat. `protocol/response.py` and the desktop app's
+`eq-math.ts` reproduce that DRAWING model (pixel fit rms 0.06-0.14 dB). It is not the amp's real DSP
+response, which is unknown without hardware.
+
 ### HPF frequency example (CH7, older pcap — note the trailer)
 
 ```
@@ -724,6 +733,14 @@ cover (byte[8] = `(sum(pkt[4:8]) − 0x20)` — equivalently the universal check
 with a zero trailer); it is stale app-buffer data the firmware ignores, so the
 builder sends a clean zero trailer. Builder `packet.build_speaker_type(ch,
 code)`; CLI `write speaker-type --channel N --type hf|mf|lf|mhf|mlf|ff`.
+
+**What the original app shows (2026-12-14, behaviour report 2).** After this packet (the only one it
+sends) the original's UI replaces the channel's HPF/LPF frequencies with a table, keeping each filter's
+own slope and type, and its next filter edit sends the table value: HF 2200/OFF(20600), MF 300/2200,
+LF OFF(19.6)/300, MHF 600/OFF, MLF OFF/1600, FF OFF/OFF. **Whether the amp itself applies the table
+is unverified without hardware** (the original does not re-read the block): the emulator keeps only the
+speaker byte, and the desktop app mirrors the original's display. Hardware check: `write speaker-type
+-t hf`, then `read` the channel and look at the HPF frequency.
 
 ### Noise gate — SOLVED 2026-07-06 (get / set / on-off — FACTORY-LOCKED)
 

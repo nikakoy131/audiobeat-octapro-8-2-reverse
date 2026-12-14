@@ -119,3 +119,58 @@ CMD 0x2c is new. HPF OFF 19.6 and linear sliders contradict spec 002 C11. Q max 
 plot ignores the wheel and PageUp/PageDown and walks bands with Left/Right. Editing a car delay box
 does not select that channel. Delay in cm is quantised to 48 kHz samples. The speaker-type lock on
 linked channels and the dropdown colours are not in the 002 contract.
+
+## 7. HPF/LPF curve: the original's drawing model (report 2, 2026-12-14)
+
+All 96 slope x type x filter packets of ours are byte-identical to the original's and read back
+unchanged, so only the drawing differs. The original's curve code (v1.0.7 EXE, disassembled) draws:
+
+- each filter as ONE RBJ biquad designed at the fixed normalised corner w0 = pi/2, alpha = 1/(2Q); Q by
+  type only: Link (0) 0.64, Bessel (1) 0.72, Butterworth (2) 0.67;
+- plotted dB = (slope/12) x biquad dB (6 dB = x0.5 ... 48 dB = x4), so every slope has the same knee and
+  steepness grows linearly with the slope;
+- a 513-point template whose index maps linearly to digital frequency (k = 256 + (i-256) x 256/116, clamped
+  to DC and Nyquist), shifted so template index 256 lands on the first plot point with freq >= fc, plotted on
+  512 log points over 10.6 Hz..28.5 kHz: w/w0 = 1 + log10(f/fc)/0.7785. The HPF reaches its DC value at
+  0.1665 fc, the LPF its Nyquist value at 6 fc, and is flat beyond;
+- OFF flat: HPF <= 19.7 Hz, LPF >= 20600 Hz.
+
+Value at the corner = (slope/12) x 20 log10 Q (Link 48 dB -15.5, Butterworth 48 dB -13.9, Bessel 48 dB
+-11.4, Link 12 dB -3.9). Pixel fit of the original's graph: rms 0.06-0.14 dB, max 0.38 dB at 1 kHz.
+The textbook model it replaces (true analog prototypes of order slope/6, odd-order LR drawn as
+Butterworth, Bessel normalised to -3 dB) differed by up to 16 dB at 48 dB. This is the original's DRAWING
+model, not the amp's real DSP response (unverifiable without hardware).
+
+## 8. Speaker type: table frequencies
+
+Choosing a speaker type sends only `e0 a2 05 00 b7 0N 30 <1..6>` (no HPF/LPF packet; stale trailer bytes
+ignored). The UI changes only the frequencies; the channel's own slope and type are kept (CH3 Bessel 12 /
+Bessel 24 stayed; custom Butter 48 / Link 6 stayed). Read from the next HPF/LPF packet after a type change:
+
+| type | HPF | LPF |
+|---|---|---|
+| HF | 2200 | 20600 (OFF) |
+| MF | 300 | 2200 |
+| LF | 19.6 (OFF) | 300 |
+| MHF | 600 | 20600 (OFF) |
+| MLF | 19.6 (OFF) | 1600 |
+| FF | 19.6 (OFF) | 20600 (OFF) |
+
+The overwrite is unconditional. A non-selected channel shows the change when selected and it persists.
+The original does not re-read the block, so either the firmware applies the same table and the app mirrors
+it, or the amp keeps its old filters until the next filter edit. **Unverified without hardware**
+(suggested check: `write speaker-type -t hf`, then `read` the channel's HPF freq). The emulator
+(`AmpState`) keeps only the speaker byte; our UI mirrors the original's display and its next filter edit
+sends the table value, so UI and amp agree from then on. A later full readback shows the amp's values.
+
+## 9. Route matrix keys
+
+Cells are inline line edits: a click focuses (fill `#616161`, selection `#3096fa` with white text, caret;
+unselected text keeps the column colour); a second click in a focused cell only places the caret. Up/Down
++-1 send the WHOLE CMD 0x20 row at once (re-sent at 0 and 100); the wheel steps the cell under the pointer
+by 1 even when not focused; typing + Return: "45" -> 45, "150" -> 100, "33.7" -> 34, "abc" -> 0 (ours: revert,
+no write); Return keeps the focus; focus-out commits and re-sends even unchanged values; Tab/Shift+Tab walk
+cells row-major across rows (CH5 BT-L back -> CH4 USB-R) and Up/Down then edit the new cell; Left/Right
+only follow the Qt focus chain (not copied); PageUp/PageDown/Home/End/double-click do nothing; the view
+opens with CH1 BT-L focused (not copied). Escape has no effect in the original (ours reverts).
+

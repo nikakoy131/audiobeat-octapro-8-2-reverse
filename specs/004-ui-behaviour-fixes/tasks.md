@@ -22,6 +22,19 @@ never push; one heavy job at a time. Progress: `.specify/scripts/bash/progress.s
 - [ ] T008 (harness) New scenarios mixer-keyboard, dropdown geometry, mixer-xover and mixer-link
       extensions; run-all; update fidelity baselines deliberately.
 - [ ] T009 (vm-run) Build on the host, push, run every scenario, collect screenshots.
+## Phase 4b: second owner round (report 2: slopes, speaker type, route keys)
+- [x] T012 (curve) Tests first, then replace the textbook HPF/LPF curve with the original's drawing model in
+      `src/octapro/protocol/response.py` and `app/tauri/src/eq-math.ts` (fixed-corner RBJ biquad, Q by type,
+      x slope/12, k-stretch, 512-point grid, OFF flat); regenerate `eq_curve.json`; pinned numbers from the
+      pixel fit; docs say it is the original's DRAWING model, not the amp's DSP response (FR-008).
+- [x] T013 (speaker) Tests first, then `set_speaker` in `store.ts` shows the table frequencies (HF 2200/OFF, MF
+      300/2200, LF OFF/300, MHF 600/OFF, MLF OFF/1600, FF OFF/OFF), keeps slope and type, still sends only the
+      speaker-type packet; emulator behaviour pinned and documented as unverified on hardware (FR-009).
+- [ ] T014 (route) Tests first, then the route-matrix keyboard and wheel (Up/Down, wheel, Tab/Shift+Tab, Return
+      keeps focus, re-send on Return/blur, decimals rounded, #616161 cell) and a VM scenario `route-keyboard`
+      with packet checks and screenshots (FR-010).
+- [ ] T015 (vm-run) Build on the host, run the new and changed scenarios, then the full `run-all.sh`.
+
 ## Phase 5: wrap-up
 - [ ] T010 (docs) app/README.md, layout.json deliberate_differences, specs 002/003 notes, review.md.
 - [ ] T011 (review) Full gates: ruff, mypy, pytest, app/vm/check.sh, vitest, run-all.sh; public-repo review.
