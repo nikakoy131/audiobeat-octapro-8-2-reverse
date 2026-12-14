@@ -379,6 +379,8 @@ CI matrix, Linux-only tests, and a VM end-to-end run with screenshots before mer
   opens the editor; then ctrl+a, type, Enter.
 
 ### C10. Link behaviour
+
+> Superseded in part by feature 004 (specs/004-ui-behaviour-fixes): link semantics (leader entry, dissolve rules, mirrored gain delta), linear filter sliders, 19.6 Hz HPF OFF, wheel and arrow steps of 0.1.
 - **Decision**: the store keeps `groups: number[][]`. Ticking channel m while channel s is selected
   adds m to s's group (creating it if needed; m leaves any other group first); unticking removes m
   (a group of one disappears). On tick the writer first sends `eq.set_bypass(m, bypass[s])`, then
@@ -387,6 +389,8 @@ CI matrix, Linux-only tests, and a VM end-to-end run with screenshots before mer
 - **Rationale**: reproduces the captured sequence (A7); device-side propagation is unverified.
 
 ### C11. Fader and slider scales
+
+> Superseded in part by feature 004 (specs/004-ui-behaviour-fixes): link semantics (leader entry, dissolve rules, mirrored gain delta), linear filter sliders, 19.6 Hz HPF OFF, wheel and arrow steps of 0.1.
 - **Decision**: channel faders linear in dB over the track (0 dB top, −60 = OFF bottom); Main fader
   linear from +6 (top) to −60 (bottom); EQ band sliders linear ±12 dB; HPF/LPF frequency sliders
   logarithmic 20..20600 Hz. Value boxes: channel gain 1 decimal ("-7.0"), Main "6.0dB", filter box

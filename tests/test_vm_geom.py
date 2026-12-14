@@ -90,7 +90,7 @@ def test_slider_and_xslider_and_cell_and_marker():
     x = LAYOUT["scales"]["xover_slider"]
     assert geom.xslider("hpf", 20)[0] == x["hpf"]["x0"]
     assert geom.xslider("lpf", 20600) == (x["lpf"]["x1"], x["lpf"]["y"])
-    mid = geom.xslider("hpf", math.sqrt(20 * 20600))[0]
+    mid = geom.xslider("hpf", (19.6 + 20600) / 2)[0]
     assert mid == pytest.approx((x["hpf"]["x0"] + x["hpf"]["x1"]) / 2, abs=1)
     assert geom.cell("gain", 5) == geom.element("gain_5")
     mk = LAYOUT["car"]["markers"][3]

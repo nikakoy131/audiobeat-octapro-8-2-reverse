@@ -2491,19 +2491,19 @@
    "reason": "our own wording: app version plus engine version instead of the vendor version string"
   },
   {
-   "id": "value_input",
+   "id": "gain_box_1",
    "reason": "invalid typed text in a value box is reverted and nothing is written (the original parses it like atof and writes 0 or the minimum)"
   },
   {
-   "id": "filter_text",
+   "id": "hpf_freq_box",
    "reason": "the filter boxes also understand the word OFF and a Hz suffix (the original uses atof)"
   },
   {
-   "id": "focus_commit",
+   "id": "lpf_freq_box",
    "reason": "a value box that loses the focus does not re-send its unchanged value (the original does)"
   },
   {
-   "id": "ch_btn_member",
+   "id": "ch_btn_10",
    "reason": "member CH buttons of a link group use an approximated light blue with an orange border"
   }
  ],

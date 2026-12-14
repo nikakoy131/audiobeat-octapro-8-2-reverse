@@ -1,13 +1,6 @@
 {
   "builder_packets": [
     {
-      "builder": "build_eq_pass",
-      "args": [
-        2,
-        false
-      ]
-    },
-    {
       "builder": "build_link",
       "args": [
         [
