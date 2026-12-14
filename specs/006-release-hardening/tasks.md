@@ -12,7 +12,7 @@ or `uvx uv@latest python install 3.15`).
 
 ## Phase 1: toolchain
 
-- [ ] T001 (python) Python 3.15 only (FR-001). Tests first: `tests/test_workflows_common.py` with
+- [x] T001 (python) Python 3.15 only (FR-001). Tests first: `tests/test_workflows_common.py` with
       the Python checks only (no literal `3.1x` Python version and no `python-version` matrix in
       any `.github/workflows/*.yml`; every workflow that runs `uv` has a bare `uv python
       install`; `.python-version` == `3.15`; pyproject `requires-python == ">=3.15"`, mypy
@@ -22,7 +22,7 @@ or `uvx uv@latest python install 3.15`).
       `app-release.yml`, `release.yml` (add `uv python install` before `uv build`); set
       `_layout_ = "ms"` on the packed structures in `scripts/uhid_shim.py`; run the gate on 3.15
       (expect 755 passed, no uhid DeprecationWarning).
-- [ ] T002 (ci) Runners, actions, Node, triggers (FR-002, FR-003, FR-004, FR-011 trigger part).
+- [x] T002 (ci) Runners, actions, Node, triggers (FR-002, FR-003, FR-004, FR-011 trigger part).
       Tests first: extend `tests/test_workflows_common.py` (every `uses:` is one of checkout@v7,
       setup-node@v7, upload-artifact@v7, download-artifact@v8, setup-uv@v10.4.2,
       action-gh-release@v3, rust-toolchain@stable; no `@v4`/`@v2`; Linux runners are exactly
@@ -32,7 +32,7 @@ or `uvx uv@latest python install 3.15`).
       `tests/test_app_build_workflow.py` and `tests/test_app_release_workflow.py` to
       `ubuntu-26.04`. Then edit all four workflows; `app/tauri/package.json` `engines`
       (`>=26`) + `npm install --package-lock-only`. Check with pinned `actionlint`.
-- [ ] T003 (version) 0.1.1 (FR-005). Test first: `tests/test_app_version.py` (tauri.conf.json,
+- [x] T003 (version) 0.1.1 (FR-005). Test first: `tests/test_app_version.py` (tauri.conf.json,
       package.json, package-lock.json root + `packages[""]`, `app/Cargo.toml` workspace version,
       `app/Cargo.lock` entries `engine-client` and `octapro-tauri` all equal; the value is
       `0.1.1`). Then bump the files (`cargo update -w` in `app/`, `npm install
@@ -40,7 +40,7 @@ or `uvx uv@latest python install 3.15`).
 
 ## Phase 2: release names
 
-- [ ] T004 (collector) `app/ci/collect_release.py` (FR-010). Tests first:
+- [x] T004 (collector) `app/ci/collect_release.py` (FR-010). Tests first:
       `tests/test_collect_release.py` with a temp build tree per OS: names
       `OctaPro_0.1.1_linux-x64.{AppImage,deb,rpm}`, `OctaPro_0.1.1_macos-arm64.dmg`,
       `OctaPro_0.1.1_windows-x64.exe`; tauri-style input names with `amd64`/`x86_64`/`aarch64`
@@ -51,10 +51,10 @@ or `uvx uv@latest python install 3.15`).
 
 ## Phase 3: Windows portable exe
 
-- [ ] T005 (packer) `app/ci/pack_engine.py`. Tests first: `tests/test_pack_engine.py` (two packs
+- [x] T005 (packer) `app/ci/pack_engine.py`. Tests first: `tests/test_pack_engine.py` (two packs
       of the same tree are byte-identical; entry names relative with `/`; exec bit kept; empty
       dir and missing `octapro-engine[.exe]` refused). Then the script.
-- [ ] T006 (unpack) `app/crates/engine-client/src/unpack.rs` + `zip` dependency (FR-006).
+- [x] T006 (unpack) `app/crates/engine-client/src/unpack.rs` + `zip` dependency (FR-006).
       Tests first (in the module, zips built in the test with `zip::ZipWriter`): root candidate
       order (env > LOCALAPPDATA\OctaPro\engine > temp\OctaPro\engine); first call extracts
       (`extracted=true`), second reuses (`false`); `.complete` present but exe missing ->
@@ -63,12 +63,12 @@ or `uvx uv@latest python install 3.15`).
       used; a finished winner dir present before rename -> loser's partial removed, winner used;
       `cleanup_siblings` keeps the current key and ignores errors. Then the module, exported from
       `lib.rs`.
-- [ ] T007 (spawn) `process.rs`: `CREATE_NO_WINDOW` on Windows (cfg(windows) only, FR-007);
+- [x] T007 (spawn) `process.rs`: `CREATE_NO_WINDOW` on Windows (cfg(windows) only, FR-007);
       `main.rs` `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]`. Test:
       `cargo clippy --workspace --target x86_64-pc-windows-gnu -- -D warnings` if the target is
       installable in user space, else `cargo check` on Linux plus a code-level review note in
       the commit message (no Windows runner locally; the CI build in T010 is the proof).
-- [ ] T008 (shell) Engine resolution, embedding, self-test (FR-006, FR-008). Tests first:
+- [x] T008 (shell) Engine resolution, embedding, self-test (FR-006, FR-008). Tests first:
       `src-tauri/src/engine_path.rs` unit tests (env wins; with an embedded payload the resource
       dir is ignored; without it resource > default; the `Source` reported); `selftest.rs`
       report shape test (all keys present, `ok=false` carries `error`). Then: feature
@@ -84,7 +84,7 @@ or `uvx uv@latest python install 3.15`).
 
 ## Phase 4: workflows
 
-- [ ] T009 (release wf) `app-release.yml` build steps per plan "Shared build sequence" (FR-006,
+- [x] T009 (release wf) `app-release.yml` build steps per plan "Shared build sequence" (FR-006,
       FR-009, FR-010, FR-011) and release body (FR-012 limits). Tests first in
       `tests/test_app_release_workflow.py`: no `msi`/`nsis` kinds and no inline rename loop;
       `pack_engine.py`, `--no-bundle --features embedded-engine` only in a Windows-conditioned
@@ -93,7 +93,7 @@ or `uvx uv@latest python install 3.15`).
       body mentions WebView2, SmartScreen, glibc/26.04, Windows HID; upload name
       `installers-${{ matrix.os }}`; publish still writes SHA256SUMS and keeps the pre-release
       expression and permissions.
-- [ ] T010 (build wf) `app-build.yml` same sequence without `--tag` (FR-011). Tests first in
+- [x] T010 (build wf) `app-build.yml` same sequence without `--tag` (FR-011). Tests first in
       `tests/test_app_build_workflow.py`: self-test and collector present; still no test suites
       (forbidden-word list unchanged; `selftest` is allowed); uploads `engine-` and `app-`
       artefacts; triggers per T002; a test that the build step names of app-build and
@@ -101,14 +101,14 @@ or `uvx uv@latest python install 3.15`).
 
 ## Phase 5: docs and wrap-up
 
-- [ ] T011 (docs) FR-012: `app/README.md` (Releases, CI, prerequisites: Python 3.15 via uv, Node
+- [x] T011 (docs) FR-012: `app/README.md` (Releases, CI, prerequisites: Python 3.15 via uv, Node
       26; Windows portable: cache dir, removal, WebView2 link, SmartScreen, AV advice; Linux
       distribution limit; trigger dedupe; self-test), `README.md` Development (Python 3.15, bump
       rule), `CLAUDE.md` (toolchain line, layout: `app/ci/`, Autoflow CI column "ubuntu-26.04 +
       macOS, Python 3.15"), constitution 1.1.2 (toolchain Python 3.15, Node 26 LTS; version line
       and Last Amended), `specs/005-app-alpha-release/spec.md` one-line pointer that 006
       replaced the msi/NSIS and naming parts.
-- [ ] T012 (review) Full gates on 3.15 (ruff, mypy, pytest, `app/vm/check.sh`, actionlint);
+- [x] T012 (review) Full gates on 3.15 (ruff, mypy, pytest, `app/vm/check.sh`, actionlint);
       acceptance item 2 grep; public-repo review of the branch diff (no binaries, no zips, no
       local paths); spec status stays implementing.
 - [ ] T013 (vm-run) Host build (`app/vm/build.sh engine` then `tauri`), push artefacts, run
