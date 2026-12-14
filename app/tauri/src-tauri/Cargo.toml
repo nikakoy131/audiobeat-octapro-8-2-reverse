@@ -5,8 +5,14 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# Windows portable exe: the zipped engine is compiled into the binary (needs OCTAPRO_ENGINE_ZIP
+# at build time) and extracted once to a per-user cache. Off for Linux/macOS/dev builds.
+embedded-engine = ["dep:sha2"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+sha2 = { version = "0.11", optional = true }
 
 [dependencies]
 tauri = { version = "2", features = [] }
@@ -14,3 +20,6 @@ tauri-plugin-dialog = "2"
 engine-client = { path = "../../crates/engine-client" }
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+zip = { version = "9", default-features = false, features = ["deflate"] }
