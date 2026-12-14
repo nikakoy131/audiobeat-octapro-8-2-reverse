@@ -57,7 +57,7 @@ function panel(ctx: Ctx, kind: Kind): View {
 
   ctx.root.append(
     el("div", { cls: "phead", rect: { x: pr.x, y: pr.y, w: pr.w, h: 22 } }),
-    lbl(kind === "hpf" ? "HPF:" : "LPF:", 10, 14), lbl("Type", 95, 32, 46, true), lbl("Freq", 95, 84, 46, true),
+    lbl(kind === "hpf" ? "HPF:" : "LPF:", 10, 24), lbl("Type", 95, 32, 46, true), lbl("Freq", 95, 84, 46, true),
     lbl("Slope:", 95, 138, 46, true),
     type.el, slope.el, slider, box.el,
     arrow(`${kind}_type_prev`, triangleLeft(), stepType(-1)), arrow(`${kind}_type_next`, triangleRight(), stepType(1)),

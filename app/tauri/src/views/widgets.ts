@@ -93,3 +93,20 @@ export function tickLabels(root: HTMLElement, xc: number, ticks: Array<[string, 
     }
   }
 }
+
+/**
+ * Dark scale lines either side of a fader track like the original: a long line at each labelled
+ * value and short ones every `step` dB between them. `dbToY` maps dB to window y.
+ */
+export function tickMarks(
+  root: HTMLElement, xc: number, dbToY: (db: number) => number, majors: number[], lo: number, hi: number, step = 5,
+): void {
+  for (let db = lo; db <= hi; db += step) {
+    const major = majors.includes(db);
+    const w = major ? 7 : 4;
+    const y = Math.round(dbToY(db));
+    for (const x of [xc - 3 - w, xc + 3]) {
+      root.append(el("div", { cls: major ? "tickline major" : "tickline", rect: { x, y, w, h: 1 } }));
+    }
+  }
+}

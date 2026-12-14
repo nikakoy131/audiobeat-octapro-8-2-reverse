@@ -90,6 +90,8 @@ input.box { font-size: 10px; }
 .car svg { display: block; }
 .tick { position: absolute; font-size: 9px; color: #9fb4c8; line-height: 12px; text-align: left; }
 .tick.r { text-align: right; }
+.tickline { position: absolute; background: #0b2a48; pointer-events: none; }
+.tickline.major { background: #031a30; }
 
 /* dialogs, menus, route matrix (colours from layout.json colors; measured from the original) */
 :root { --dlg-title: #00345a; --dlg-body: #757575; --dlg-btn: #4c4b4b; --dlg-text: #dfe3e8;
