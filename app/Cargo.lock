@@ -702,7 +702,7 @@ checksum = "4ef6b89e5b37196644d8796de5268852ff179b44e96276cf4290264843743bb7"
 
 [[package]]
 name = "engine-client"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -2149,7 +2149,7 @@ dependencies = [
 
 [[package]]
 name = "octapro-tauri"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "engine-client",
  "serde",
