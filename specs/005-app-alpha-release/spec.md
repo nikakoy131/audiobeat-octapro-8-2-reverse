@@ -1,6 +1,6 @@
 # Feature 005: Alpha release of the desktop app (GitHub Release with installers)
 
-Status: implementing. Branch `005-app-alpha-release` (from master 2a709f6).
+Status: Merged (PR #19, master 1515b2f). Released as `app-v0.1.0-alpha.1`; superseded by 006.
 
 > Superseded in part by feature 006 (release hardening): the msi/NSIS installers and the
 > release file names described below were replaced by one portable Windows exe and

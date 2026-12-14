@@ -1,6 +1,6 @@
 # Feature 006: Release hardening for alpha 2
 
-Status: implementing. Branch `006-release-hardening` (from master 1515b2f).
+Status: Merged (PR #20, master 53a2d99). Released as `app-v0.1.1-alpha.1` (5 installers + SHA256SUMS.txt). Lessons: a hosted macOS runner can stay unavailable for hours (4 failed CI attempts, no steps run); master has no required checks, so the macOS Python result was awaited on the post-merge run before tagging.
 
 ## Problem
 

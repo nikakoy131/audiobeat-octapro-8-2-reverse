@@ -1,6 +1,6 @@
 # Feature 004: UI behaviour fixes (match the original vendor app)
 
-Status: implementing. Branch `004-ui-behaviour-fixes` (from master 2cce368).
+Status: Merged (PR #18, master e9ea922).
 
 ## Problem
 
