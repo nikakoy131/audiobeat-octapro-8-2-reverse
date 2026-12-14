@@ -9,16 +9,20 @@ from octapro.protocol.constants import (
     CHANNEL_ADDR_STRIDE,
     CHANNEL_GAIN_RANGE_DB,
     CMD_BRIDGE,
+    CMD_GAIN_VECTOR,
     CMD_READ_BLOCK,
     CMD_ROUTING,
     CMD_WRITE_DSP,
     CMD_WRITE_MASTER_VOLUME,
     DELAY_RANGE_MS,
     EQ_BAND_CENTERS_HZ,
+    EQ_FREQ_RANGE_HZ,
     EQ_GAIN_RANGE_DB,
     EQ_RESET_ALL,
     FILTER_BESSEL,
     FREQ_RANGE_HZ,
+    GAIN_VECTOR_CHECKSUM_OFFSET,
+    GAIN_VECTOR_OFFSET,
     GROUP_TABLE_ENTRIES,
     GROUP_TABLE_OFFSET,
     KNOWN_STATUSES,
@@ -44,6 +48,7 @@ from octapro.protocol.constants import (
     SUB_CHANNEL_GAIN,
     SUB_DELAY_UNIT,
     SUB_EQ_PASS,
+    SUB_GAIN_VECTOR,
     SUB_HPF_FREQ,
     SUB_LINK,
     SUB_LPF_FREQ,
@@ -281,7 +286,7 @@ def build_eq_band(
     if freq_hz is None:
         freq_hz = EQ_BAND_CENTERS_HZ[band - 1]
     _check_range("EQ gain (dB)", gain_db, EQ_GAIN_RANGE_DB)
-    _check_range("EQ frequency (Hz)", freq_hz, FREQ_RANGE_HZ)
+    _check_range("EQ frequency (Hz)", freq_hz, EQ_FREQ_RANGE_HZ)
     _check_range("EQ Q", q, Q_RANGE)
     return build_write_dsp(
         addr=channel_addr(ch),
@@ -597,16 +602,22 @@ def build_routing_row(
     return pkt
 
 
-def _build_group_table(sub: int, groups: list[list[int]]) -> bytearray:
+def _build_group_table(
+    sub: int, groups: list[list[int]], leaders: list[int] | None = None
+) -> bytearray:
     """CMD 0x1c channel-group table (bridge sub 0x28 / link sub 0x21).
 
     12 u16 LE entries at [7:31], entry n = bitmask of the channels grouped
-    with n. Ungrouped = own bit; the lowest channel of a group holds the OR
-    of the group. Checksum at [31] = (sum(pkt[4:31]) - 0x20).
+    with n. Ungrouped = own bit; the leader of a group (default: its lowest
+    channel; the app uses the channel that was selected when it edited the
+    group) holds the OR of the group, the others keep their own bit.
+    Checksum at [31] = (sum(pkt[4:31]) - 0x20).
     """
+    if leaders is not None and len(leaders) != len(groups):
+        raise ValueError("leaders must have one entry per group")
     entries = [1 << i for i in range(GROUP_TABLE_ENTRIES)]
     seen: set[int] = set()
-    for group in groups:
+    for gi, group in enumerate(groups):
         chans = sorted(set(group))
         if len(chans) < 2:
             raise ValueError(f"a group needs at least 2 channels, got {group}")
@@ -616,10 +627,13 @@ def _build_group_table(sub: int, groups: list[list[int]]) -> bytearray:
             if c in seen:
                 raise ValueError(f"channel {c} is in more than one group")
             seen.add(c)
+        leader = chans[0] if leaders is None else leaders[gi]
+        if leader not in chans:
+            raise ValueError(f"leader {leader} is not in group {group}")
         mask = 0
         for c in chans:
             mask |= 1 << (c - 1)
-        entries[chans[0] - 1] = mask
+        entries[leader - 1] = mask
     pkt = _base_packet(CMD_BRIDGE, channel_addr(0), sub)
     for i, e in enumerate(entries):
         struct.pack_into("<H", pkt, GROUP_TABLE_OFFSET + 2 * i, e)
@@ -627,16 +641,40 @@ def _build_group_table(sub: int, groups: list[list[int]]) -> bytearray:
     return pkt
 
 
-def build_link(groups: list[list[int]]) -> bytearray:
+def build_link(groups: list[list[int]], leaders: list[int] | None = None) -> bytearray:
     """CMD 0x1c sub 0x21 — channel LINK groups (the app's Link>> checkboxes).
 
     Captured from the vendor app 2026-12-09: with CH1 selected, ticking CH2
     then CH3 sent entry1 = 0x0003 then 0x0007 (byte[7] 01 -> 03 -> 07):
         e0 a2 1c 00 b7 00 21 03 00 02 00 04 00 ... 08 c8
     `groups` like [[1, 2, 3], [7, 8]]; [] = no links (= build_link_reset()).
+    `leaders` (one per group, optional) names the channel whose entry holds the
+    mask; the app uses the channel selected at the time (2026-12-14: CH4
+    selected, tick CH1 and CH5 -> entry4 = 0x0019). Default: lowest channel.
     Device-side effect not yet live-verified on hardware.
     """
-    return _build_group_table(SUB_LINK, groups)
+    return _build_group_table(SUB_LINK, groups, leaders)
+
+
+def build_gain_vector(gains_db: list[float]) -> bytearray:
+    """CMD 0x2c @ 0x00b7 sub 0xc0 — the gains of all ten channels in one packet.
+
+    Observed from the vendor app 2026-12-14 (channel links present, CH1 fader
+    dragged): ten float32 dB (CH1..CH10) at [7:47], checksum at [47] =
+    (sum(pkt[4:47]) - 0x20) & 0xff. Example (CH1..CH6 = -10.0, -6.4, -5.0,
+    -5.0, -4.0, -4.0, rest 0):
+        e0 a2 2c 00 b7 00 c0 00 00 20 c1 cc cc cc c0 fa ff 9f c0 ... 9c
+    The app sends it after a linked gain change in addition to the CMD 0x08
+    write of the edited channel. Device-side effect not live-verified.
+    """
+    if len(gains_db) != NUM_CHANNELS:
+        raise ValueError(f"need {NUM_CHANNELS} gains, got {len(gains_db)}")
+    pkt = _base_packet(CMD_GAIN_VECTOR, channel_addr(0), SUB_GAIN_VECTOR)
+    for i, g in enumerate(gains_db):
+        _check_range(f"CH{i + 1} gain (dB)", g, CHANNEL_GAIN_RANGE_DB)
+        struct.pack_into("<f", pkt, GAIN_VECTOR_OFFSET + 4 * i, g)
+    pkt[GAIN_VECTOR_CHECKSUM_OFFSET] = (sum(pkt[4:GAIN_VECTOR_CHECKSUM_OFFSET]) - 0x20) & 0xFF
+    return pkt
 
 
 def build_link_reset() -> bytearray:

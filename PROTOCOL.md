@@ -864,10 +864,44 @@ This is the "companion sub-0x21 packet" earlier notes dismissed as a refresh.
 The app sends the **identity table (link reset) before every bridge change**
 (its Bridge dialog warns "Bridge will clear the existing Link"), after a
 preset recall and after factory reset. When linking, it also copies the
-selected channel's EQ-pass state to the newly linked channel. A phase toggle
-on linked CH1 sent only CH1's packet, so propagation looks device-side —
-**not yet verified on hardware.** Builders `build_link(groups)`,
-`build_link_reset()`; CLI `write link --group 1,2 [--group 7,8]` / `--reset`.
+selected channel's EQ-pass state to the newly linked channel (only when it
+differs). A phase toggle on linked CH1 sent only CH1's packet, so propagation
+looks device-side — **not yet verified on hardware.** Builders
+`build_link(groups, leaders=None)`, `build_link_reset()`; CLI `write link --group 1,2
+[--group 7,8]` / `--reset`.
+
+**Leader entry (2026-12-14).** The mask of a group is stored in the entry of the
+channel that was **selected when the group was last edited** (the "leader"), not
+in the lowest channel's entry; all other entries keep only their own bit.
+Examples (vendor app under emulation): CH1 selected, tick CH2 -> entry1 = `0x0003`;
+group {1,2}, select CH4, tick CH5 -> entry1 = `0x0003`, entry4 = `0x0018`; then
+tick CH1 -> entry1 = `0x0001`, entry4 = `0x0019` (the old group {1,2} is dissolved,
+CH2 is free); group {1,2} led by CH1, select CH2, tick CH3 -> entry1 = `0x0001`,
+entry2 = `0x0007`; untick CH1 (CH2 selected) -> entry2 = `0x0006`. Unticking the
+selected channel's own box dissolves the whole group (identity table). Whether the
+device cares which entry holds the mask is unverified.
+
+### All-channel gain vector — NEW 2026-12-14 (CMD 0x2c)
+
+While channel links exist, the app sends this after a gain change (also while a
+fader is dragged, about 1.4-3 s late) in addition to the CMD 0x08 write of the edited
+channel: CMD `0x2c` @ `0x00b7`, byte[6]=`0xc0`, then ten float32 LE dB values
+CH1..CH10 at `[7:47]` (the mirrored gains of the linked channels, the other
+channels' current values), checksum at byte[47] = `(sum(pkt[4:47]) − 0x20) & 0xff`:
+```
+e0 a2 2c 00 b7 00 c0 00 00 20 c1 cc cc cc c0 fa ff 9f c0 00 00 a0 c0 04 00 80 c0 04 00 80 c0 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 9c
+= [-10.0, -6.4, -5.0, -5.0, -4.0, -4.0, 0, 0, 0, 0]
+```
+Unlinked gain edits never sent it. Reproduce: run the vendor app against the emulator
+(see "Differential check"), link CH1+CH2, drag CH1's fader, find the `0x2c` packet in the
+shim log (it shows as `ALL GAINS (CMD 0x2c)`). Builder `build_gain_vector(gains_db)`; the engine
+method `channel.set_gains` (additive, api_version stays 1); the emulator's `AmpState` stores the
+ten values. Device-side effect **not verified on hardware**.
+
+Observed in the same session (UI behaviour, `specs/004-ui-behaviour-fixes/research.md`): the app
+mirrors gain edits to the other members as a relative change, mirrors EQ band and HPF/LPF edits
+in its UI only (one `0x0a` packet for the edited channel), and does not mirror mute, phase or
+delay.
 
 ### Input sensitivity — NEW 2026-12-09 (CMD 0x05 selector 0x70)
 
@@ -921,9 +955,19 @@ been removed.
 Driving each control to both ends: channel fader `OFF` = **−60.0 dB** … top =
 **0.0 dB** (no positive channel gain); Main **−60 … +6 dB**; EQ band gain
 **±12 dB**; delay **0 … 20.01 ms** (typing 999 or −5 is clamped/ignored);
-crossover **20 … 20600 Hz** (20600 = LPF "OFF"). The builders now raise
+crossover **19.6 … 20600 Hz** (HPF "OFF" = 19.6, LPF "OFF" = 20600). The builders now raise
 `ValueError` outside these (`constants.*_RANGE_*`) instead of letting the byte
 encoders clamp or wrap silently.
+
+**Corrected 2026-12-14 (feature 004, vendor app under emulation).** The first capture set the
+crossover minimum to 20 Hz; the app's real end stop is **19.6 Hz** (`e0 a2 0a 00 b7 01 05 cd cc
+9c 41 ..`; the HPF box shows "OFF" only at exactly 19.6, 20.0 is a normal value). The EQ band
+frequency minimum is **19.7 Hz** (typing 10 sent `9a 99 9d 41`) and the EQ Q maximum is **15.0**
+(typing 30 sent byte `0x96` = 150; the manual says 20). The HPF and LPF clamp against each other:
+the app never sends an HPF above the LPF or an LPF below the HPF, and when an HPF edit pushes
+into the LPF it sends the LPF packet again right after (HPF 12345.7 `.. 01 05 cd e6 40 46 07 00 dd`,
+then LPF `.. 01 06 cd e6 40 46 03 01 db`). Constants `FREQ_RANGE_HZ` (crossover),
+`EQ_FREQ_RANGE_HZ`, `Q_RANGE`.
 
 ### Input source select — SOLVED 2026-07-06 (CMD 0x05, TWO registers)
 

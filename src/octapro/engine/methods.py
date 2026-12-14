@@ -163,6 +163,7 @@ class EngineCore:
             "source.set_low": self.source_set_low,
             "source.set_high": self.source_set_high,
             "link.set": self.link_set,
+            "channel.set_gains": self.channel_set_gains,
             "delay.set_unit": self.delay_set_unit,
             # feature 003 (dialogs)
             "routing.set": self.routing_set,
@@ -480,9 +481,29 @@ class EngineCore:
                 isinstance(g, list) and all(isinstance(c, int) and not isinstance(c, bool)
                                             for c in g) for g in groups):
             raise _bad("groups", "must be a list of lists of channel numbers")
+        leaders = params.get("leaders")
+        if leaders is not None and (not isinstance(leaders, list) or not all(
+                isinstance(c, int) and not isinstance(c, bool) for c in leaders)):
+            raise _bad("leaders", "must be a list of channel numbers, one per group")
         norm = [sorted(set(g)) for g in groups]
-        pkt = P.build_link(norm) if norm else P.build_link_reset()
-        return self._write(params, pkt, {"groups": sorted(norm)})
+        if leaders is not None and len(leaders) != len(norm):
+            raise rpc.RpcError(rpc.OUT_OF_RANGE,
+                               data={"message": "leaders needs one channel per group"})
+        pkt = P.build_link(norm, leaders) if norm else P.build_link_reset()
+        applied: Params = {"groups": norm if leaders is not None else sorted(norm)}
+        if leaders is not None and norm:
+            applied["leaders"] = list(leaders)
+        return self._write(params, pkt, applied)
+
+    def channel_set_gains(self, params: Params) -> Params:
+        """CMD 0x2c: all ten channel gains in one packet (additive, api_version stays 1)."""
+        gains = params.get("gains_db")
+        if (not isinstance(gains, list) or len(gains) != 10 or not all(
+                isinstance(g, (int, float)) and not isinstance(g, bool) for g in gains)):
+            raise _bad("gains_db", "must be a list of 10 numbers")
+        pkt = P.build_gain_vector([float(g) for g in gains])
+        applied = {"gains_db": [round(serialize.f32(pkt, 7 + 4 * i), 3) for i in range(10)]}
+        return self._write(params, pkt, applied)
 
     def delay_set_unit(self, params: Params) -> Params:
         name = p_enum(params, "unit", tuple(serialize.DELAY_UNITS))
