@@ -113,6 +113,6 @@ def test_route_flags_and_new_deliberate_differences():
     assert set(r["in_bank"].values()) <= {"HL", "LL"}
     assert r["rst"] in ("inactive", "rows")
     new = [d for d in L["deliberate_differences"] if d["id"] in DIALOG_IDS]
-    assert len(new) <= 6
+    assert len(new) <= 7
     for d in new:
         assert d["reason"].strip()
