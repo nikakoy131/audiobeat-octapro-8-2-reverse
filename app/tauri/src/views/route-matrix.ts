@@ -99,6 +99,8 @@ export function mountRouteMatrix(ctx: Ctx): View {
         id: `rt_cell_${r}_${c}`, cls: `rt-cell${c % 2 === 0 ? " right" : ""}${r % 2 === 0 ? " alt" : ""}`, val: true,
         rect: { x: cell0.x + (c - 1) * rep.rt_col_pitch, y: cell0.y + (r - 1) * rep.rt_row_pitch, w: cell0.w, h: cell0.h },
       });
+      // keep the focus in the overlay while the click moves it to this cell (no blur, no flicker)
+      b.addEventListener("mousedown", (ev) => { if (editing) ev.preventDefault(); });
       b.addEventListener("click", (ev) => {
         ev.stopPropagation();
         if (!latest || latest.connection !== "connected") return;
