@@ -63,6 +63,8 @@ jobs:
       - name: Desktop app (Tauri)
         shell: bash
         working-directory: app/tauri
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'  # linuxdeploy needs no FUSE on the runner
         run: |
           npm ci
           npm run tauri build
@@ -75,11 +77,8 @@ jobs:
           for f in "$B"/appimage/*.AppImage "$B"/deb/*.deb "$B"/rpm/*.rpm \
                    "$B"/dmg/*.dmg "$B"/msi/*.msi "$B"/nsis/*.exe; do
             [ -f "$f" ] || continue
-            n="$(basename "$f")"
-            case "$RUNNER_OS" in
-              macOS) n="${n%.dmg}-$(uname -m).dmg" ;;
-            esac
-            cp "$f" "release-files/$n"
+            # tauri already puts the arch in the names (OctaPro_0.1.0_aarch64.dmg, ..._amd64.deb)
+            cp "$f" "release-files/$(basename "$f")"
           done
           ls -l release-files
           test -n "$(ls release-files)"
