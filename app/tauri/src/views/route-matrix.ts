@@ -71,11 +71,11 @@ export function mountRouteMatrix(ctx: Ctx): View {
     } else if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
       ev.preventDefault();
       step(e.ch, e.col, ev.key === "ArrowUp" ? 1 : -1);
-    } else if (ev.key === "Tab") {
+    } else if (ev.key === "Tab" || ev.key === "ISO_Left_Tab") {
       ev.preventDefault();
       commit();
       const n = ROUTE_ROWS * ROUTE_COLS;
-      const i = (e.ch - 1) * ROUTE_COLS + (e.col - 1) + (ev.shiftKey ? -1 : 1);
+      const i = (e.ch - 1) * ROUTE_COLS + (e.col - 1) + (ev.shiftKey || ev.key === "ISO_Left_Tab" ? -1 : 1);
       const j = (i + n) % n;
       ctx.dispatch({ type: "select_route_cell", sel: { ch: Math.floor(j / ROUTE_COLS) + 1, col: (j % ROUTE_COLS) + 1 } });
     } else if (NO_OP_KEYS.has(ev.key)) {

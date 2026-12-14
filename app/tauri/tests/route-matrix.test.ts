@@ -162,6 +162,13 @@ describe("route matrix", () => {
     key(m, "ArrowDown"); // edits the newly focused cell
     expect(m.sent.at(-1)).toEqual({ type: "set_route", ch: 1, col: 1, pct: 99 });
   });
+  it("a reverse Tab reported as ISO_Left_Tab (some webviews) also goes back", () => {
+    const m = mount(mountRouteMatrix);
+    open(m);
+    cell(m, 2, 3).click();
+    expect(key(m, "ISO_Left_Tab")).toBe(false);
+    expect(m.store.state.route_sel).toEqual({ ch: 2, col: 2 });
+  });
   it("Left, Right, PageUp, PageDown, Home and End do nothing", () => {
     const m = mount(mountRouteMatrix);
     open(m);
