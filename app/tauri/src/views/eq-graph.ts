@@ -17,10 +17,10 @@ export interface Band {
 
 export const GAIN_MIN = -12;
 export const GAIN_MAX = 12;
-export const FREQ_MIN = 20;
+export const FREQ_MIN = 19.7;
 export const FREQ_MAX = 20600;
 export const Q_MIN = 0.4;
-export const Q_MAX = 20;
+export const Q_MAX = 15;
 export const HIT_RADIUS = 10;
 const MOVE_THRESHOLD_PX = 3;
 
@@ -60,21 +60,14 @@ export class Drag {
   }
 }
 
-/** direction < 0 = wheel up = narrower (Q x 1.1); > 0 = wheel down (Q / 1.1). */
-export function wheelQ(q: number, direction: number): number {
-  const next = direction < 0 ? q * 1.1 : q / 1.1;
-  return clampQ(snap01(next));
-}
-
+/** Up / Down change the gain by 0.1 dB; Left / Right walk the bands (done by the view) and the page
+ *  keys do nothing, like the original. */
 export function arrowStep(b: Band, key: string): Band {
   const r = { ...b };
   switch (key) {
     case "ArrowUp": r.gain_db = clampGain(snap01(b.gain_db + 0.1)); break;
     case "ArrowDown": r.gain_db = clampGain(snap01(b.gain_db - 0.1)); break;
-    case "ArrowRight": r.freq_hz = clampFreq(Math.round(b.freq_hz * 2 ** (1 / 24))); break;
-    case "ArrowLeft": r.freq_hz = clampFreq(Math.round(b.freq_hz / 2 ** (1 / 24))); break;
-    case "PageUp": r.q = clampQ(snap01(b.q + 0.1)); break;
-    case "PageDown": r.q = clampQ(snap01(b.q - 0.1)); break;
+    default:
   }
   return r;
 }
@@ -87,7 +80,7 @@ export function parseField(kind: "gain" | "freq" | "q" | "band", text: string): 
   if (!Number.isFinite(v)) return null;
   switch (kind) {
     case "gain": return clampGain(snap01(v));
-    case "freq": return clampFreq(Math.round(v));
+    case "freq": return clampFreq(Math.round(v * 100) / 100);
     case "q": return clampQ(snap01(v));
     case "band": return clamp(Math.round(v), 1, 31);
   }
@@ -184,6 +177,8 @@ export function mountEqGraph(ctx: Ctx): View & { draw(s: MixerState): void } {
     const hit = hitTest(cur.bands, p.x, p.y, ax);
     if (hit === null) return;
     ctx.dispatch({ type: "select_band", band: hit });
+    // a click on a numeral moves the keyboard focus to that band's Gain cell (blue)
+    (ctx.root.querySelector(`[data-layout="gain_${hit}"]`) as HTMLElement | null)?.focus();
     dragging = { band: hit, moved: new Drag(p.x, p.y) };
     metrics.dragStart();
     const move = (ev: PointerEvent): void => {
@@ -213,19 +208,16 @@ export function mountEqGraph(ctx: Ctx): View & { draw(s: MixerState): void } {
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   });
-  plot.addEventListener("wheel", (e) => {
-    const cur = sel();
-    if (!cur) return;
-    e.preventDefault();
-    setBand({ ...cur.b, q: wheelQ(cur.b.q, e.deltaY) }, true);
-  }, { passive: false });
+  // the original ignores the wheel over the plot
   plot.addEventListener("keydown", (e) => {
     const cur = sel();
-    if (!cur) return;
-    if (e.key === "Tab") return;
-    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown"].includes(e.key)) {
+    if (!cur || e.key === "Tab") return;
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
       e.preventDefault();
       setBand(arrowStep(cur.b, e.key), true);
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      ctx.dispatch({ type: "select_band", band: Math.max(1, Math.min(31, cur.b.band + (e.key === "ArrowRight" ? 1 : -1))) });
     }
   });
 

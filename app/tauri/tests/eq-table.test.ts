@@ -16,7 +16,7 @@ describe("table edits", () => {
     expect(s[0]).toMatchObject({ ch: 1, band: 5, gain_db: 12, commit: true });
     expect(val(m, "gain_5")).toBe("12.0");
   });
-  it("Freq cell: 2000 on band 20; Q cell clamps to 0.4..20", () => {
+  it("Freq cell: 2000 on band 20; Q cell clamps to 0.4..15", () => {
     const m = mount(mountEqTable);
     connected(m);
     typeInto(q(m, "freq_20"), "2000");
@@ -24,7 +24,7 @@ describe("table edits", () => {
     typeInto(q(m, "q_3"), "0.1");
     expect(m.store.state.channels[0].eq[2].q).toBe(0.4);
     typeInto(q(m, "q_3"), "99");
-    expect(m.store.state.channels[0].eq[2].q).toBe(20);
+    expect(m.store.state.channels[0].eq[2].q).toBe(15);
   });
   it("invalid text reverts and writes nothing", () => {
     const m = mount(mountEqTable);

@@ -1,13 +1,13 @@
 // HPF and LPF panels: type and slope drop-downs with step arrows, frequency slider and box.
 import { el } from "../dom";
-import { fmtFilterFreq, fmtSlope, fmtType, parseFilterFreq, SLOPES, TYPES } from "../format";
+import { clamp, FILTER_MAX_HZ, FILTER_MIN_HZ, fmtFilterFreq, fmtSlope, fmtType, parseFilterFreq, SLOPES, TYPES } from "../format";
 import { element } from "../layout";
 import { xoverHzToX, xoverXToHz } from "../scales";
 import type { Crossover, MixerState } from "../types";
 import { triangleLeft, triangleRight } from "./assets";
 import type { Ctx, View } from "./ctx";
 import { Dropdown } from "./dropdown";
-import { dragOn, inputBox } from "./widgets";
+import { inputBox, slider } from "./widgets";
 
 type Kind = "hpf" | "lpf";
 
@@ -46,20 +46,28 @@ function panel(ctx: Ctx, kind: Kind): View {
   };
 
   const sr = element(`${kind}_freq_slider`);
-  const slider = el("div", { id: `${kind}_freq_slider`, cls: "hslider", rect: sr });
+  const sliderEl = el("div", { id: `${kind}_freq_slider`, cls: "hslider", rect: sr });
   const knob = el("div", { cls: "knob" });
-  slider.append(el("div", { cls: "track" }), knob);
-  dragOn(slider, ctx.root, (p, commit) => send({ freq_hz: xoverXToHz(kind, p.x) }, commit));
+  sliderEl.append(el("div", { cls: "track" }), knob);
+  const stepFreq = (dir: 1 | -1): void => {
+    const c = cur();
+    if (c) send({ freq_hz: clamp(Math.round((c.freq_hz + dir * 0.1) * 100) / 100, FILTER_MIN_HZ, FILTER_MAX_HZ) });
+  };
   const box = inputBox(`${kind}_freq_box`, element(`${kind}_freq_box`), (t) => {
     const hz = parseFilterFreq(t, kind);
     if (hz !== null) send({ freq_hz: hz });
+  }, "box gain", { step: stepFreq, nav: () => undefined });
+  slider(sliderEl, ctx.root, {
+    axis: "x", sign: 1, halfHit: 8, box: box.el, focusBox: box.focus, step: stepFreq,
+    handlePos: () => xoverHzToX(kind, cur()?.freq_hz ?? FILTER_MIN_HZ),
+    onMove: (p, commit) => send({ freq_hz: xoverXToHz(kind, p.x) }, commit),
   });
 
   ctx.root.append(
     el("div", { cls: "phead", rect: { x: pr.x, y: pr.y, w: pr.w, h: 22 } }),
     lbl(kind === "hpf" ? "HPF:" : "LPF:", 10, 24), lbl("Type", 95, 32, 46, true), lbl("Freq", 95, 84, 46, true),
     lbl("Slope:", 95, 138, 46, true),
-    type.el, slope.el, slider, box.el,
+    type.el, slope.el, sliderEl, box.el,
     arrow(`${kind}_type_prev`, triangleLeft(), stepType(-1)), arrow(`${kind}_type_next`, triangleRight(), stepType(1)),
     arrow(`${kind}_slope_prev`, triangleLeft(), stepSlope(-1)), arrow(`${kind}_slope_next`, triangleRight(), stepSlope(1)),
   );

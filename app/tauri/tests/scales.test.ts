@@ -35,13 +35,14 @@ describe("fader scales (research C11)", () => {
     expect(eqSliderYToDb((S.eq_slider.y_top + S.eq_slider.y_bottom) / 2)).toBe(0);
     expect(eqSliderYToDb(0)).toBe(12);
   });
-  it("filter sliders are logarithmic 20..20600 Hz", () => {
+  it("filter sliders are LINEAR 19.6..20600 Hz", () => {
     const s = S.xover_slider.hpf;
-    expect(xoverHzToX("hpf", 20)).toBe(s.x0);
+    expect(xoverHzToX("hpf", 19.6)).toBe(s.x0);
     expect(xoverHzToX("hpf", 20600)).toBe(s.x1);
-    const mid = xoverHzToX("hpf", Math.sqrt(20 * 20600));
+    const mid = xoverHzToX("hpf", (19.6 + 20600) / 2);
     expect(mid).toBeCloseTo((s.x0 + s.x1) / 2, 6);
-    expect(xoverXToHz("hpf", s.x0 - 10)).toBe(20);
+    expect(xoverXToHz("hpf", s.x0 - 10)).toBeCloseTo(19.6, 6);
+    expect(xoverXToHz("hpf", s.x0 + 5)).toBeCloseTo(19.6 + (20580.4 * 5) / (s.x1 - s.x0), 3); // not rounded
     expect(xoverXToHz("lpf", S.xover_slider.lpf.x1 + 10)).toBe(20600);
     expect(xoverXToHz("lpf", xoverHzToX("lpf", 1000))).toBeGreaterThan(900);
   });

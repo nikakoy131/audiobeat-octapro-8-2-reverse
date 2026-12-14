@@ -82,7 +82,8 @@ export interface MixerState {
   };
   delay_unit: DelayUnit;
   channels: ChannelView[]; // index 0 = CH1
-  groups: number[][];
+  groups: number[][]; // sorted channel lists
+  leaders: number[]; // per group: the channel whose table entry holds the mask (selected at edit)
   solo: number | null;
   selected_ch: number;
   selected_band: number;

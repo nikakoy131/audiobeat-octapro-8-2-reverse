@@ -10,7 +10,6 @@ import {
   hitTest,
   nextBand,
   parseField,
-  wheelQ,
   type Band,
 } from "../src/views/eq-graph";
 import { layout } from "../src/layout";
@@ -41,11 +40,11 @@ describe("drag", () => {
     expect(dragTo(500, -100, ax).gain_db).toBe(12);
     expect(dragTo(500, 5000, ax).gain_db).toBe(-12);
   });
-  it("horizontal drag sets freq rounded to 1 Hz and clamped to 20..20600", () => {
+  it("horizontal drag sets freq rounded to 1 Hz and clamped to 19.7..20600", () => {
     const f = dragTo(ax.freqToX(1500), 100, ax).freq_hz;
     expect(Number.isInteger(f)).toBe(true);
     expect(Math.abs(f - 1500)).toBeLessThanOrEqual(1);
-    expect(dragTo(-500, 100, ax).freq_hz).toBe(20);
+    expect(dragTo(-500, 100, ax).freq_hz).toBe(19.7);
     expect(dragTo(5000, 100, ax).freq_hz).toBe(20600);
   });
   it("a click without movement writes nothing", () => {
@@ -58,34 +57,16 @@ describe("drag", () => {
   });
 });
 
-describe("wheel", () => {
-  it("multiplies / divides Q by 1.1 per notch, snapped to 0.1", () => {
-    expect(wheelQ(1.0, -1)).toBe(1.1);
-    expect(wheelQ(1.1, -1)).toBe(1.2);
-    expect(wheelQ(1.0, 1)).toBe(0.9);
-    expect(wheelQ(5.0, -1)).toBe(5.5);
-  });
-  it("clamps to 0.4..20", () => {
-    expect(wheelQ(0.4, 1)).toBe(0.4);
-    expect(wheelQ(19.5, -1)).toBe(20);
-  });
-});
-
 describe("keyboard", () => {
   it("up/down change gain by 0.1 dB", () => {
     expect(arrowStep(band(1, 1000, 1.0), "ArrowUp").gain_db).toBe(1.1);
     expect(arrowStep(band(1, 1000, 1.0), "ArrowDown").gain_db).toBe(0.9);
     expect(arrowStep(band(1, 1000, 12), "ArrowUp").gain_db).toBe(12);
   });
-  it("left/right change frequency by 1/24 octave", () => {
-    const up = arrowStep(band(1, 1000, 0), "ArrowRight").freq_hz;
-    expect(up).toBe(Math.round(1000 * 2 ** (1 / 24)));
-    const dn = arrowStep(band(1, 1000, 0), "ArrowLeft").freq_hz;
-    expect(dn).toBe(Math.round(1000 / 2 ** (1 / 24)));
-  });
-  it("page up/down change Q by 0.1", () => {
-    expect(arrowStep(band(1, 1000, 0, 1.0), "PageUp").q).toBe(1.1);
-    expect(arrowStep(band(1, 1000, 0, 1.0), "PageDown").q).toBe(0.9);
+  it("left/right and the page keys change nothing here (bands are walked by the view)", () => {
+    for (const k of ["ArrowLeft", "ArrowRight", "PageUp", "PageDown"]) {
+      expect(arrowStep(band(1, 1000, 0, 1.0), k)).toEqual(band(1, 1000, 0, 1.0));
+    }
   });
 });
 
@@ -93,20 +74,20 @@ describe("typed values", () => {
   it("clamps out-of-range numbers", () => {
     expect(parseField("gain", "15")).toBe(12);
     expect(parseField("gain", "-99")).toBe(-12);
-    expect(parseField("freq", "5")).toBe(20);
+    expect(parseField("freq", "5")).toBe(19.7);
     expect(parseField("freq", "99999")).toBe(20600);
-    expect(parseField("q", "100")).toBe(20);
+    expect(parseField("q", "100")).toBe(15);
     expect(parseField("q", "0.1")).toBe(0.4);
   });
   it("quantises and rejects junk", () => {
     expect(parseField("gain", "-4.54")).toBe(-4.5);
-    expect(parseField("freq", "1000.4")).toBe(1000);
+    expect(parseField("freq", "1234.567")).toBe(1234.57); // two decimals are kept
     expect(parseField("gain", "abc")).toBeNull();
     expect(parseField("gain", "")).toBeNull();
   });
   it("clamp helpers", () => {
     expect(clampGain(13)).toBe(12);
-    expect(clampFreq(19)).toBe(20);
+    expect(clampFreq(19)).toBe(19.7);
     expect(clampQ(0.2)).toBe(0.4);
   });
 });

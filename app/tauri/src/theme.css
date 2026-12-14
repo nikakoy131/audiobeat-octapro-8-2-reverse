@@ -24,19 +24,23 @@ html, body { margin: 0; width: 1200px; height: 700px; overflow: hidden; backgrou
 .pill { border-radius: 11px; background: #002a52; line-height: 19px; }
 [data-layout=connect].connected { background: var(--on); border-color: #44a78e; }
 [data-layout=connect].disconnected { background: var(--off); border-color: #a2403c; }
-.dd { position: absolute; background: #07244b; border: 1px solid #02122c; border-radius: 2px; color: #fff; z-index: 3; }
+.dd { position: absolute; background: #07244b; border: 1px solid #0f0d0e; border-radius: 2px; color: #fff; z-index: 3; outline: none; }
+.dd:hover:not(.disabled) { background: #363636; border-color: #00a3f7; }
+.dd.open { z-index: 30; }
 .dd .dd-head { position: absolute; inset: 0; padding: 0 16px 0 5px; line-height: inherit; overflow: hidden;
   white-space: nowrap; cursor: pointer; display: flex; align-items: center; }
 .dd .dd-head::after { content: ""; position: absolute; right: 4px; top: 50%; margin-top: -2px; border: 4px solid transparent;
   border-top: 5px solid #a9b0b8; border-bottom: 0; }
 .dd.disabled { opacity: 0.6; }
-.dd .dd-list { position: absolute; left: -1px; top: 100%; min-width: calc(100% + 2px); background: #b9bfc6;
-  color: #111; border: 1px solid #555; z-index: 20; }
-.dd .dd-item { height: 18px; line-height: 18px; padding: 0 6px; white-space: nowrap; cursor: pointer; }
-.dd .dd-item:hover, .dd .dd-item.sel { background: var(--select); color: #fff; }
+/* popup of the original: directly under the combo, opaque, double border, 24 px rows (rows * 24 + 4) */
+.dd .dd-list { position: absolute; left: -1px; top: calc(100% + 1px); width: calc(100% + 2px); background: #757575;
+  color: #fff; border: 1px solid #aeaeae; padding: 1px; box-shadow: inset 0 0 0 1px #0451d1; z-index: 40; }
+.dd .dd-item { height: 24px; line-height: 24px; padding: 0 6px; white-space: nowrap; cursor: pointer; }
+.dd .dd-item:hover { background: #00a3f7; color: #fff; }
 .box { position: absolute; background: var(--data); border: 1px solid #6a6a6a; color: #fff; text-align: center;
   font: inherit; padding: 0; outline: none; }
-.box.sel, .box:focus { background: #0d3b66; border-color: var(--select); }
+.box.sel { background: #0d3b66; border-color: var(--select); }
+.box::selection { background: #3096fa; color: #fff; }
 .box.blue { background: var(--select); border-color: var(--select); }
 .chk { position: absolute; border: 1px solid #5a86ae; background: #02213b; border-radius: 2px; cursor: pointer; }
 .chk svg { display: block; }
@@ -54,13 +58,16 @@ canvas { position: absolute; }
 .btn.plain { background: transparent; border: 0; text-align: left; color: var(--label); }
 .btn.chbtn { background: #3d3d3d; color: #fff; border-color: #1a1a1a; line-height: 21px; font-size: 13px; }
 .btn.chbtn.on { background: var(--select); border-color: var(--select); color: #fff; }
+.btn.chbtn.member { background: #9fd0f5; border-color: #f08a3c; color: #102030; }
 .btn.solo { line-height: 14px; font-size: 10px; color: #fff; background: #073333; border: 0; border-radius: 50%; }
 .btn.solo.on { color: #fff; }
 .btn.arrow { background: #02254a; border-color: #02122c; line-height: 0; display: flex; align-items: center; justify-content: center; }
 .icon { cursor: pointer; }
 .icon svg { display: block; }
-.box.phase { line-height: 18px; cursor: pointer; background: #1f1f1f; }
-.box.phase.blue { background: var(--select); }
+.box.gain { background: #00345a; border-color: #646567; color: #e4e4e4; }
+.box.phase { line-height: 20px; font-size: 9px; overflow: hidden; white-space: nowrap; cursor: pointer; background: #1f1f1f;
+  border-color: #646567; color: #e4e4e4; }
+.box.phase.blue { background: #1997ff; border-color: #00a3f7; color: #fff; }
 .box.numcell { line-height: 14px; font-size: 10px; cursor: pointer; background: transparent; border-color: transparent; }
 .box.cell { background: #1f1f1f; border-color: transparent; }
 .box.cell.tight { font-size: 8px; letter-spacing: -0.2px; }
@@ -80,7 +87,8 @@ input.box { font-size: 10px; }
   background: linear-gradient(#8b8b96 0, #55555f 45%, #9a9aa4 50%, #3a3a44 100%); }
 .vslider .knob { position: absolute; left: 2px; width: 12px; height: 12px; margin-top: -2px; border-radius: 50%;
   background: radial-gradient(circle at 40% 35%, #e0e0e6, #8a8a92 70%); }
-.vslider .knob.sel { background: radial-gradient(circle at 40% 35%, #8fd0ff, #0a7de0 70%); }
+.vslider .knob.sel, .vslider.focus .knob, .hslider.focus .knob { background: radial-gradient(circle at 40% 35%, #8fd0ff, #0a7de0 70%); }
+.fader.focus .knob { background: linear-gradient(#5fb4ff 0, #0a7de0 45%, #6cc0ff 50%, #0a62b8 100%); }
 .hslider .knob { position: absolute; top: -1px; width: 12px; height: 12px; margin-left: -2px; border-radius: 50%;
   background: radial-gradient(circle at 40% 35%, #e0e0e6, #8a8a92 70%); }
 .plot { outline: none; cursor: crosshair; }
@@ -137,3 +145,5 @@ input.box { font-size: 10px; }
 .sr { font-size: 0; position: absolute; }
 .dlg-text.wrap { white-space: normal; }
 .dlg-text.big { font-size: 15px; display: flex; align-items: center; justify-content: center; }
+/* a focused value box is solid blue with the selected text lighter (the original's look) */
+.box:focus, .box.cell:focus, .box.gain:focus, .box.delay:focus, .box.sel:focus { background: #00a3f7; border-color: #00a3f7; }

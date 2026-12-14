@@ -1,8 +1,8 @@
 // MixerStore: pure reducer over MixerState (data-model.md "UI-side state" and "Actions").
 // Values are clamped here, before any write; every UI action is ignored unless connected.
 import {
-  clamp, DELAY_MAX_MS, FILTER_MAX_HZ, FILTER_MIN_HZ, GAIN_MAX, GAIN_MIN, MASTER_MAX, MASTER_MIN,
-  snap01,
+  clamp, DELAY_MAX_MS, EQ_FREQ_MAX_HZ, EQ_FREQ_MIN_HZ, EQ_Q_MAX, EQ_Q_MIN, FILTER_MAX_HZ, FILTER_MIN_HZ,
+  GAIN_MAX, GAIN_MIN, MASTER_MAX, MASTER_MIN, snap01,
 } from "./format";
 import { routeName } from "./route";
 import { SPEAKER_NAMES } from "./types";
@@ -86,7 +86,7 @@ export function initialState(): MixerState {
     master: { volume_db: 0, muted: false, low_source: "high_level", high_source: "bluetooth",
       preset_slot: null, noise_gate_db: -88 },
     delay_unit: "ms", channels: Array.from({ length: 10 }, (_, i) => blank(i + 1)),
-    groups: [], solo: null, selected_ch: 1, selected_band: 1, overlay: [], selected_marker: null,
+    groups: [], leaders: [], solo: null, selected_ch: 1, selected_band: 1, overlay: [], selected_marker: null,
     status_text: "", firmware: null,
     view: "eq", route_sel: null, dialog: null, session: { ...SESSION_DEFAULTS },
     engine_version: "", app_version: "",
@@ -134,27 +134,56 @@ function groupOf(groups: number[][], ch: number): number[] | undefined {
   return groups.find((g) => g.includes(ch));
 }
 
+/** The channels linked to `ch` (including itself), or just `[ch]`. */
+export function linkedWith(s: MixerState, ch: number): number[] {
+  return groupOf(s.groups, ch) ?? [ch];
+}
+
+export function isLinked(s: MixerState, ch: number): boolean {
+  return groupOf(s.groups, ch) !== undefined;
+}
+
 export function linkChecked(s: MixerState, ch: number): boolean {
   return ch === s.selected_ch || (groupOf(s.groups, s.selected_ch)?.includes(ch) ?? false);
 }
 
+/** Members of the selected channel's group other than itself (their CH buttons get the member look). */
+export function linkMembers(s: MixerState): number[] {
+  return (groupOf(s.groups, s.selected_ch) ?? []).filter((c) => c !== s.selected_ch);
+}
+
+/**
+ * Link checkbox of the original (research.md section 5): the group that was edited moves to the
+ * SELECTED channel's table entry (its leader); unticking the selected channel's own box dissolves the
+ * whole group; ticking a channel of another group dissolves that old group; the EQ-pass state of the
+ * selected channel is copied to a newly ticked channel.
+ */
 function toggleLink(s: MixerState, m: number): MixerState {
   const sel = s.selected_ch;
-  if (m === sel || m < 1 || m > 10) return s;
+  if (m < 1 || m > 10) return s;
   const own = groupOf(s.groups, sel);
-  let groups: number[][];
-  if (own?.includes(m)) {
-    groups = s.groups.map((g) => (g === own ? g.filter((c) => c !== m) : g));
+  const keep = (g: number[]): boolean => g !== own;
+  const entries = s.groups.map((g, i) => ({ g, leader: s.leaders[i] ?? g[0] }));
+  let next: Array<{ g: number[]; leader: number }>;
+  let channels = s.channels;
+  if (m === sel) {
+    if (!own) return s;
+    next = entries.filter((e) => keep(e.g)); // dissolve the whole group
+  } else if (own?.includes(m)) {
+    const rest = own.filter((c) => c !== m);
+    next = entries.filter((e) => keep(e.g));
+    if (rest.length >= 2) next.push({ g: rest, leader: sel });
   } else {
-    const without = s.groups.map((g) => g.filter((c) => c !== m));
-    const ownNow = groupOf(without, sel);
-    groups = ownNow
-      ? without.map((g) => (g === ownNow ? [...g, m] : g))
-      : [...without, [sel, m]];
+    const other = groupOf(s.groups, m);
+    next = entries.filter((e) => e.g !== other && keep(e.g)); // the old group of m is dissolved
+    next.push({ g: [...(own ?? [sel]), m].sort((a, b) => a - b), leader: sel });
+    const pass = s.channels[sel - 1].eq_bypass;
+    if (s.channels[m - 1].eq_bypass !== pass) {
+      channels = s.channels.map((c) => (c.ch === m ? { ...c, eq_bypass: pass } : c));
+    }
   }
-  groups = groups.filter((g) => g.length >= 2).map((g) => [...g].sort((a, b) => a - b));
-  groups.sort((a, b) => a[0] - b[0]);
-  return { ...s, groups };
+  next.sort((a, b) => a.g[0] - b.g[0]);
+  return { ...s, channels, groups: next.map((e) => e.g), leaders: next.map((e) => e.leader) };
 }
 
 function solo(s: MixerState, ch: number): MixerState {
@@ -170,6 +199,57 @@ const crossover = (cur: Crossover, ch: Partial<Crossover>): Crossover => ({
   slope_db_oct: clamp(Math.round((ch.slope_db_oct ?? cur.slope_db_oct) / 6) * 6, 6, 48),
   type: ch.type ?? cur.type,
 });
+
+/** Set a filter with the original's mutual clamp: HPF never above the LPF, LPF never below the HPF. */
+function setFilter(s: MixerState, ch: number, kind: "hpf" | "lpf", change: Partial<Crossover>): MixerState {
+  const members = linkedWith(s, ch);
+  const channels = s.channels.map((c) => {
+    if (!members.includes(c.ch)) return c;
+    const x = crossover(c[kind], change); // linked members copy the edit (UI only, no packets)
+    if (c.ch !== ch) return { ...c, [kind]: x };
+    const other = c[kind === "hpf" ? "lpf" : "hpf"].freq_hz;
+    const freq = kind === "hpf" ? Math.min(x.freq_hz, other) : Math.max(x.freq_hz, other);
+    return { ...c, [kind]: { ...x, freq_hz: freq } };
+  });
+  return { ...s, channels };
+}
+
+function setBand(s: MixerState, a: { ch: number; band: number; freq_hz: number; gain_db: number; q: number }): MixerState {
+  const members = linkedWith(s, a.ch);
+  const old = s.channels[a.ch - 1].eq.find((b) => b.band === a.band);
+  if (!old) return s;
+  const want = {
+    freq_hz: clamp(a.freq_hz, EQ_FREQ_MIN_HZ, EQ_FREQ_MAX_HZ),
+    gain_db: clamp(snap01(a.gain_db), -12, 12),
+    q: clamp(snap01(a.q), EQ_Q_MIN, EQ_Q_MAX),
+  };
+  const changed = (["freq_hz", "gain_db", "q"] as const).filter((k) => want[k] !== old[k]);
+  return patchMany(s, members, (c) => ({
+    ...c,
+    eq: c.eq.map((b) => {
+      if (b.band !== a.band) return b;
+      if (c.ch === a.ch) return { band: b.band, ...want };
+      const r = { ...b };
+      for (const k of changed) r[k] = want[k];
+      return r;
+    }),
+  }));
+}
+
+/** A linked gain change moves the other members by the same amount (research.md section 5). */
+function setGain(s: MixerState, ch: number, db: number): MixerState {
+  if (!Number.isInteger(ch) || ch < 1 || ch > 10) return s;
+  const members = linkedWith(s, ch);
+  const next = clamp(snap01(db), GAIN_MIN, GAIN_MAX);
+  const delta = next - s.channels[ch - 1].gain_db;
+  return patchMany(s, members, (c) => ({
+    ...c, gain_db: c.ch === ch ? next : clamp(snap01(c.gain_db + delta), GAIN_MIN, GAIN_MAX),
+  }));
+}
+
+function patchMany(s: MixerState, chs: number[], f: (c: ChannelView) => ChannelView): MixerState {
+  return { ...s, channels: s.channels.map((c) => (chs.includes(c.ch) ? f(c) : c)) };
+}
 
 export function reduce(s: MixerState, a: Action): MixerState {
   switch (a.type) {
@@ -187,7 +267,7 @@ export function reduce(s: MixerState, a: Action): MixerState {
       return {
         ...s, channels: a.channels.map(view),
         master: { ...masterOf(s, a.master), muted: false, high_source: "bluetooth" },
-        delay_unit: "ms", groups: [], solo: null, selected_marker: null, route_sel: null,
+        delay_unit: "ms", groups: [], leaders: [], solo: null, selected_marker: null, route_sel: null,
       };
     case "refreshed":
       return { ...s, channels: a.channels.map(view), master: a.master ? masterOf(s, a.master) : s.master, route_sel: null };
@@ -218,32 +298,23 @@ export function reduce(s: MixerState, a: Action): MixerState {
   }
   if (s.connection !== "connected") return s;
   switch (a.type) {
-    case "set_gain": return patch(s, a.ch, (c) => ({ ...c, gain_db: clamp(snap01(a.db), GAIN_MIN, GAIN_MAX) }));
+    case "set_gain": return setGain(s, a.ch, a.db);
     case "toggle_mute": return patch(s, a.ch, (c) => ({ ...c, muted: !c.muted }));
     case "toggle_solo": return solo(s, a.ch);
     case "toggle_phase": return patch(s, a.ch, (c) => ({ ...c, phase_inverted: !c.phase_inverted }));
     case "set_speaker": return patch(s, a.ch, (c) => ({ ...c, speaker_type: SPEAKER_NAMES.indexOf(a.speaker) + 1 }));
     case "set_master": return { ...s, master: { ...s.master, volume_db: clamp(snap01(a.db), MASTER_MIN, MASTER_MAX) } };
     case "toggle_master_mute": return { ...s, master: { ...s.master, muted: !s.master.muted } };
-    case "set_band":
-      return patch(s, a.ch, (c) => ({
-        ...c,
-        eq: c.eq.map((b) => b.band !== a.band ? b : {
-          band: b.band,
-          freq_hz: clamp(a.freq_hz, FILTER_MIN_HZ, FILTER_MAX_HZ),
-          gain_db: clamp(snap01(a.gain_db), -12, 12),
-          q: clamp(snap01(a.q), 0.4, 20),
-        }),
-      }));
+    case "set_band": return setBand(s, a);
     case "toggle_pass": return patch(s, a.ch, (c) => ({ ...c, eq_bypass: !c.eq_bypass }));
-    case "set_hpf": return patch(s, a.ch, (c) => ({ ...c, hpf: crossover(c.hpf, a.change) }));
-    case "set_lpf": return patch(s, a.ch, (c) => ({ ...c, lpf: crossover(c.lpf, a.change) }));
+    case "set_hpf": return setFilter(s, a.ch, "hpf", a.change);
+    case "set_lpf": return setFilter(s, a.ch, "lpf", a.change);
     case "set_low_source": return { ...s, master: { ...s.master, low_source: a.source } };
     case "set_high_source": return { ...s, master: { ...s.master, high_source: a.source } };
     case "set_delay": return patch(s, a.ch, (c) => ({ ...c, delay_ms: clamp(a.ms, 0, DELAY_MAX_MS) }));
     case "set_delay_unit": return { ...s, delay_unit: a.unit };
     case "toggle_link": return toggleLink(s, a.ch);
-    case "select_ch": return a.ch >= 1 && a.ch <= 10 ? { ...s, selected_ch: a.ch } : s;
+    case "select_ch": return a.ch >= 1 && a.ch <= 10 ? { ...s, selected_ch: a.ch, selected_band: 1 } : s;
     case "select_band": return a.band >= 1 && a.band <= 31 ? { ...s, selected_band: a.band } : s;
     case "toggle_overlay": {
       const has = s.overlay.includes(a.ch);
@@ -274,11 +345,11 @@ export function reduce(s: MixerState, a: Action): MixerState {
       if (d?.kind !== "bridge") return s;
       return d.pending === s.session.bridged
         ? { ...s, dialog: null }
-        : { ...s, dialog: null, groups: [], session: { ...s.session, bridged: d.pending } };
+        : { ...s, dialog: null, groups: [], leaders: [], session: { ...s.session, bridged: d.pending } };
     }
     case "preset_save":
       return a.slot >= 1 && a.slot <= 6 ? { ...s, dialog: null, master: { ...s.master, preset_slot: a.slot } } : s;
-    case "preset_recall": return a.slot >= 1 && a.slot <= 6 ? { ...s, dialog: null, groups: [] } : s;
+    case "preset_recall": return a.slot >= 1 && a.slot <= 6 ? { ...s, dialog: null, groups: [], leaders: [] } : s;
     case "preset_export":
     case "preset_import": {
       const d = s.dialog;

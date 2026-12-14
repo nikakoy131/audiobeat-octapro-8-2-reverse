@@ -20,10 +20,13 @@ describe("value formats (research C11)", () => {
   it("filter frequency box: one decimal Hz, OFF at the end stop", () => {
     expect(fmtFilterFreq(4000, "hpf")).toBe("4000.0Hz");
     expect(fmtFilterFreq(80, "lpf")).toBe("80.0Hz");
-    expect(fmtFilterFreq(20, "hpf")).toBe("OFF");
+    expect(fmtFilterFreq(19.6, "hpf")).toBe("OFF");
+    expect(fmtFilterFreq(19.7, "hpf")).toBe("19.7Hz"); // OFF only at exactly the end stop
+    expect(fmtFilterFreq(20, "hpf")).toBe("20.0Hz");
+    expect(fmtFilterFreq(20599, "lpf")).toBe("20599.0Hz");
     expect(fmtFilterFreq(20600, "lpf")).toBe("OFF");
     expect(fmtFilterFreq(20600, "hpf")).toBe("20600.0Hz");
-    expect(fmtFilterFreq(20, "lpf")).toBe("20.0Hz");
+    expect(fmtFilterFreq(19.6, "lpf")).toBe("19.6Hz"); // the LPF minimum is not OFF
   });
   it("EQ table cells", () => {
     expect(fmtOneDecimal(1)).toBe("1.0");
@@ -84,12 +87,14 @@ describe("typed values", () => {
     expect(parseMaster("-99")).toBe(-60);
     expect(parseMaster("nope")).toBeNull();
   });
-  it("filter frequency: 20..20600, accepts Hz suffix and OFF", () => {
+  it("filter frequency: 19.6..20600, accepts Hz suffix and OFF", () => {
     expect(parseFilterFreq("80", "hpf")).toBe(80);
     expect(parseFilterFreq("4000.0Hz", "lpf")).toBe(4000);
-    expect(parseFilterFreq("5", "hpf")).toBe(20);
+    expect(parseFilterFreq("5", "hpf")).toBe(19.6);
+    expect(parseFilterFreq("20", "hpf")).toBe(20);
+    expect(parseFilterFreq("12345.67", "lpf")).toBe(12345.67);
     expect(parseFilterFreq("99999", "lpf")).toBe(20600);
-    expect(parseFilterFreq("off", "hpf")).toBe(20);
+    expect(parseFilterFreq("off", "hpf")).toBe(19.6);
     expect(parseFilterFreq("off", "lpf")).toBe(20600);
     expect(parseFilterFreq("", "lpf")).toBeNull();
   });

@@ -23,7 +23,7 @@ export function makeChannel(ch: number, over: Partial<ChannelState> = {}): Chann
   return {
     routing: makeRouting(ch),
     ch, gain_db: -7, delay_ms: 0, muted: false, phase_inverted: false, speaker_type: 6,
-    hpf: { freq_hz: 20, slope_db_oct: 24, type: "lr" },
+    hpf: { freq_hz: 19.6, slope_db_oct: 24, type: "lr" },
     lpf: { freq_hz: 20600, slope_db_oct: 24, type: "lr" },
     eq: makeBands(), eq_bypass: null, ...over,
   };

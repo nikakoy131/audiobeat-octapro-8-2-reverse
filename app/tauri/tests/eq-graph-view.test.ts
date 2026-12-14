@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { makeAxis } from "../src/eq-math";
 import { layout } from "../src/layout";
 import { arrowXs, badgeTop, BADGE, bandwidthOctaves, mountEqGraph } from "../src/views/eq-graph";
+import { mountEqTable } from "../src/views/eq-table";
 import { connected, dragThrough, mount, pointer, q } from "./views-helpers";
 
 const ax = makeAxis(layout());
@@ -38,7 +39,7 @@ describe("graph interaction", () => {
     expect(r2 - cx).toBeGreaterThanOrEqual(12);
     expect(bandwidthOctaves(1)).toBeCloseTo(1.3885, 3);
   });
-  it("clicking an arrow handle changes Q by 0.1 and the wheel by x/÷ 1.1", () => {
+  it("clicking an arrow handle changes Q by 0.1; the wheel over the plot does nothing", () => {
     const m = mount(mountEqGraph);
     connected(m, { type: "select_band", band: 12 });
     const b = m.store.state.channels[0].eq[11];
@@ -46,10 +47,7 @@ describe("graph interaction", () => {
     pointer("pointerdown", rx, ax.gainToY(0), q(m, "plot"));
     pointer("pointerup", rx, ax.gainToY(0), window);
     expect(m.store.state.channels[0].eq[11].q).toBeCloseTo(1.1, 5);
-    const ev = new WheelEvent("wheel", { deltaY: -100, bubbles: true, cancelable: true });
-    q(m, "plot").dispatchEvent(ev);
-    expect(m.store.state.channels[0].eq[11].q).toBeCloseTo(1.2, 5); // 1.1 * 1.1 = 1.21 -> 1.2
-    q(m, "plot").dispatchEvent(new WheelEvent("wheel", { deltaY: 100, bubbles: true, cancelable: true }));
+    q(m, "plot").dispatchEvent(new WheelEvent("wheel", { deltaY: -100, bubbles: true, cancelable: true }));
     expect(m.store.state.channels[0].eq[11].q).toBeCloseTo(1.1, 5);
   });
   it("keyboard arrows nudge the selected band", () => {
@@ -57,6 +55,26 @@ describe("graph interaction", () => {
     connected(m, { type: "select_band", band: 5 });
     q(m, "plot").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
     expect(m.store.state.channels[0].eq[4].gain_db).toBeCloseTo(0.1, 5);
+  });
+  it("Left/Right walk the bands, the page keys do nothing", () => {
+    const m = mount(mountEqGraph);
+    connected(m, { type: "select_band", band: 5 });
+    q(m, "plot").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect(m.store.state.selected_band).toBe(6);
+    q(m, "plot").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    q(m, "plot").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    expect(m.store.state.selected_band).toBe(4);
+    q(m, "plot").dispatchEvent(new KeyboardEvent("keydown", { key: "PageUp", bubbles: true }));
+    expect(m.store.state.channels[0].eq[3].q).toBe(1);
+    expect(m.store.state.channels[0].eq[3].freq_hz).toBe(40);
+  });
+  it("a click on a numeral focuses that band's Gain cell", () => {
+    const m = mount(mountEqGraph, mountEqTable);
+    connected(m);
+    const b = m.store.state.channels[0].eq[11];
+    pointer("pointerdown", ax.freqToX(b.freq_hz), ax.gainToY(b.gain_db), q(m, "plot"));
+    pointer("pointerup", ax.freqToX(b.freq_hz), ax.gainToY(b.gain_db), window);
+    expect(document.activeElement).toBe(q(m, "gain_12"));
   });
   it("the channel list toggles overlays and writes nothing", () => {
     const m = mount(mountEqGraph);

@@ -28,10 +28,26 @@ export interface InputBox {
   el: HTMLInputElement;
   /** Show `text` (not while the user is typing into the box). */
   set(text: string): void;
+  focus(): void;
 }
 
-/** Editable value box: Enter or focus-out commits, Escape reverts; the owner decides validity. */
-export function inputBox(id: string, rect: Rect, commit: (text: string) => void, cls = "box"): InputBox {
+export interface InputBoxOpts {
+  /** Up / Down (and the wheel while focused): step the value by one unit and write at once. */
+  step?: (dir: 1 | -1) => void;
+  /** Left / Right: move to the previous / next widget (never changes a value). */
+  nav?: (dir: 1 | -1) => void;
+  /** Wheel steps even when the box is not focused (faders and EQ cells; the delay box needs focus). */
+  wheelAlways?: boolean;
+}
+
+/**
+ * Editable value box like the original's: Enter or focus-out commits (Enter keeps the focus), Escape
+ * reverts; Up/Down step the value and write at once; Left/Right and the page keys never change it.
+ * The owner decides validity: invalid text is reverted and nothing is written (deliberate difference).
+ */
+export function inputBox(
+  id: string, rect: Rect, commit: (text: string) => void, cls = "box", opts: InputBoxOpts = {},
+): InputBox {
   const input = el("input", { id, rect, cls, val: true });
   input.type = "text";
   input.spellcheck = false;
@@ -43,21 +59,108 @@ export function inputBox(id: string, rect: Rect, commit: (text: string) => void,
   };
   input.addEventListener("keydown", (e) => {
     e.stopPropagation();
-    if (e.key === "Enter") input.blur();
-    else if (e.key === "Escape") {
-      input.value = last;
-      input.blur();
+    switch (e.key) {
+      case "Enter":
+        finish();
+        input.select();
+        break;
+      case "Escape":
+        input.value = last;
+        input.blur();
+        break;
+      case "ArrowUp":
+      case "ArrowDown":
+        e.preventDefault();
+        finish();
+        opts.step?.(e.key === "ArrowUp" ? 1 : -1);
+        break;
+      case "ArrowLeft":
+      case "ArrowRight":
+        e.preventDefault();
+        opts.nav?.(e.key === "ArrowRight" ? 1 : -1);
+        break;
+      case "PageUp":
+      case "PageDown":
+      case "Home":
+      case "End":
+        e.preventDefault();
+        break;
+      default:
     }
   });
+  input.addEventListener("wheel", (e) => {
+    if (!opts.step || (!opts.wheelAlways && document.activeElement !== input)) return;
+    e.preventDefault();
+    opts.step(e.deltaY < 0 ? 1 : -1);
+  }, { passive: false });
   input.addEventListener("blur", finish);
   input.addEventListener("focus", () => input.select());
   return {
     el: input,
+    focus: () => input.focus(),
     set(text: string): void {
+      const typing = input.value !== last;
       last = text;
-      if (document.activeElement !== input) input.value = text;
+      if (typing) return;
+      input.value = text;
+      if (document.activeElement === input) input.select();
     },
   };
+}
+
+export interface SliderOpts {
+  axis: "x" | "y";
+  /** Root-relative position of the handle centre along the axis. */
+  handlePos: () => number;
+  /** Half the handle length: a press within it grabs the handle. */
+  halfHit?: number;
+  /** +1 when a larger pixel position means a larger value (x), -1 for faders (y grows downwards). */
+  sign: 1 | -1;
+  /** Handle drag: pointer position; `commit` is true on release. */
+  onMove: (p: { x: number; y: number }, commit: boolean) => void;
+  /** One step toward the click (track press) or one wheel notch: +1 = larger value. */
+  step: (dir: 1 | -1) => void;
+  /** Move the keyboard focus to the value box. */
+  focusBox: () => void;
+  /** Toggled while the value box has the focus (the handle turns blue). */
+  box: HTMLInputElement;
+}
+
+/**
+ * Fader / slider behaviour of the original: pressing the handle drags it, pressing the track steps
+ * one unit toward the click, the wheel steps one unit, and any press moves the keyboard focus to the
+ * slider's value box (whose focus turns the handle blue).
+ */
+export function slider(target: HTMLElement, root: HTMLElement, o: SliderOpts): void {
+  const half = o.halfHit ?? 8;
+  o.box.addEventListener("focus", () => target.classList.add("focus"));
+  o.box.addEventListener("blur", () => target.classList.remove("focus"));
+  target.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    o.step(e.deltaY < 0 ? 1 : -1);
+  }, { passive: false });
+  target.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const p = localPoint(e, root);
+    const rel = (o.axis === "x" ? p.x : p.y) - o.handlePos();
+    o.focusBox();
+    if (Math.abs(rel) > half) {
+      o.step(rel * o.sign > 0 ? 1 : -1);
+      return;
+    }
+    metrics.dragStart();
+    const move = (ev: PointerEvent): void => o.onMove(localPoint(ev, root), false);
+    const up = (ev: PointerEvent): void => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      o.onMove(localPoint(ev, root), true);
+      metrics.dragEnd();
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  });
 }
 
 /** Pointer drag started on `target`; `onMove` gets root-relative points, `commit` true on release. */
