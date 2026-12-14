@@ -102,6 +102,9 @@ export function mountRouteMatrix(ctx: Ctx): View {
       b.addEventListener("click", (ev) => {
         ev.stopPropagation();
         if (!latest || latest.connection !== "connected") return;
+        // some webviews keep the focus in the overlay on a mousedown over a plain cell: leaving
+        // the focused cell still re-sends it, as the original does
+        if (editing && (editing.ch !== r || editing.col !== c)) commit();
         ctx.dispatch({ type: "select_route_cell", sel: { ch: r, col: c } });
       });
       b.addEventListener("wheel", (ev) => {

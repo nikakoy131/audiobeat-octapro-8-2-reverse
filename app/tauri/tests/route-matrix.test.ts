@@ -89,6 +89,15 @@ describe("route matrix", () => {
     typeInto(edit(m), "100", "blur");
     expect(m.sent.slice(j).filter((a) => a.type === "set_route").length).toBe(2);
   });
+  it("clicking another cell re-sends the focused one even without a blur event", () => {
+    const m = mount(mountRouteMatrix);
+    open(m);
+    cell(m, 2, 3).click();
+    const n = m.sent.length;
+    cell(m, 5, 1).click();
+    expect(m.sent.slice(n).filter((a) => a.type === "set_route")).toEqual([{ type: "set_route", ch: 2, col: 3, pct: 0 }]);
+    expect(m.store.state.route_sel).toEqual({ ch: 5, col: 1 });
+  });
   it("typed decimals are rounded and values above 100 clamp", () => {
     const m = mount(mountRouteMatrix);
     open(m);
