@@ -5,7 +5,7 @@ import {
   GAIN_MAX, GAIN_MIN, MASTER_MAX, MASTER_MIN, snap01,
 } from "./format";
 import { routeName } from "./route";
-import { SPEAKER_NAMES } from "./types";
+import { SPEAKER_FILTERS, SPEAKER_NAMES } from "./types";
 import type {
   ChannelState, ChannelView, Connection, Crossover, DelayUnit, DialogKind, DialogState, HighSource,
   LowSource, MasterState, MixerState, SensitivityName, SpeakerName,
@@ -302,7 +302,14 @@ export function reduce(s: MixerState, a: Action): MixerState {
     case "toggle_mute": return patch(s, a.ch, (c) => ({ ...c, muted: !c.muted }));
     case "toggle_solo": return solo(s, a.ch);
     case "toggle_phase": return patch(s, a.ch, (c) => ({ ...c, phase_inverted: !c.phase_inverted }));
-    case "set_speaker": return patch(s, a.ch, (c) => ({ ...c, speaker_type: SPEAKER_NAMES.indexOf(a.speaker) + 1 }));
+    case "set_speaker": {
+      // as the original: the table frequencies replace the filter frequencies, slope and type stay
+      const [hp, lp] = SPEAKER_FILTERS[a.speaker];
+      return patch(s, a.ch, (c) => ({
+        ...c, speaker_type: SPEAKER_NAMES.indexOf(a.speaker) + 1,
+        hpf: { ...c.hpf, freq_hz: hp }, lpf: { ...c.lpf, freq_hz: lp },
+      }));
+    }
     case "set_master": return { ...s, master: { ...s.master, volume_db: clamp(snap01(a.db), MASTER_MIN, MASTER_MAX) } };
     case "toggle_master_mute": return { ...s, master: { ...s.master, muted: !s.master.muted } };
     case "set_band": return setBand(s, a);

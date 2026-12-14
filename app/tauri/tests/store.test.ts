@@ -98,6 +98,26 @@ describe("flags, speaker, selection", () => {
     expect(s.channels[0].eq_bypass).toBe(true);
     expect(reduce(s, { type: "toggle_mute", ch: 3 }).channels[2].muted).toBe(false);
   });
+  it("set_speaker shows the original's table frequencies and keeps each filter's slope and type", () => {
+    const table: [string, number, number][] = [
+      ["hf", 2200, 20600], ["mf", 300, 2200], ["lf", 19.6, 300],
+      ["mhf", 600, 20600], ["mlf", 19.6, 1600], ["ff", 19.6, 20600],
+    ];
+    let s = loaded();
+    s = reduce(s, { type: "set_hpf", ch: 3, change: { freq_hz: 123, slope_db_oct: 48, type: "butterworth" } });
+    s = reduce(s, { type: "set_lpf", ch: 3, change: { freq_hz: 4567, slope_db_oct: 6, type: "bessel" } });
+    for (const [name, hpf, lpf] of table) {
+      s = reduce(s, { type: "set_speaker", ch: 3, speaker: name as never });
+      expect(s.channels[2].hpf).toEqual({ freq_hz: hpf, slope_db_oct: 48, type: "butterworth" });
+      expect(s.channels[2].lpf).toEqual({ freq_hz: lpf, slope_db_oct: 6, type: "bessel" });
+    }
+  });
+  it("the next filter edit after a speaker type starts from the table value", () => {
+    let s = reduce(loaded(), { type: "set_speaker", ch: 2, speaker: "mf" });
+    s = reduce(s, { type: "set_hpf", ch: 2, change: { slope_db_oct: 36 } });
+    expect(s.channels[1].hpf.freq_hz).toBe(300);
+    expect(s.channels[1].hpf.slope_db_oct).toBe(36);
+  });
   it("selection and overlays change no value", () => {
     const s = apply(loaded(), { type: "select_ch", ch: 5 }, { type: "select_band", band: 12 },
       { type: "toggle_overlay", ch: 3 }, { type: "toggle_overlay", ch: 1 });

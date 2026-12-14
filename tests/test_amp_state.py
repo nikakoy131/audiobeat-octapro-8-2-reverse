@@ -160,6 +160,20 @@ def test_mute_phase_flags(amp, orig):
     untouched_others(amp, orig, {6})
 
 
+def test_speaker_type_keeps_the_stored_filters(amp):
+    """The vendor amp's behaviour is unverified: the emulator records only the speaker byte.
+
+    The original app shows table frequencies after a speaker-type change but sends no filter
+    packet; whether the amp applies the table itself needs hardware (PROTOCOL.md "Speaker type").
+    """
+    amp.apply(bytes(P.build_hpf(2, 123.0, 36, 1)))
+    before = dec(amp, 2)
+    amp.apply(bytes(P.build_speaker_type(2, 1)))
+    after = dec(amp, 2)
+    for d in (before, after):
+        assert (d.hpf_freq_hz, d.hpf_slope_byte, d.hpf_type_byte) == (123.0, 5, 1)
+
+
 def test_speaker_type(amp, orig):
     for code in range(1, 7):
         amp.apply(bytes(P.build_speaker_type(2, code)))
