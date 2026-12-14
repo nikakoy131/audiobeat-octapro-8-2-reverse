@@ -37,7 +37,9 @@ CASES = [
     ("butterworth_24_hpf_lpf", flat(), [100.0, 24, BUTTER], [8000.0, 24, BUTTER]),
     ("lr_12_48", with_bands((14, 400.0, 3.0, 1.5)), [60.0, 12, LR], [3500.0, 48, LR]),
     ("bessel_12_24", with_bands((20, 2000.0, -6.0, 2.5)), [40.0, 12, BESSEL], [12000.0, 24, BESSEL]),
-    ("lr_odd_order_36", flat(), [50.0, 36, LR], [5000.0, 18, LR]),
+    ("bessel_48_butter_36", flat(), [1000.0, 48, BESSEL], [1000.0, 36, BUTTER]),
+    ("filters_off", flat(), [19.6, 48, LR], [20600.0, 48, LR]),
+    ("lr_slope_36_18", flat(), [50.0, 36, LR], [5000.0, 18, LR]),
 ]
 
 

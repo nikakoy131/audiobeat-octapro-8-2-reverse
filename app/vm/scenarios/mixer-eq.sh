@@ -15,11 +15,12 @@ drag_band() { # label shot freq gain freq2 gain2
 
 launch_app || exit 1
 "$ACT" "open: CH1 graph drawn" open || exit 1
-# CH1 has a 4 kHz LR24 high-pass (-6 dB there) and band 24 at -2.1 dB: the curve sits near -9 dB
-if d=$(python3 "$CURVE" "$RUN"/*-open.png --freq 4000 --db -9 --tol-db 1.5 --color '#f2c230'); then
+# CH1 has a 4 kHz LR24 high-pass (about -7.9 dB there in the original's drawing model) and band 24
+# at -2.1 dB: the curve sits near -11 dB
+if d=$(python3 "$CURVE" "$RUN"/*-open.png --freq 4000 --db -11.2 --tol-db 1.5 --color '#f2c230'); then
   note "curve at 4 kHz on CH1 reads $d dB"
 else
-  note "FAIL: curve at 4 kHz on CH1 reads $d dB, expected about -9"; exit 1
+  note "FAIL: curve at 4 kHz on CH1 reads $d dB, expected about -11"; exit 1
 fi
 
 read -r px py < <(xy point --freq 250 --gain 0)
