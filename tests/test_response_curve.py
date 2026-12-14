@@ -168,7 +168,8 @@ def test_band_edits_move_the_curve_but_a_deep_highpass_hides_them():
 
     At 250 Hz the high-pass puts the curve far below -12 dB, so a +3 dB band there changes the
     curve by exactly 3 dB but off the plot; at 4 kHz the corner (about -7.9 dB in the original's
-    drawing model: 2 x 20 log10 0.64, snapped to the plot grid) plus the bands near 4 kHz (about -3.3 dB) give about -11.2 dB.
+    drawing model: 2 x 20 log10 0.64, snapped to the plot grid) plus the bands near 4 kHz
+    (about -3.3 dB) give about -11.2 dB.
     """
     from octapro.protocol.response import channel_response_db
 
