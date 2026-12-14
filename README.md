@@ -279,6 +279,13 @@ The file is `jq`-greppable: `jq 'select(.kind=="decode_note")' research.jsonl`
 
 ## Development
 
+Python **3.15** is the one supported version (`.python-version`; `uv python install` reads it; uv
+needs to be recent enough to know 3.15, `uv self update`). Bump rule: move to the next CPython
+minor once it has had its first bug-fix release and PyInstaller, mypy and every compiled
+dependency publish wheels for it on Linux, macOS and Windows; change `.python-version` and
+`requires-python` in one commit (the workflows read `.python-version`). Ruff keeps
+`target-version = "py313"` on purpose: the VM guest runs the source with Debian 13's Python 3.13.
+
 ```bash
 uv sync            # install all deps including dev tools
 uv run pytest      # run tests

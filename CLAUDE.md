@@ -15,7 +15,7 @@ Work here is:
 ## Toolchain
 
 - **Package manager / venv:** `uv` — use `uv run <cmd>` for everything; never activate the venv manually
-- **Python:** 3.11 (`.python-version`)
+- **Python:** 3.15 (`.python-version`; ruff target stays py313 for the VM guest, see pyproject)
 - **Build:** `hatchling` + `hatch-vcs` — version is derived from git tags
 - **Lint:** `uv run ruff check src tests` (line-length 100)
 - **Types:** `uv run mypy src`
@@ -95,6 +95,8 @@ tests/
   test_engine_dialogs.py   dialog engine methods (routing/bridge/preset/sensitivity/noise-gate)
   test_layout_json.py, test_tauri_capabilities.py   layout.json schema; Tauri capability list
   test_preset_io.py, test_write_guard.py   .dat import/export; refused/dangerous writes
+app/ci/                release helpers: collect_release.py (platform-tagged file names), pack_engine.py
+                       (deterministic engine zip embedded in the Windows exe)
 app/                   desktop app (features 001-003; see app/README.md and specs/): engine/
                        (PyInstaller spec, smoke client), crates/engine-client (JSON-RPC client,
                        keyed write coalescing), tauri/ (web UI + Rust shell:
@@ -366,7 +368,7 @@ user only when unsure.
 
 | Folder | Role | Check before push | Slow suites (where they run) | CI | Deploys from main |
 |---|---|---|---|---|---|
-| `.` (single repo) | Reverse-engineering research + `octaproctl` Python CLI | `uv run ruff check src tests && uv run mypy src && uv run pytest`; for `app/` changes also `app/vm/check.sh` | VM end-to-end scenarios (`app/vm/run-all.sh`, Linux VM, screenshots) | yes (tests: ubuntu + macOS, py3.11/3.12; app build-only: ubuntu, macOS, Windows) | no; a pushed `v*` tag triggers release.yml (wheel), an `app-v*` tag app-release.yml (installers) |
+| `.` (single repo) | Reverse-engineering research + `octaproctl` Python CLI | `uv run ruff check src tests && uv run mypy src && uv run pytest`; for `app/` changes also `app/vm/check.sh` | VM end-to-end scenarios (`app/vm/run-all.sh`, Linux VM, screenshots) | yes (tests: ubuntu-26.04 + macOS, Python 3.15; app build + self-test: ubuntu-26.04, macOS, Windows) | no; a pushed `v*` tag triggers release.yml (wheel), an `app-v*` tag app-release.yml (installers) |
 
 - Default branch: `master`. Feature branch name = spec folder name (`NNN-short-name`).
 - Deploy order: n/a (single repo). Exceptions: none.

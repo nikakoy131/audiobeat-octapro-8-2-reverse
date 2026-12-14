@@ -2,6 +2,10 @@
 
 Status: implementing. Branch `005-app-alpha-release` (from master 2a709f6).
 
+> Superseded in part by feature 006 (release hardening): the msi/NSIS installers and the
+> release file names described below were replaced by one portable Windows exe and
+> `OctaPro_<version>_<os>-<arch>.<ext>` names.
+
 ## Problem
 
 The desktop app (features 001-004) can only be built from source. Users need installers for

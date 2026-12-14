@@ -24,8 +24,8 @@ The word "crack" MUST NOT be used.
 push. When a change touches `app/`, the app gate MUST also be clean: `cargo fmt --check`,
 `cargo clippy --workspace -- -D warnings` and `cargo test --workspace` in `app/`, and
 `npm ci && npm run typecheck && npm test` in each npm project under `app/`. Tests MUST be
-offline, need no device, and run on Linux. Toolchain: Python 3.11, `uv`, line length 100; Rust
-stable; Node LTS. New behaviour MUST come with a test.
+offline, need no device, and run on Linux. Toolchain: Python 3.15, `uv`, line length 100; Rust
+stable; Node 26 (LTS). New behaviour MUST come with a test.
 
 ### IV. Evidence-Backed Protocol
 `PROTOCOL.md` is the canonical protocol reference. Every protocol claim MUST be backed by a
@@ -81,4 +81,4 @@ semantic: MAJOR for removed or redefined principles, MINOR for added or material
 principles, PATCH for clarifications. Every PR review MUST check compliance with the principles;
 deviations MUST be justified in the PR description. Runtime guidance lives in `CLAUDE.md`.
 
-**Version**: 1.1.1 | **Ratified**: 2026-12-10 | **Last Amended**: 2026-12-14
+**Version**: 1.1.2 | **Ratified**: 2026-12-10 | **Last Amended**: 2026-12-14
