@@ -265,3 +265,14 @@ describe("value display helpers", () => {
     expect(val(m, "gain_box_1")).toBe("-7.0");
   });
 });
+
+describe("pressing the handle", () => {
+  it("without moving writes nothing", () => {
+    const m = mount(mountStrips);
+    connected(m);
+    const x = element("fader_2").x + 10;
+    pointer("pointerdown", x, faderDbToY(-7) + 2, q(m, "fader_2"));
+    pointer("pointerup", x, faderDbToY(-7) + 2, window);
+    expect(m.sent.filter((a) => a.type === "set_gain").length).toBe(0);
+  });
+});

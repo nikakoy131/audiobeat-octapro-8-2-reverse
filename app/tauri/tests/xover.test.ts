@@ -40,7 +40,7 @@ describe("filter panels", () => {
     const m = mount(mountXover);
     connected(m);
     const y = element("hpf_freq_slider").y + 5;
-    dragThrough(q(m, "hpf_freq_slider"), [xoverHzToX("hpf", 19.6), y], [xoverHzToX("hpf", 5000), y]);
+    dragThrough(q(m, "hpf_freq_slider"), [xoverHzToX("hpf", 19.6), y], [xoverHzToX("hpf", 2500), y], [xoverHzToX("hpf", 5000), y]);
     expect(m.store.state.channels[0].hpf.freq_hz).toBeGreaterThan(4800); // linear scale
     expect(m.store.state.channels[0].hpf.freq_hz).toBeLessThan(5200);
     typeInto(q(m, "hpf_freq_box"), "80");
@@ -49,7 +49,7 @@ describe("filter panels", () => {
     typeInto(q(m, "hpf_freq_box"), "off");
     expect(val(m, "hpf_freq_box")).toBe("OFF");
     const ly = element("lpf_freq_slider").y + 5;
-    dragThrough(q(m, "lpf_freq_slider"), [xoverHzToX("lpf", 20600), ly], [element("lpf_freq_slider").x + 200, ly]);
+    dragThrough(q(m, "lpf_freq_slider"), [xoverHzToX("lpf", 20600), ly], [xoverHzToX("lpf", 10000), ly], [element("lpf_freq_slider").x + 200, ly]);
     expect(val(m, "lpf_freq_box")).toBe("OFF");
     expect(m.store.state.channels[0].lpf.freq_hz).toBe(20600);
   });

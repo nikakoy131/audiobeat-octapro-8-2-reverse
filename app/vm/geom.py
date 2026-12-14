@@ -7,9 +7,10 @@ Stdlib only. CLI (prints "x y"):
     geom.py point --freq F --gain G   point of a band numeral in the plot
     geom.py fader --ch N --db X       point on a channel fader (--ch 0 = Main fader)
     geom.py slider --band N --db X    point on an EQ band slider
-    geom.py xslider --kind hpf|lpf --hz F   point on a filter frequency slider (log scale)
+    geom.py xslider --kind hpf|lpf --hz F   point on a filter frequency slider (linear scale)
     geom.py cell --row q|gain|freq|num --band N
     geom.py bottom <id>               centre x and bottom edge y of an element (drop-down lists start there)
+    geom.py corner <id>               left edge x and bottom edge y of an element (where a popup's frame starts)
     geom.py arrow --freq F --gain G --q Q --side left|right   arrow handle of a band numeral
     geom.py marker --k K              centre of car marker K (delay value: --value)
 """
@@ -143,7 +144,7 @@ def xslider(kind: str, hz: float) -> tuple[int, int]:
         raise ValueError("kind must be hpf or lpf")
     s = sc[kind]
     f = min(max(hz, sc["hz_min"]), sc["hz_max"])
-    frac = math.log10(f / sc["hz_min"]) / math.log10(sc["hz_max"] / sc["hz_min"])
+    frac = (f - sc["hz_min"]) / (sc["hz_max"] - sc["hz_min"])  # linear, like the original
     return round(s["x0"] + (s["x1"] - s["x0"]) * frac), s["y"]
 
 
@@ -163,6 +164,11 @@ def marker(k: int, value: bool = False) -> tuple[int, int]:
 def bottom(eid: str) -> tuple[int, int]:
     r = element_rect(eid)
     return r["x"] + r["w"] // 2, r["y"] + r["h"]
+
+
+def corner(eid: str) -> tuple[int, int]:
+    r = element_rect(eid)
+    return r["x"], r["y"] + r["h"]
 
 
 def arrow(freq: float, gain: float, q: float, side: str) -> tuple[float, float]:
@@ -196,6 +202,8 @@ def main(argv: list[str] | None = None) -> int:
     ce.add_argument("--band", type=int, required=True)
     bt = sub.add_parser("bottom")
     bt.add_argument("id")
+    co = sub.add_parser("corner")
+    co.add_argument("id")
     ar = sub.add_parser("arrow")
     ar.add_argument("--freq", type=float, required=True)
     ar.add_argument("--gain", type=float, required=True)
@@ -225,6 +233,8 @@ def main(argv: list[str] | None = None) -> int:
             xy = cell(a.row, a.band)
         elif a.cmd == "bottom":
             xy = bottom(a.id)
+        elif a.cmd == "corner":
+            xy = corner(a.id)
         elif a.cmd == "rtcell":
             xy = rtcell(a.ch, a.col)
         elif a.cmd == "psbtn":

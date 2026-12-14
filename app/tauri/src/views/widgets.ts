@@ -151,11 +151,15 @@ export function slider(target: HTMLElement, root: HTMLElement, o: SliderOpts): v
       return;
     }
     metrics.dragStart();
-    const move = (ev: PointerEvent): void => o.onMove(localPoint(ev, root), false);
+    let moved = false; // a press on the handle without movement writes nothing
+    const move = (ev: PointerEvent): void => {
+      moved = true;
+      o.onMove(localPoint(ev, root), false);
+    };
     const up = (ev: PointerEvent): void => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
-      o.onMove(localPoint(ev, root), true);
+      if (moved) o.onMove(localPoint(ev, root), true);
       metrics.dragEnd();
     };
     window.addEventListener("pointermove", move);

@@ -30,7 +30,7 @@ click_at "right arrow: Q 1.1" arrow1 "$ax" "$ay" || exit 1
 read -r ax ay < <(xy arrow --freq 250 --gain 3 --q 1.1 --side right)
 click_at "right arrow: Q 1.2" arrow2 "$ax" "$ay" || exit 1
 read -r px py < <(xy point --freq 250 --gain 3)
-"$ACT" "wheel x3 over the plot (Q up)" wheel12 -- mousemove "$px" "$py" sleep 0.2 click 4 sleep 0.3 click 4 sleep 0.3 click 4 || exit 1
+"$ACT" "wheel x3 over the plot (ignored like the original)" wheel12 -- mousemove "$px" "$py" sleep 0.2 click 4 sleep 0.3 click 4 sleep 0.3 click 4 || exit 1
 
 type_into "table Gain band 5: 15 (clamped 12)" table-gain5 gain_5 "15" || exit 1
 type_into "table Freq band 20: 2000" table-freq20 freq_20 "2000" || exit 1

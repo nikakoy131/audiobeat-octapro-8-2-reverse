@@ -22,15 +22,15 @@ describe("fader drags", () => {
   it("dragging below the track bottom gives OFF", () => {
     const m = mount(mountStrips);
     connected(m);
-    dragThrough(q(m, "fader_1"), [130, faderDbToY(-7)], [130, 690]);
+    dragThrough(q(m, "fader_1"), [130, faderDbToY(-7)], [130, 600], [130, 690]);
     expect(val(m, "gain_box_1")).toBe("OFF");
   });
   it("the Main fader sends set_master in -60..+6", () => {
     const m = mount(mountMainStrip);
     connected(m);
-    dragThrough(q(m, "main_fader"), [45, mainDbToY(0)], [45, mainDbToY(6) - 40]);
+    dragThrough(q(m, "main_fader"), [45, mainDbToY(0)], [45, mainDbToY(3)], [45, mainDbToY(6) - 40]);
     expect(val(m, "main_box")).toBe("6.0dB");
-    dragThrough(q(m, "main_fader"), [45, mainDbToY(6)], [45, 800]);
+    dragThrough(q(m, "main_fader"), [45, mainDbToY(6)], [45, 700], [45, 800]);
     expect(val(m, "main_box")).toBe("OFF");
   });
 });
