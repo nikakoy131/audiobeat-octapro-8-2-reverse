@@ -137,8 +137,10 @@ input.box { font-size: 10px; }
 .rt-cell { background: var(--route-bg); color: var(--route-left); font-size: 14px; text-align: center; line-height: 33px; cursor: text; border: 0; }
 .rt-cell.alt { background: var(--route-alt); }
 .rt-cell.right { color: var(--route-right); }
-.rt-cell.sel { background: #5c5c5c; }
-.rt-edit { position: absolute; background: #5c5c5c; color: #fff; border: 0; text-align: center; font: inherit; font-size: 14px; outline: none; padding: 0; z-index: 5; }
+.rt-cell.sel { background: #616161; }
+.rt-edit { position: absolute; background: #616161; color: var(--route-left); border: 0; text-align: center; font: inherit; font-size: 14px; outline: none; padding: 0; z-index: 5; }
+.rt-edit.right { color: var(--route-right); }
+.rt-edit::selection { background: #3096fa; color: #fff; }
 .rt-row { color: #fff; font-size: 12px; line-height: 18px; display: flex; align-items: center; gap: 4px; }
 .btn.rt-rst { background: #1b1b1b; border-color: #444; color: #fff; line-height: 21px; }
 .hidden-view { display: none !important; }

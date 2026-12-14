@@ -1,9 +1,14 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parseRouteText } from "../src/route";
 import { mountRouteMatrix } from "../src/views/route-matrix";
 import { mountTopbar } from "../src/views/topbar";
 import { connected, mount, q, typeInto, val } from "./views-helpers";
 
+const key = (m: ReturnType<typeof mount>, k: string, shift = false): boolean =>
+  edit(m).dispatchEvent(new KeyboardEvent("keydown", { key: k, shiftKey: shift, bubbles: true, cancelable: true }));
 const open = (m: ReturnType<typeof mount>): void => {
   connected(m);
   m.store.dispatch({ type: "toggle_route_view" });
@@ -50,15 +55,17 @@ describe("route matrix", () => {
     expect(edit(m).value).toBe("0");
     typeInto(edit(m), "150");
     expect(m.sent.filter((a) => a.type === "set_route").at(-1)).toEqual({ type: "set_route", ch: 3, col: 4, pct: 100 });
-    expect(m.store.state.route_sel).toBeNull();
+    expect(m.store.state.route_sel).toEqual({ ch: 3, col: 4 }); // Return keeps the cell focused
+    expect(edit(m).classList.contains("hidden-view")).toBe(false);
     cell(m, 2, 8).click();
     typeInto(edit(m), "-5", "blur");
+    expect(m.store.state.route_sel).toBeNull(); // focus-out ends the editing
     m.store.dispatch({ type: "set_route", ch: 2, col: 8, pct: 30 });
     cell(m, 2, 8).click();
     typeInto(edit(m), "-5", "blur");
     expect(m.sent.filter((a) => a.type === "set_route").at(-1)).toEqual({ type: "set_route", ch: 2, col: 8, pct: 0 });
   });
-  it("invalid text, an unchanged value and Escape send nothing", () => {
+  it("invalid text and Escape send nothing (deliberate difference: the original writes 0)", () => {
     const m = mount(mountRouteMatrix);
     open(m);
     cell(m, 1, 1).click();
@@ -66,15 +73,107 @@ describe("route matrix", () => {
     typeInto(edit(m), "abc");
     expect(m.sent.slice(n).some((a) => a.type === "set_route")).toBe(false);
     expect(val(m, "rt_cell_1_1")).toBe("100");
-    cell(m, 1, 1).click();
+    expect(edit(m).value).toBe("100"); // the text reverts
     const k = m.sent.length;
     edit(m).value = "7";
-    edit(m).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    key(m, "Escape");
     expect(m.sent.slice(k).some((a) => a.type === "set_route")).toBe(false);
+  });
+  it("Return and focus-out re-send even an unchanged value, the whole row at once", () => {
+    const m = mount(mountRouteMatrix);
+    open(m);
     cell(m, 1, 1).click();
     const j = m.sent.length;
-    typeInto(edit(m), "100");
-    expect(m.sent.slice(j).some((a) => a.type === "set_route")).toBe(false);
+    typeInto(edit(m), "100"); // unchanged
+    expect(m.sent.slice(j).filter((a) => a.type === "set_route")).toEqual([{ type: "set_route", ch: 1, col: 1, pct: 100 }]);
+    typeInto(edit(m), "100", "blur");
+    expect(m.sent.slice(j).filter((a) => a.type === "set_route").length).toBe(2);
+  });
+  it("typed decimals are rounded and values above 100 clamp", () => {
+    const m = mount(mountRouteMatrix);
+    open(m);
+    cell(m, 2, 3).click();
+    typeInto(edit(m), "33.7");
+    expect(m.sent.filter((a) => a.type === "set_route").at(-1)).toEqual({ type: "set_route", ch: 2, col: 3, pct: 34 });
+    typeInto(edit(m), "150");
+    expect(m.sent.filter((a) => a.type === "set_route").at(-1)).toEqual({ type: "set_route", ch: 2, col: 3, pct: 100 });
+    expect(edit(m).value).toBe("100");
+  });
+  it("Up/Down step 1, clamp 0..100 and re-send at the limits", () => {
+    const m = mount(mountRouteMatrix);
+    open(m);
+    cell(m, 3, 4).click(); // value 0
+    const sets = (): unknown[] => m.sent.filter((a) => a.type === "set_route");
+    key(m, "ArrowDown");
+    expect(sets().at(-1)).toEqual({ type: "set_route", ch: 3, col: 4, pct: 0 });
+    key(m, "ArrowUp");
+    key(m, "ArrowUp");
+    expect(sets().slice(-2)).toEqual([{ type: "set_route", ch: 3, col: 4, pct: 1 }, { type: "set_route", ch: 3, col: 4, pct: 2 }]);
+    expect(val(m, "rt_cell_3_4")).toBe("2");
+    expect(edit(m).value).toBe("2");
+    key(m, "ArrowDown");
+    expect(sets().at(-1)).toEqual({ type: "set_route", ch: 3, col: 4, pct: 1 });
+    cell(m, 3, 3).click(); // 100
+    expect(m.store.state.route_sel).toEqual({ ch: 3, col: 3 });
+    key(m, "ArrowUp");
+    expect(sets().at(-1)).toEqual({ type: "set_route", ch: 3, col: 3, pct: 100 });
+    expect(m.store.state.route_sel).toEqual({ ch: 3, col: 3 });
+  });
+  it("the wheel steps the hovered cell by 1, focused or not", () => {
+    const m = mount(mountRouteMatrix);
+    open(m);
+    const wheel = (c: HTMLElement, dy: number): boolean =>
+      c.dispatchEvent(new WheelEvent("wheel", { deltaY: dy, bubbles: true, cancelable: true }));
+    expect(wheel(cell(m, 7, 4), -100)).toBe(false); // default prevented
+    expect(m.sent.at(-1)).toEqual({ type: "set_route", ch: 7, col: 4, pct: 1 });
+    wheel(cell(m, 7, 4), -100);
+    wheel(cell(m, 7, 4), 100);
+    expect(m.sent.at(-1)).toEqual({ type: "set_route", ch: 7, col: 4, pct: 1 });
+    expect(val(m, "rt_cell_7_4")).toBe("1");
+    expect(m.store.state.route_sel).toBeNull(); // hovering does not focus
+    wheel(cell(m, 1, 1), -100); // already 100
+    expect(m.sent.at(-1)).toEqual({ type: "set_route", ch: 1, col: 1, pct: 100 });
+  });
+  it("Tab and Shift+Tab move to the next/previous cell row-major, wrapping, after committing", () => {
+    const m = mount(mountRouteMatrix);
+    open(m);
+    cell(m, 1, 14).click();
+    edit(m).value = "7";
+    expect(key(m, "Tab")).toBe(false); // default prevented: no browser focus move
+    expect(m.sent.filter((a) => a.type === "set_route").at(-1)).toEqual({ type: "set_route", ch: 1, col: 14, pct: 7 });
+    expect(m.store.state.route_sel).toEqual({ ch: 2, col: 1 });
+    expect(edit(m).value).toBe("0"); // CH2 IN-1
+    key(m, "Tab", true);
+    expect(m.store.state.route_sel).toEqual({ ch: 1, col: 14 });
+    cell(m, 1, 1).click();
+    key(m, "Tab", true);
+    expect(m.store.state.route_sel).toEqual({ ch: 10, col: 14 }); // wraps backwards
+    key(m, "Tab");
+    expect(m.store.state.route_sel).toEqual({ ch: 1, col: 1 }); // and forwards
+    key(m, "ArrowDown"); // edits the newly focused cell
+    expect(m.sent.at(-1)).toEqual({ type: "set_route", ch: 1, col: 1, pct: 99 });
+  });
+  it("Left, Right, PageUp, PageDown, Home and End do nothing", () => {
+    const m = mount(mountRouteMatrix);
+    open(m);
+    cell(m, 4, 5).click();
+    const n = m.sent.length;
+    for (const k of ["ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"]) {
+      expect(key(m, k), k).toBe(false);
+    }
+    expect(m.sent.length).toBe(n);
+    expect(m.store.state.route_sel).toEqual({ ch: 4, col: 5 });
+  });
+  it("the focused cell is grey #616161 and keeps the column colour class", () => {
+    const m = mount(mountRouteMatrix);
+    open(m);
+    cell(m, 2, 8).click();
+    expect(edit(m).classList.contains("right")).toBe(true);
+    cell(m, 2, 7).click();
+    expect(edit(m).classList.contains("right")).toBe(false);
+    const css = readFileSync(join(process.cwd(), "src/theme.css"), "utf8");
+    expect(css).toMatch(/\.rt-edit \{[^}]*background: #616161/);
+    expect(css).toMatch(/\.rt-cell\.sel \{[^}]*background: #616161/);
   });
   it("ignores clicks while disconnected", () => {
     const m = mount(mountRouteMatrix);
@@ -97,6 +196,18 @@ describe("route matrix", () => {
     expect(m.store.state.route_sel).not.toBeNull();
     m.store.dispatch({ type: "connection", state: "disconnected" });
     expect(edit(m).classList.contains("hidden-view")).toBe(true);
+  });
+});
+
+describe("parseRouteText", () => {
+  it("rounds decimals, clamps, and rejects text", () => {
+    expect(parseRouteText("33.7")).toBe(34);
+    expect(parseRouteText("150")).toBe(100);
+    expect(parseRouteText("-5")).toBe(0);
+    expect(parseRouteText(" 12 ")).toBe(12);
+    expect(parseRouteText("abc")).toBeNull();
+    expect(parseRouteText("")).toBeNull();
+    expect(parseRouteText("1e3")).toBeNull();
   });
 });
 

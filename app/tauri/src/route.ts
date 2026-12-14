@@ -23,9 +23,9 @@ export function routeLevel(c: ChannelView, col: number, low: LowSource): number 
   return c.routing.levels[name] ?? null;
 }
 
-/** Parse what the user typed into a cell: whole number, clamped to 0..100; null = invalid. */
+/** Parse what the user typed into a cell: a number, rounded and clamped to 0..100; null = invalid. */
 export function parseRouteText(text: string): number | null {
   const t = text.trim();
-  if (!/^-?\d+$/.test(t)) return null;
-  return Math.min(100, Math.max(0, Number(t)));
+  if (!/^-?\d+(\.\d+)?$/.test(t)) return null;
+  return Math.min(100, Math.max(0, Math.round(Number(t))));
 }
