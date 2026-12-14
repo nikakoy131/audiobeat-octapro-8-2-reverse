@@ -33,12 +33,65 @@ def test_default_permissions_read_only_publish_job_writes():
     assert "startsWith(github.ref, 'refs/tags/app-v')" in pub
 
 
-def test_prerelease_for_suffixed_tags_and_all_installer_kinds():
+def build_section() -> str:
+    t = text()
+    return t[: t.index("  publish:")]
+
+
+def test_prerelease_for_suffixed_tags_and_checksums():
     t = text()
     assert "prerelease: ${{ contains(github.ref_name, '-') }}" in t
-    for kind in ("AppImage", "deb", "rpm", "dmg", "msi", "nsis"):
-        assert kind in t, kind
     assert "SHA256SUMS" in t
+    assert "contents: write" in t[t.index("  publish:"):]
+
+
+def test_no_msi_nsis_and_no_inline_rename_loop():
+    t = text().lower()
+    assert "msi" not in re.findall(r"[a-z]+", t)
+    assert "nsis" not in t
+    assert "for f in" not in t
+    assert "basename" not in t
+
+
+def test_windows_portable_build_only_in_windows_step():
+    b = build_section()
+    assert b.count("--no-bundle") == 1
+    assert b.count("--features embedded-engine") == 1
+    i = b.index("--no-bundle")
+    step_start = b.rfind("      - name:", 0, i)
+    assert "runner.os == 'Windows'" in b[step_start:i]
+    assert "pack_engine.py" in b
+    j = b.index("pack_engine.py")
+    assert "runner.os == 'Windows'" in b[b.rfind("      - name:", 0, j):j]
+    assert "OCTAPRO_ENGINE_ZIP" in b
+
+
+def test_collector_called_with_tag_on_tag_runs():
+    b = build_section()
+    assert "app/ci/collect_release.py" in b
+    assert "--tag" in b
+    assert "--build-dir app/target/release" in b
+    assert "RUNNER_OS" in b and "RUNNER_ARCH" in b
+
+
+def test_self_test_steps():
+    b = build_section()
+    assert "--engine-selftest" in b
+    win = b[b.index("Start-Process"):]
+    for word in ("OCTAPRO_ENGINE_CACHE", "WaitForExit", "ConvertFrom-Json", "extracted",
+                 "-PassThru"):
+        assert word in b, word
+    assert win
+    assert b.count("--engine-selftest") >= 2
+    assert re.search(r"OCTAPRO_ENGINE=", b)
+
+
+def test_upload_name_and_release_notes_limits():
+    t = text()
+    assert "name: installers-${{ matrix.os }}" in t
+    body = t[t.index("body: |"):]
+    for word in ("WebView2", "SmartScreen", "glibc", "26.04", "HID"):
+        assert word in body, word
 
 
 def test_no_signing_secrets_and_cli_release_untouched():
