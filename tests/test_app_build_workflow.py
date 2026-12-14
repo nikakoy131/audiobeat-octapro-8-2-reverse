@@ -15,7 +15,7 @@ def test_matrix_is_exactly_the_three_runners():
     m = re.search(r"^\s*os:\s*\[([^\]]*)\]", text(), re.M)
     assert m, "no os matrix"
     assert [s.strip() for s in m.group(1).split(",")] == [
-        "ubuntu-22.04", "macos-latest", "windows-latest"]
+        "ubuntu-26.04", "macos-latest", "windows-latest"]
 
 
 def test_builds_engine_and_tauri_app_without_slint():

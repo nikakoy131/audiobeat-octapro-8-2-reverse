@@ -45,3 +45,57 @@ def test_pyproject_python_settings():
     assert data["tool"]["ruff"]["target-version"] == "py313"
     line = next(ln for ln in raw.splitlines() if ln.startswith("target-version"))
     assert "#" in line and "VM guest" in line
+
+
+ALLOWED_ACTIONS = {
+    "actions/checkout": "v7",
+    "actions/setup-node": "v7",
+    "actions/upload-artifact": "v7",
+    "actions/download-artifact": "v8",
+    "astral-sh/setup-uv": "v10.4.2",
+    "softprops/action-gh-release": "v3",
+    "dtolnay/rust-toolchain": "stable",
+}
+
+
+def test_every_action_is_pinned_to_the_current_major():
+    for p in WORKFLOWS:
+        t = read(p)
+        for name, ref in re.findall(r"uses:\s*([\w./-]+)@(\S+)", t):
+            assert ALLOWED_ACTIONS.get(name) == ref, f"{p.name}: {name}@{ref}"
+        assert "@v4" not in t and "@v2" not in t, p.name
+
+
+def test_linux_runners_are_ubuntu_2604_only():
+    for p in WORKFLOWS:
+        t = read(p)
+        assert "ubuntu-22.04" not in t and "ubuntu-latest" not in t, p.name
+        assert re.search(r"ubuntu-\d", t), p.name
+        for label in re.findall(r"ubuntu-[\w.]+", t):
+            assert label == "ubuntu-26.04", f"{p.name}: {label}"
+
+
+def test_node_26_wherever_setup_node_is_used():
+    for p in WORKFLOWS:
+        t = read(p)
+        if "actions/setup-node" in t:
+            versions = re.findall(r"node-version:\s*(\S+)", t)
+            assert versions and set(versions) == {"26"}, p.name
+
+
+def test_ci_and_app_build_triggers_are_deduplicated():
+    for name in ("ci.yml", "app-build.yml"):
+        t = read(WF_DIR / name)
+        assert re.search(r"^  push:\s*\n    branches:\s*\[master\]", t, re.M), name
+        assert "pull_request:" in t, name
+        assert "workflow_dispatch" in t, name
+
+
+def test_ci_has_no_hidapi_step():
+    assert "hidapi" not in read(WF_DIR / "ci.yml")
+
+
+def test_tauri_engines_floor_is_node_26():
+    import json
+    pkg = json.loads(read(ROOT / "app" / "tauri" / "package.json"))
+    assert pkg["engines"] == {"node": ">=26"}

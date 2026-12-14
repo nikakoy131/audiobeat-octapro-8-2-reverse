@@ -6,6 +6,7 @@ name: App build
 
 on:
   push:
+    branches: [master]
     paths:
       - 'app/**'
       - 'src/**'
@@ -17,6 +18,7 @@ on:
       - 'src/**'
       - 'pyproject.toml'
       - '.github/workflows/app-build.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -28,15 +30,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-latest, windows-latest]
+        os: [ubuntu-26.04, macos-latest, windows-latest]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0  # hatch-vcs derives the version from tags
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v4
+        uses: astral-sh/setup-uv@v10.4.2
 
       - name: Install Python (version pinned in the repo)
         run: uv python install
@@ -55,12 +57,12 @@ jobs:
           uv run pyinstaller --noconfirm app/engine/octapro-engine.spec \
             --distpath app/engine/dist --workpath app/engine/build
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: engine-${{ matrix.os }}
           path: app/engine/dist/octapro-engine
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
 
@@ -73,7 +75,7 @@ jobs:
           npm ci
           npm run tauri build
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: app-${{ matrix.os }}
           path: app/target/release/bundle

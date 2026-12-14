@@ -22,7 +22,7 @@ def test_matrix_is_the_three_runners():
     m = re.search(r"^\s*os:\s*\[([^\]]*)\]", text(), re.M)
     assert m
     assert [s.strip() for s in m.group(1).split(",")] == [
-        "ubuntu-22.04", "macos-latest", "windows-latest"]
+        "ubuntu-26.04", "macos-latest", "windows-latest"]
 
 
 def test_default_permissions_read_only_publish_job_writes():
