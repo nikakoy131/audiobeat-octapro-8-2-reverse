@@ -134,6 +134,7 @@ def _split_report_id(data: bytes) -> tuple[int, bytes]:
 
 class uhid_create2_req(ctypes.Structure):
     _pack_ = 1
+    _layout_ = "ms"
     _fields_ = [
         ("name", ctypes.c_uint8 * 128),
         ("phys", ctypes.c_uint8 * 64),
@@ -150,6 +151,7 @@ class uhid_create2_req(ctypes.Structure):
 
 class uhid_input2_req(ctypes.Structure):
     _pack_ = 1
+    _layout_ = "ms"
     _fields_ = [
         ("size", ctypes.c_uint16),
         ("data", ctypes.c_uint8 * UHID_DATA_MAX),
@@ -158,6 +160,7 @@ class uhid_input2_req(ctypes.Structure):
 
 class uhid_output_req(ctypes.Structure):
     _pack_ = 1
+    _layout_ = "ms"
     _fields_ = [
         ("data", ctypes.c_uint8 * UHID_DATA_MAX),
         ("size", ctypes.c_uint16),
@@ -167,6 +170,7 @@ class uhid_output_req(ctypes.Structure):
 
 class uhid_get_report_req(ctypes.Structure):
     _pack_ = 1
+    _layout_ = "ms"
     _fields_ = [
         ("id", ctypes.c_uint32),
         ("rnum", ctypes.c_uint8),
@@ -176,6 +180,7 @@ class uhid_get_report_req(ctypes.Structure):
 
 class uhid_get_report_reply_req(ctypes.Structure):
     _pack_ = 1
+    _layout_ = "ms"
     _fields_ = [
         ("id", ctypes.c_uint32),
         ("err", ctypes.c_uint16),
@@ -186,6 +191,7 @@ class uhid_get_report_reply_req(ctypes.Structure):
 
 class uhid_set_report_req(ctypes.Structure):
     _pack_ = 1
+    _layout_ = "ms"
     _fields_ = [
         ("id", ctypes.c_uint32),
         ("rnum", ctypes.c_uint8),
@@ -197,6 +203,7 @@ class uhid_set_report_req(ctypes.Structure):
 
 class uhid_set_report_reply_req(ctypes.Structure):
     _pack_ = 1
+    _layout_ = "ms"
     _fields_ = [
         ("id", ctypes.c_uint32),
         ("err", ctypes.c_uint16),
@@ -205,11 +212,13 @@ class uhid_set_report_reply_req(ctypes.Structure):
 
 class uhid_start_req(ctypes.Structure):
     _pack_ = 1
+    _layout_ = "ms"
     _fields_ = [("dev_flags", ctypes.c_uint64)]
 
 
 class uhid_event_union(ctypes.Union):
     _pack_ = 1
+    _layout_ = "ms"
     _fields_ = [
         ("create2", uhid_create2_req),
         ("input2", uhid_input2_req),
@@ -224,6 +233,7 @@ class uhid_event_union(ctypes.Union):
 
 class uhid_event(ctypes.Structure):
     _pack_ = 1
+    _layout_ = "ms"
     _fields_ = [
         ("type", ctypes.c_uint32),
         ("u", uhid_event_union),

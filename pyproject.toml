@@ -8,7 +8,7 @@ dynamic = ["version"]
 description = "USB HID CLI for the Audiobeat OctaPro 8.2 / SP601 Car DSP Amplifier"
 readme = "README.md"
 license = {text = "MIT"}
-requires-python = ">=3.11"
+requires-python = ">=3.15"
 dependencies = [
     "typer[all]>=0.12",
     "rich>=13",
@@ -50,14 +50,16 @@ include = ["/src", "/tests", "/LICENSE", "/README.md"]
 [tool.ruff]
 src = ["src"]
 line-length = 100
-target-version = "py311"
+# Syntax floor py313, not the runtime (3.15): the VM guest (Debian 13) imports the source with
+# its system Python 3.13 (app/vm/guest-site.sh), so annotations must stay valid there.
+target-version = "py313"  # VM guest Python 3.13
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 ignore = ["B008"]  # typer.Option() calls in function defaults
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.15"
 strict = false
 ignore_missing_imports = true
 warn_return_any = true

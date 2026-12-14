@@ -9,13 +9,12 @@ permissions:
 
 jobs:
   test:
-    name: ${{ matrix.os }} / Python ${{ matrix.python-version }}
+    name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        python-version: ["3.11", "3.12"]
 
     steps:
       - uses: actions/checkout@v4
@@ -33,8 +32,8 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install hidapi
 
-      - name: Install Python ${{ matrix.python-version }}
-        run: uv python install ${{ matrix.python-version }}
+      - name: Install Python (version pinned in the repo)
+        run: uv python install
 
       - name: Install dependencies (including dev)
         run: uv sync
