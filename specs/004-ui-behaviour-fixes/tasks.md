@@ -30,10 +30,10 @@ never push; one heavy job at a time. Progress: `.specify/scripts/bash/progress.s
 - [x] T013 (speaker) Tests first, then `set_speaker` in `store.ts` shows the table frequencies (HF 2200/OFF, MF
       300/2200, LF OFF/300, MHF 600/OFF, MLF OFF/1600, FF OFF/OFF), keeps slope and type, still sends only the
       speaker-type packet; emulator behaviour pinned and documented as unverified on hardware (FR-009).
-- [ ] T014 (route) Tests first, then the route-matrix keyboard and wheel (Up/Down, wheel, Tab/Shift+Tab, Return
+- [x] T014 (route) Tests first, then the route-matrix keyboard and wheel (Up/Down, wheel, Tab/Shift+Tab, Return
       keeps focus, re-send on Return/blur, decimals rounded, #616161 cell) and a VM scenario `route-keyboard`
       with packet checks and screenshots (FR-010).
-- [ ] T015 (vm-run) Build on the host, run the new and changed scenarios, then the full `run-all.sh`.
+- [x] T015 (vm-run) Build on the host, run the new and changed scenarios, then the full `run-all.sh`.
 
 ## Phase 5: wrap-up
 - [ ] T010 (docs) app/README.md, layout.json deliberate_differences, specs 002/003 notes, review.md.
