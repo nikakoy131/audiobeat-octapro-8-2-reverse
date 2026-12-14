@@ -71,7 +71,7 @@ export function mountRouteMatrix(ctx: Ctx): View {
     } else if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
       ev.preventDefault();
       step(e.ch, e.col, ev.key === "ArrowUp" ? 1 : -1);
-    } else if (ev.key === "Tab" || ev.key === "ISO_Left_Tab") {
+    } else if (ev.key === "Tab" || ev.key === "ISO_Left_Tab" || ev.code === "Tab") {
       ev.preventDefault();
       commit();
       const n = ROUTE_ROWS * ROUTE_COLS;

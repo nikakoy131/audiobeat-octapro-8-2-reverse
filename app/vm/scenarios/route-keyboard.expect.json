@@ -5,16 +5,15 @@
     {"helper": "routing_rmw", "args": [2, {"HL-3": 1}]},
     {"helper": "routing_rmw", "args": [2, {"HL-3": 1}]},
     {"helper": "routing_rmw", "args": [2, {"HL-4": 1}]},
-    {"helper": "routing_rmw", "args": [2, {"HL-4": 1}]},
     {"helper": "routing_rmw", "args": [7, {"HL-4": 1}]},
     {"helper": "routing_rmw", "args": [7, {"HL-4": 2}]},
     {"helper": "routing_rmw", "args": [7, {"HL-4": 1}]},
-    {"helper": "routing_rmw", "args": [2, {"HL-3": 1}]},
+    {"helper": "routing_rmw", "args": [2, {"HL-4": 1}]},
     {"helper": "routing_rmw", "args": [5, {"HL-1": 34}]},
     {"helper": "routing_rmw", "args": [5, {"HL-1": 34}]}
   ],
   "count_cmd": [
-    {"cmd": "0x20", "addr": "0x02b7", "max": 7},
+    {"cmd": "0x20", "addr": "0x02b7", "max": 6},
     {"cmd": "0x20", "addr": "0x07b7", "max": 3},
     {"cmd": "0x20", "addr": "0x05b7", "max": 3}
   ],
