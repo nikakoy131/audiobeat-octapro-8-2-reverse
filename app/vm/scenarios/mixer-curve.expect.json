@@ -1,0 +1,10 @@
+{
+  "builder_packets": [
+    {"builder": "build_hpf", "args": [1, 4000.0, 48, 0]},
+    {"builder": "build_hpf", "args": [1, 4000.0, 6, 0]},
+    {"builder": "build_hpf", "args": [1, 4000.0, 6, 1]}
+  ],
+  "absent_addr": [
+    {"cmd": "0x0a", "addr": "0x00b7"}
+  ]
+}

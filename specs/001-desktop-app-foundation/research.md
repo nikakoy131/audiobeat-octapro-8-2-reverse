@@ -239,7 +239,9 @@ daemon + web UI split), SotF (GPL-3.0, EQ widgets). Biquad maths: RBJ Audio-EQ-C
   (tolerance 0.01 dB). Assumption: DSP sample rate 48 kHz (the board's DSP is an ADAU1452-class
   part; recorded as an assumption, not a protocol claim). Linkwitz-Riley of odd order (6/18/30/42
   dB/oct) is drawn as Butterworth of that order (documented approximation; the device's exact
-  behaviour is unverified).
+  behaviour is unverified). **Superseded by feature 004 (T012): the HPF/LPF curves now follow the
+  original app's drawing model (specs/004-ui-behaviour-fixes/research.md section 7); the band
+  maths is unchanged.**
 - **Alternatives**: computing the curve in the engine (an RPC per redraw — too slow for drag).
 
 ### C8. UI geometry contract (makes the harness deterministic)
@@ -338,7 +340,7 @@ daemon + web UI split), SotF (GPL-3.0, EQ widgets). Biquad maths: RBJ Audio-EQ-C
 ### C15. Things recorded as unverified / deferred
 - Windows: built by CI only; never run or tested here; `hid.dll` transport is a follow-up.
 - macOS: built by CI only; never run or tested here; permissions/notarisation are follow-ups.
-- DSP sample rate (48 kHz) and odd-order LR curves used for drawing.
+- DSP sample rate (48 kHz); the crossover curve is the original app's drawing model, not the amp's DSP response (feature 004).
 
 ### C17. Build-only CI matrix (macOS, Windows, Linux)
 - **Decision**: new workflow `.github/workflows/app-build.yml`, trigger on push/PR touching `app/`,

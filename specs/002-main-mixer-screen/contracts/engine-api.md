@@ -45,7 +45,8 @@ so `api_version` stays **1**. `engine.hello.methods` MUST list every method of b
 | `master.set_mute` | `{on: bool, dry_run?}` | WriteResult, `applied {on}` | `build_mute(0, on)` (selector `0x0d`) | — |
 | `source.set_low` | `{source: "high_level"\|"low_level"\|"optical"\|"usb_audio", dry_run?}` | WriteResult, `applied {source, code}` | `build_source_low(code)` | −32602 unknown source |
 | `source.set_high` | `{source: "bluetooth"\|"usb_disk", dry_run?}` | WriteResult, `applied {source, code}` | `build_source_high(code)` | −32602 |
-| `link.set` | `{groups: int[][], dry_run?}` (`[]` = no links) | WriteResult, `applied {groups}` (normalised: sorted, groups of ≥ 2) | `build_link(groups)` / `build_link_reset()` | −32004 for overlapping groups, channels outside 1..10, groups of one |
+| `link.set` | `{groups: int[][], leaders?: int[], dry_run?}` (`[]` = no links; feature 004: `leaders` has one channel per group, the entry that holds the mask, default the lowest) | WriteResult, `applied {groups}` (normalised: sorted, groups of ≥ 2) | `build_link(groups)` / `build_link_reset()` | −32004 for overlapping groups, channels outside 1..10, groups of one |
+| `channel.set_gains` | (feature 004, additive) `{gains_db: number[10], dry_run?}` | WriteResult, `applied {gains_db}` | `build_gain_vector(gains)` (CMD 0x2c) | −32602 not 10 numbers, −32004 a gain outside −60..0 |
 | `delay.set_unit` | `{unit: "ms"\|"cm"\|"inch", dry_run?}` | WriteResult, `applied {unit, code}` | `build_delay_unit(code)` | −32602 |
 
 Not exposed (MUST NOT be added in this feature): factory reset, preset save/recall, routing,

@@ -149,7 +149,13 @@ def decode(pkt: bytes) -> tuple[str, Builder, int] | None:
         if b6 == 0x28:
             on = groups == [[7, 8]]
             return f"bridge={int(on)}", lambda: P.build_bridge(on), 32
-        return f"link groups={groups}", lambda: P.build_link(groups), 32
+        leaders = [i + 1 for i, m in enumerate(masks) if m & ~(1 << i)]  # entry holding a mask
+        return f"link groups={groups} leaders={leaders}", lambda: P.build_link(groups, leaders), 32
+
+    if cmd == 0x2C and at_master and b6 == 0xC0:
+        gains = [round(_f(pkt, 7 + 4 * i), 6) for i in range(10)]
+        return "all gains " + ", ".join(f"{g:g}" for g in gains), lambda: P.build_gain_vector(
+            [struct.unpack_from("<f", pkt, 7 + 4 * i)[0] for i in range(10)]), 48
 
     return None
 

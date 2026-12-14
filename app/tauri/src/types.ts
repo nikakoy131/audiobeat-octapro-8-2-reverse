@@ -82,7 +82,8 @@ export interface MixerState {
   };
   delay_unit: DelayUnit;
   channels: ChannelView[]; // index 0 = CH1
-  groups: number[][];
+  groups: number[][]; // sorted channel lists
+  leaders: number[]; // per group: the channel whose table entry holds the mask (selected at edit)
   solo: number | null;
   selected_ch: number;
   selected_band: number;
@@ -98,3 +99,12 @@ export interface MixerState {
   engine_version: string;
   app_version: string;
 }
+
+/**
+ * Crossover frequencies the original app shows after a speaker-type change (HPF, LPF in Hz;
+ * 19.6 and 20600 are the OFF end stops). Only the speaker-type packet is sent: whether the amp
+ * itself applies this table is unverified without hardware (research.md section 8).
+ */
+export const SPEAKER_FILTERS: Record<SpeakerName, readonly [number, number]> = {
+  hf: [2200, 20600], mf: [300, 2200], lf: [19.6, 300], mhf: [600, 20600], mlf: [19.6, 1600], ff: [19.6, 20600],
+};

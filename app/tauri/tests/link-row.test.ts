@@ -19,11 +19,15 @@ describe("link row", () => {
     expect(m.store.state.groups).toEqual([]);
     expect(ticked(m)).toEqual([1]);
   });
-  it("the selected channel's own box cannot be unticked; selecting another channel shows its group", () => {
+  it("unticking the selected channel's own box dissolves the group; selecting another channel shows its group", () => {
     const m = mount(mountLinkRow);
     connected(m);
     q(m, "link_2").click();
+    q(m, "link_3").click();
     q(m, "link_1").click();
+    expect(m.store.state.groups).toEqual([]);
+    expect(ticked(m)).toEqual([1]);
+    q(m, "link_2").click();
     expect(m.store.state.groups).toEqual([[1, 2]]);
     m.store.dispatch({ type: "select_ch", ch: 2 });
     expect(ticked(m)).toEqual([1, 2]);

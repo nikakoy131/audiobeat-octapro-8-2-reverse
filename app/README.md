@@ -24,6 +24,17 @@ source selectors), 31-band EQ with graph, table and sliders, HPF/LPF panels, ten
 with Main, link row and the car / delay panel. It connects by itself, retries every 2 s unless you
 disconnected with the button, and ignores input while disconnected.
 
+## Behaviour like the original (feature 004)
+
+Drop-down popups open directly under the combo (24 px rows, opaque, hover-only highlight) and work
+from the keyboard (Up/Down on the closed combo write at once; open: Up/Down/Home/End/PageDown, Return,
+Escape). Pressing a fader or slider focuses its value box; Up/Down and the wheel step 0.1 in the box
+unit (delay: one 48 kHz sample), a click on a fader track steps toward the click, Left/Right walk the
+EQ bands. HPF OFF = 19.6 Hz, LPF OFF = 20600 Hz, linear filter sliders, HPF and LPF clamp against each
+other. Links follow the original (leader entry, dissolve rules, gain mirrored with the CMD 0x2c bulk
+packet, EQ/filters mirrored in the UI only, speaker combos locked). Deliberate differences are
+listed in `shared/layout.json` `deliberate_differences`. Details: `specs/004-ui-behaviour-fixes/`.
+
 ## Dialogs and the route matrix (feature 003)
 
 Route toggles a 14 x 10 routing matrix in place of the EQ and filter panels (type a level 0..100 into

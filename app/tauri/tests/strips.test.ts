@@ -11,26 +11,26 @@ describe("fader drags", () => {
     const m = mount(mountStrips);
     connected(m);
     const x = element("fader_2").x + 10;
-    dragThrough(q(m, "fader_2"), [x, faderDbToY(-5)], [x, faderDbToY(-10)], [x, faderDbToY(-20)]);
+    dragThrough(q(m, "fader_2"), [x, faderDbToY(-7)], [x, faderDbToY(-10)], [x, faderDbToY(-20)]);
     const sets = m.sent.filter((a) => a.type === "set_gain");
-    expect(sets.length).toBe(3);
-    expect(sets.slice(0, 2).every((a) => a.type === "set_gain" && !a.commit)).toBe(true);
-    const last = sets[2];
+    expect(sets.length).toBe(2); // pressing the handle writes nothing
+    expect(sets.slice(0, 1).every((a) => a.type === "set_gain" && !a.commit)).toBe(true);
+    const last = sets[1];
     expect(last.type === "set_gain" && last.commit && last.ch === 2 && Math.abs(last.db + 20) < 0.5).toBe(true);
     expect(val(m, "gain_box_2")).toBe("-20.0");
   });
   it("dragging below the track bottom gives OFF", () => {
     const m = mount(mountStrips);
     connected(m);
-    dragThrough(q(m, "fader_1"), [130, faderDbToY(0)], [130, 690]);
+    dragThrough(q(m, "fader_1"), [130, faderDbToY(-7)], [130, 600], [130, 690]);
     expect(val(m, "gain_box_1")).toBe("OFF");
   });
   it("the Main fader sends set_master in -60..+6", () => {
     const m = mount(mountMainStrip);
     connected(m);
-    dragThrough(q(m, "main_fader"), [45, mainDbToY(0)], [45, mainDbToY(6) - 40]);
+    dragThrough(q(m, "main_fader"), [45, mainDbToY(0)], [45, mainDbToY(3)], [45, mainDbToY(6) - 40]);
     expect(val(m, "main_box")).toBe("6.0dB");
-    dragThrough(q(m, "main_fader"), [45, mainDbToY(0)], [45, 800]);
+    dragThrough(q(m, "main_fader"), [45, mainDbToY(6)], [45, 700], [45, 800]);
     expect(val(m, "main_box")).toBe("OFF");
   });
 });

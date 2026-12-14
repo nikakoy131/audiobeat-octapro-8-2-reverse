@@ -1,4 +1,5 @@
 // Maps store actions to engine calls (data-model.md "Actions"): pure `plan` + a sequential `Writer`.
+import { isLinked } from "./store";
 import type { Action } from "./store";
 import { routeName } from "./route";
 import type { ChannelState, MasterState, MixerState } from "./types";
@@ -14,8 +15,12 @@ const chOf = (s: MixerState, ch: number) => s.channels[ch - 1];
 export function plan(a: Action, before: MixerState, after: MixerState): WritePlan[] {
   if (before === after) return []; // ignored (not connected / out of range)
   switch (a.type) {
-    case "set_gain":
-      return [{ method: "channel.set_gain", params: { ch: a.ch, db: chOf(after, a.ch).gain_db }, key: `gain:${a.ch}` }];
+    case "set_gain": {
+      const out: WritePlan[] = [{ method: "channel.set_gain", params: { ch: a.ch, db: chOf(after, a.ch).gain_db }, key: `gain:${a.ch}` }];
+      // while links exist the original also pushes the (mirrored) gains of all ten channels (CMD 0x2c)
+      if (isLinked(after, a.ch)) out.push({ method: "channel.set_gains", params: { gains_db: after.channels.map((c) => c.gain_db) }, key: "gains" });
+      return out;
+    }
     case "toggle_mute":
       return [{ method: "channel.set_mute", params: { ch: a.ch, on: chOf(after, a.ch).muted } }];
     case "toggle_solo":
@@ -37,8 +42,14 @@ export function plan(a: Action, before: MixerState, after: MixerState): WritePla
     case "set_hpf":
     case "set_lpf": {
       const kind = a.type === "set_hpf" ? "hpf" : "lpf";
-      const x = chOf(after, a.ch)[kind];
-      return [{ method: `xover.set_${kind}`, params: { ch: a.ch, freq_hz: x.freq_hz, slope_db_oct: x.slope_db_oct, type: x.type }, key: `${kind}:${a.ch}` }];
+      const send = (k: "hpf" | "lpf"): WritePlan => {
+        const x = chOf(after, a.ch)[k];
+        return { method: `xover.set_${k}`, params: { ch: a.ch, freq_hz: x.freq_hz, slope_db_oct: x.slope_db_oct, type: x.type }, key: `${k}:${a.ch}` };
+      };
+      const out = [send(kind)];
+      // an HPF pushed into the LPF re-sends the LPF as well (research.md section 3)
+      if (a.type === "set_hpf" && a.change.freq_hz !== undefined && a.change.freq_hz > chOf(before, a.ch).lpf.freq_hz) out.push(send("lpf"));
+      return out;
     }
     case "set_low_source":
       return [{ method: "source.set_low", params: { source: a.source } }];
@@ -50,10 +61,13 @@ export function plan(a: Action, before: MixerState, after: MixerState): WritePla
       return [{ method: "delay.set_unit", params: { unit: after.delay_unit } }];
     case "toggle_link": {
       const sel = before.selected_ch;
-      const ticked = after.groups.some((g) => g.includes(sel) && g.includes(a.ch));
+      const ticked = a.ch !== sel && after.groups.some((g) => g.includes(sel) && g.includes(a.ch));
       const out: WritePlan[] = [];
-      if (ticked) out.push({ method: "eq.set_bypass", params: { ch: a.ch, on: chOf(before, sel).eq_bypass } });
-      out.push({ method: "link.set", params: { groups: after.groups } });
+      // the EQ-pass state is copied only to a newly ticked channel that differs
+      if (ticked && chOf(before, a.ch).eq_bypass !== chOf(before, sel).eq_bypass) {
+        out.push({ method: "eq.set_bypass", params: { ch: a.ch, on: chOf(before, sel).eq_bypass } });
+      }
+      out.push({ method: "link.set", params: { groups: after.groups, leaders: after.leaders } });
       return out;
     }
     case "set_route": {

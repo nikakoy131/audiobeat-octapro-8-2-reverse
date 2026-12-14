@@ -172,6 +172,9 @@ BRIDGE_PAYLOAD_TEMPLATE: Final = bytes([
 # change (its dialog: "Bridge will clear the existing Link") and after a
 # preset recall / factory reset.
 SUB_LINK: Final = 0x21
+# The mask of a group sits in the entry of the channel that was SELECTED when the
+# group was last edited (the "leader"), not necessarily the lowest (2026-12-14:
+# CH4 selected + tick CH1 -> entry4 = 0x0019, entry1 = 0x0001).
 GROUP_TABLE_OFFSET: Final = 7
 GROUP_TABLE_ENTRIES: Final = 12
 
@@ -198,12 +201,18 @@ FACTORY_RESET_CODE: Final = 0xCC
 # control to both ends): channel fader OFF = -60.0 dB .. 0.0 dB, Main -60 ..
 # +6 dB, EQ band gain +-12 dB, delay 0 .. 20.01 ms (typing 999 sends 20.01),
 # crossover 20 .. 20600 Hz (20600 = LPF "OFF").
+# Corrected 2026-12-14 (feature 004, vendor app under wine): the crossover
+# minimum is 19.6 Hz (HPF "OFF" = 19.6, `cd cc 9c 41`), the EQ band frequency
+# minimum is 19.7 Hz (`9a 99 9d 41`) and the EQ Q maximum is 15.0 (typing 30
+# sent byte 0x96 = 150).
 CHANNEL_GAIN_RANGE_DB: Final = (-60.0, 0.0)
 MASTER_VOLUME_RANGE_DB: Final = (-60.0, 6.0)
 EQ_GAIN_RANGE_DB: Final = (-12.0, 12.0)
 DELAY_RANGE_MS: Final = (0.0, 20.01)
-FREQ_RANGE_HZ: Final = (20.0, 20600.0)
-Q_RANGE: Final = (0.4, 20.0)  # manual: Q 0.4 .. 20 (q_byte = round(Q*10))
+FREQ_RANGE_HZ: Final = (19.6, 20600.0)  # HPF/LPF; 19.6 = HPF "OFF", 20600 = LPF "OFF"
+EQ_FREQ_RANGE_HZ: Final = (19.7, 20600.0)
+HPF_OFF_HZ: Final = 19.6
+Q_RANGE: Final = (0.4, 15.0)  # the app clamps at 15 (manual says 20); q_byte = round(Q*10)
 
 # CMD 0x0a sub-addresses (known)
 SUB_HPF_FREQ: Final = 0x05
@@ -430,3 +439,11 @@ EQ_BAND_STRIDE: Final = 6
 
 # LPF "bypass" frequency used when filter is off
 LPF_BYPASS_HZ: Final = 20600.0
+
+# CMD 0x2c @ 0x00b7, byte[6]=0xc0 — all ten channel gains as float32 dB at
+# [7:47], checksum at [47] = (sum(pkt[4:47]) - 0x20) & 0xff. The vendor app
+# sends it after a gain change while channel links exist (2026-12-14).
+CMD_GAIN_VECTOR: Final = 0x2C
+SUB_GAIN_VECTOR: Final = 0xC0
+GAIN_VECTOR_OFFSET: Final = 7
+GAIN_VECTOR_CHECKSUM_OFFSET: Final = 47

@@ -135,6 +135,10 @@ class AmpState:
             self._blocks[ch][HDR : HDR + _ROUTING_LEN] = pkt[6 : 6 + _ROUTING_LEN]
             self._refresh_trailer(ch)
             return [f"CH{ch} routing row"]
+        if cmd == 0x2C and ch == 0 and pkt[6] == 0xC0 and len(pkt) >= 48:
+            for c in range(1, NUM_CHANNELS + 1):
+                self._put(c, _GAIN, pkt[7 + 4 * (c - 1) : 11 + 4 * (c - 1)])
+            return ["all channel gains (CMD 0x2c)"]
         if cmd == 0x1C and ch == 0 and len(pkt) >= 32:
             return self._group_table(pkt)
         return []

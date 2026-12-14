@@ -21,7 +21,7 @@ describe("action -> engine call", () => {
   });
   it("filters send all three values", () => {
     expect(planFor({ type: "set_hpf", ch: 1, change: { slope_db_oct: 36 } })).toEqual([
-      { method: "xover.set_hpf", params: { ch: 1, freq_hz: 20, slope_db_oct: 36, type: "lr" }, key: "hpf:1" }]);
+      { method: "xover.set_hpf", params: { ch: 1, freq_hz: 19.6, slope_db_oct: 36, type: "lr" }, key: "hpf:1" }]);
     expect(planFor({ type: "set_lpf", ch: 3, change: { freq_hz: 3500, type: "bessel" } })).toEqual([
       { method: "xover.set_lpf", params: { ch: 3, freq_hz: 3500, slope_db_oct: 24, type: "bessel" }, key: "lpf:3" }]);
   });
@@ -46,9 +46,9 @@ describe("action -> engine call", () => {
     let s = apply(loaded(), { type: "toggle_pass", ch: 1 });
     expect(planFor({ type: "toggle_link", ch: 2 }, s)).toEqual([
       { method: "eq.set_bypass", params: { ch: 2, on: true } },
-      { method: "link.set", params: { groups: [[1, 2]] } }]);
+      { method: "link.set", params: { groups: [[1, 2]], leaders: [1] } }]);
     s = apply(s, { type: "toggle_link", ch: 2 });
-    expect(planFor({ type: "toggle_link", ch: 2 }, s)).toEqual([{ method: "link.set", params: { groups: [] } }]);
+    expect(planFor({ type: "toggle_link", ch: 2 }, s)).toEqual([{ method: "link.set", params: { groups: [], leaders: [] } }]);
   });
   it("selection and ignored input plan nothing", () => {
     expect(planFor({ type: "select_ch", ch: 4 })).toEqual([]);
@@ -100,7 +100,7 @@ describe("Writer", () => {
     const s = loaded();
     const a: Action = { type: "toggle_link", ch: 2 };
     await w.handle(a, s, reduce(s, a));
-    expect(log).toEqual(['call eq.set_bypass {"ch":2,"on":false}', 'call link.set {"groups":[[1,2]]}']);
+    expect(log).toEqual(['call link.set {"groups":[[1,2]],"leaders":[1]}']); // pass states already equal
   });
   it("reports engine errors without throwing", async () => {
     const errors: string[] = [];
@@ -203,5 +203,45 @@ describe("dialog actions -> engine calls (feature 003)", () => {
         expect(line).not.toMatch(/factory|firmware|probe/);
       }
     }
+  });
+});
+
+describe("feature 004 plans", () => {
+  it("a linked gain change adds the bulk CMD 0x2c call with all ten mirrored gains", () => {
+    const s = apply(loaded(), { type: "toggle_link", ch: 2 });
+    const a: Action = { type: "set_gain", ch: 1, db: -10 };
+    expect(plan(a, s, reduce(s, a))).toEqual([
+      { method: "channel.set_gain", params: { ch: 1, db: -10 }, key: "gain:1" },
+      { method: "channel.set_gains", params: { gains_db: [-10, -10, -7, -7, -7, -7, -7, -7, -7, -7] }, key: "gains" }]);
+  });
+  it("an unlinked gain change never sends the bulk packet", () => {
+    expect(planFor({ type: "set_gain", ch: 3, db: -9 }).map((p) => p.method)).toEqual(["channel.set_gain"]);
+  });
+  it("mute, phase and delay of a linked channel send the edited channel only", () => {
+    const s = apply(loaded(), { type: "toggle_link", ch: 2 });
+    for (const a of [{ type: "toggle_mute", ch: 1 }, { type: "toggle_phase", ch: 1 }, { type: "set_delay", ch: 1, ms: 1 }] as Action[]) {
+      expect(plan(a, s, reduce(s, a)).length).toBe(1);
+    }
+  });
+  it("an HPF pushed into the LPF re-sends the LPF; a plain HPF edit does not", () => {
+    const s = apply(loaded(), { type: "set_lpf", ch: 1, change: { freq_hz: 12345.67 } });
+    const a: Action = { type: "set_hpf", ch: 1, change: { freq_hz: 15000 } };
+    expect(plan(a, s, reduce(s, a))).toEqual([
+      { method: "xover.set_hpf", params: { ch: 1, freq_hz: 12345.67, slope_db_oct: 24, type: "lr" }, key: "hpf:1" },
+      { method: "xover.set_lpf", params: { ch: 1, freq_hz: 12345.67, slope_db_oct: 24, type: "lr" }, key: "lpf:1" }]);
+    expect(planFor({ type: "set_hpf", ch: 1, change: { freq_hz: 80 } }).length).toBe(1);
+  });
+  it("link groups carry the leader (the selected channel)", () => {
+    let s = apply(loaded(), { type: "toggle_link", ch: 2 }, { type: "select_ch", ch: 4 }, { type: "toggle_link", ch: 5 });
+    const a: Action = { type: "toggle_link", ch: 1 };
+    const p = plan(a, s, reduce(s, a));
+    expect(p.at(-1)).toEqual({ method: "link.set", params: { groups: [[1, 4, 5]], leaders: [4] } });
+    s = reduce(s, a);
+    expect(s.groups).toEqual([[1, 4, 5]]);
+  });
+  it("the EQ-pass copy is sent only to a newly ticked channel that differs", () => {
+    const s = apply(loaded(), { type: "toggle_pass", ch: 1 });
+    expect(planFor({ type: "toggle_link", ch: 2 }, s).map((p) => p.method)).toEqual(["eq.set_bypass", "link.set"]);
+    expect(planFor({ type: "toggle_link", ch: 2 }).map((p) => p.method)).toEqual(["link.set"]);
   });
 });

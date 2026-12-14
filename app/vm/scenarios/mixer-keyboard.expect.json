@@ -1,0 +1,103 @@
+{
+  "builder_packets": [
+    {
+      "builder": "build_channel_gain",
+      "args": [
+        1,
+        -6.9
+      ]
+    },
+    {
+      "builder": "build_channel_gain",
+      "args": [
+        1,
+        -6.8
+      ]
+    },
+    {
+      "builder": "build_channel_gain",
+      "args": [
+        1,
+        -6.9
+      ]
+    },
+    {
+      "builder": "build_channel_gain",
+      "args": [
+        5,
+        -4.1
+      ]
+    },
+    {
+      "builder": "build_channel_gain",
+      "args": [
+        3,
+        -4.9
+      ]
+    },
+    {
+      "builder": "build_write_master_volume",
+      "args": [
+        5.9
+      ]
+    },
+    {
+      "builder": "build_hpf",
+      "args": [
+        1,
+        3999.9,
+        24,
+        0
+      ]
+    },
+    {
+      "builder": "build_hpf",
+      "args": [
+        1,
+        4000.0,
+        24,
+        0
+      ]
+    },
+    {
+      "builder": "build_channel_delay",
+      "args": [
+        1,
+        0.020833333333333332
+      ]
+    }
+  ],
+  "last_eq_band": [
+    {
+      "ch": 2,
+      "band": 1,
+      "q": 2.6,
+      "q_tol": 0.05,
+      "gain": 0.0,
+      "gain_tol": 0.05
+    },
+    {
+      "ch": 2,
+      "band": 2,
+      "q": 1.1,
+      "q_tol": 0.05
+    },
+    {
+      "ch": 2,
+      "band": 7,
+      "gain": 0.1,
+      "gain_tol": 0.05
+    }
+  ],
+  "absent_addr": [
+    {
+      "cmd": "0x0a",
+      "addr": "0x00b7"
+    },
+    {
+      "cmd": "0x05",
+      "addr": "0x00b7",
+      "selector": "0x01"
+    }
+  ]
+}

@@ -1,10 +1,10 @@
 // Band table (Num, Q, Gain, Freq rows x 31 columns) plus the PEQ, Pass and RST buttons.
 import { el } from "../dom";
-import { fmtEqFreq, fmtOneDecimal } from "../format";
+import { fmtEqFreq, fmtOneDecimal, snap01 } from "../format";
 import { element } from "../layout";
 import type { MixerState } from "../types";
 import type { Ctx, View } from "./ctx";
-import { parseField } from "./eq-graph";
+import { clampFreq, clampGain, clampQ, parseField } from "./eq-graph";
 import { button, inactiveButton, inputBox } from "./widgets";
 
 export function mountEqTable(ctx: Ctx): View {
@@ -24,13 +24,29 @@ export function mountEqTable(ctx: Ctx): View {
     } as never);
   };
   let latest: MixerState | null = null;
+  const stepOf = (band: number, field: "q" | "gain_db" | "freq_hz") => (dir: 1 | -1): void => {
+    const s = latest;
+    const b = s?.channels[s.selected_ch - 1].eq.find((x) => x.band === band);
+    if (!s || !b) return;
+    const v = field === "freq_hz" ? clampFreq(Math.round((b.freq_hz + dir * 0.1) * 100) / 100)
+      : field === "gain_db" ? clampGain(snap01(b.gain_db + dir * 0.1)) : clampQ(snap01(b.q + dir * 0.1));
+    ctx.dispatch({ type: "set_band", ch: s.selected_ch, band, commit: true,
+      freq_hz: b.freq_hz, gain_db: b.gain_db, q: b.q, [field]: v } as never);
+  };
+  // Left / Right walk the bands: select the neighbour and focus the same row there
+  const navOf = (band: number, kind: "q" | "gain" | "freq") => (dir: 1 | -1): void => {
+    const to = Math.max(1, Math.min(31, band + dir));
+    ctx.dispatch({ type: "select_band", band: to });
+    (ctx.root.querySelector(`[data-layout="${kind}_${to}"]`) as HTMLElement | null)?.focus();
+  };
   for (let n = 1; n <= 31; n++) {
     const band = n;
     const num = el("div", { id: `num_${n}`, cls: "box numcell", rect: element(`num_${n}`), val: true, text: String(n).padStart(2, "0") });
     num.addEventListener("click", () => ctx.dispatch({ type: "select_band", band }));
-    const q = inputBox(`q_${n}`, element(`q_${n}`), edit(band, "q", "q"), "box cell");
-    const gain = inputBox(`gain_${n}`, element(`gain_${n}`), edit(band, "gain_db", "gain"), "box cell");
-    const freq = inputBox(`freq_${n}`, element(`freq_${n}`), edit(band, "freq_hz", "freq"), "box cell");
+    const q = inputBox(`q_${n}`, element(`q_${n}`), edit(band, "q", "q"), "box cell", { step: stepOf(band, "q"), nav: navOf(band, "q") });
+    const gain = inputBox(`gain_${n}`, element(`gain_${n}`), edit(band, "gain_db", "gain"), "box cell",
+      { step: stepOf(band, "gain_db"), nav: navOf(band, "gain"), wheelAlways: true });
+    const freq = inputBox(`freq_${n}`, element(`freq_${n}`), edit(band, "freq_hz", "freq"), "box cell", { step: stepOf(band, "freq_hz"), nav: navOf(band, "freq") });
     for (const b of [q, gain, freq]) b.el.addEventListener("focus", () => ctx.dispatch({ type: "select_band", band }));
     ctx.root.append(num, q.el, gain.el, freq.el);
     parts.push((s) => {

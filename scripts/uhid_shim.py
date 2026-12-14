@@ -515,6 +515,14 @@ class UhidShim:
             bridged = bool(payload[19] & 0x80)
             return f"BRIDGE CH7+CH8 {'ON' if bridged else 'OFF'} (CMD 0x1c sub 0x28)"
         if (
+            len(payload) >= 48
+            and payload[2] == 0x2C
+            and payload[4:6] == MASTER_VOLUME_ADDR
+            and payload[6] == 0xC0
+        ):
+            gains = struct.unpack_from("<10f", payload, 7)
+            return "ALL GAINS (CMD 0x2c): " + ", ".join(f"{g:.1f}" for g in gains)
+        if (
             len(payload) >= 13
             and payload[2] == 0x0A
             and payload[4] == 0xB7

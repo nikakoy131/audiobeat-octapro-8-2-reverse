@@ -1,0 +1,27 @@
+{
+  "builder_packets": [
+    {"helper": "routing_rmw", "args": [2, {"HL-3": 1}]},
+    {"helper": "routing_rmw", "args": [2, {"HL-3": 2}]},
+    {"helper": "routing_rmw", "args": [2, {"HL-3": 1}]},
+    {"helper": "routing_rmw", "args": [2, {"HL-3": 1}]},
+    {"helper": "routing_rmw", "args": [2, {"HL-4": 1}]},
+    {"helper": "routing_rmw", "args": [7, {"HL-4": 1}]},
+    {"helper": "routing_rmw", "args": [7, {"HL-4": 2}]},
+    {"helper": "routing_rmw", "args": [7, {"HL-4": 1}]},
+    {"helper": "routing_rmw", "args": [2, {"HL-4": 1}]},
+    {"helper": "routing_rmw", "args": [5, {"HL-1": 34}]},
+    {"helper": "routing_rmw", "args": [5, {"HL-1": 34}]}
+  ],
+  "count_cmd": [
+    {"cmd": "0x20", "addr": "0x02b7", "max": 6},
+    {"cmd": "0x20", "addr": "0x07b7", "max": 3},
+    {"cmd": "0x20", "addr": "0x05b7", "max": 3}
+  ],
+  "dump_values": [
+    {"dump": "dump-final.json", "values": {"rt_cell_2_3": "1", "rt_cell_2_4": "1", "rt_cell_7_4": "1", "rt_cell_5_1": "34"}}
+  ],
+  "absent_addr": [
+    {"cmd": "0x0a", "addr": "0x00b7"},
+    {"cmd": "0x05", "addr": "0x00b7", "selector": "0x01"}
+  ]
+}

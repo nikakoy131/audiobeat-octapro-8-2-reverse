@@ -15,11 +15,12 @@ drag_band() { # label shot freq gain freq2 gain2
 
 launch_app || exit 1
 "$ACT" "open: CH1 graph drawn" open || exit 1
-# CH1 has a 4 kHz LR24 high-pass (-6 dB there) and band 24 at -2.1 dB: the curve sits near -9 dB
-if d=$(python3 "$CURVE" "$RUN"/*-open.png --freq 4000 --db -9 --tol-db 1.5 --color '#f2c230'); then
+# CH1 has a 4 kHz LR24 high-pass (about -7.9 dB there in the original's drawing model) and band 24
+# at -2.1 dB: the curve sits near -11 dB
+if d=$(python3 "$CURVE" "$RUN"/*-open.png --freq 4000 --db -11.2 --tol-db 1.5 --color '#f2c230'); then
   note "curve at 4 kHz on CH1 reads $d dB"
 else
-  note "FAIL: curve at 4 kHz on CH1 reads $d dB, expected about -9"; exit 1
+  note "FAIL: curve at 4 kHz on CH1 reads $d dB, expected about -11"; exit 1
 fi
 
 read -r px py < <(xy point --freq 250 --gain 0)
@@ -30,7 +31,7 @@ click_at "right arrow: Q 1.1" arrow1 "$ax" "$ay" || exit 1
 read -r ax ay < <(xy arrow --freq 250 --gain 3 --q 1.1 --side right)
 click_at "right arrow: Q 1.2" arrow2 "$ax" "$ay" || exit 1
 read -r px py < <(xy point --freq 250 --gain 3)
-"$ACT" "wheel x3 over the plot (Q up)" wheel12 -- mousemove "$px" "$py" sleep 0.2 click 4 sleep 0.3 click 4 sleep 0.3 click 4 || exit 1
+"$ACT" "wheel x3 over the plot (ignored like the original)" wheel12 -- mousemove "$px" "$py" sleep 0.2 click 4 sleep 0.3 click 4 sleep 0.3 click 4 || exit 1
 
 type_into "table Gain band 5: 15 (clamped 12)" table-gain5 gain_5 "15" || exit 1
 type_into "table Freq band 20: 2000" table-freq20 freq_20 "2000" || exit 1

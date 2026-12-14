@@ -1,6 +1,8 @@
 // Route matrix: 10 outputs x 14 inputs (data-model.md "Matrix column model"). A cell edits one
-// crosspoint of one output row; typing replaces the value, Enter / focus-out confirms (clamped
-// 0..100), invalid text and Escape revert without any engine call.
+// crosspoint of one output row. Keys as the original (behaviour-report-2): Up/Down and the wheel
+// step 1 and write the whole row at once, Tab/Shift+Tab walk the cells row-major, Return and
+// focus-out write the typed value (clamped 0..100, decimals rounded, even when unchanged);
+// invalid text and Escape revert without any engine call (deliberate difference).
 import { el } from "../dom";
 import { element, layout } from "../layout";
 import { COL_LABELS, ROUTE_COLS, ROUTE_ROWS, parseRouteText, routeLevel, routeName } from "../route";
@@ -30,22 +32,66 @@ export function mountRouteMatrix(ctx: Ctx): View {
   edit.type = "text";
   edit.spellcheck = false;
   let editing: { ch: number; col: number } | null = null;
-  const finish = (confirm: boolean): void => {
+  const stored = (ch: number, col: number): number =>
+    latest ? routeLevel(latest.channels[ch - 1], col, latest.master.low_source) ?? 0 : 0;
+  const send = (ch: number, col: number, pct: number): void => {
+    ctx.dispatch({ type: "set_route", ch, col, pct });
+  };
+  // Return and focus-out write the typed value even when unchanged (as the original); invalid
+  // text reverts and writes nothing (deliberate difference, layout.json)
+  const commit = (): void => {
     const e = editing;
-    editing = null;
     if (!e || !latest) return;
-    const text = edit.value;
-    const pct = confirm ? parseRouteText(text) : null;
-    const cur = routeLevel(latest.channels[e.ch - 1], e.col, latest.master.low_source);
-    if (pct !== null && pct !== cur) ctx.dispatch({ type: "set_route", ch: e.ch, col: e.col, pct });
+    const pct = parseRouteText(edit.value);
+    if (pct !== null) send(e.ch, e.col, pct);
+    edit.value = String(pct ?? stored(e.ch, e.col));
+  };
+  const deselect = (): void => {
+    editing = null;
     ctx.dispatch({ type: "select_route_cell", sel: null });
   };
+  /** Up/Down/wheel: one step from the shown value, clamped, the whole row written at once. */
+  const step = (ch: number, col: number, dir: 1 | -1): void => {
+    const own = editing?.ch === ch && editing.col === col;
+    const base = (own ? parseRouteText(edit.value) : null) ?? stored(ch, col);
+    const next = Math.min(100, Math.max(0, base + dir));
+    if (own) edit.value = String(next);
+    send(ch, col, next);
+  };
+  const wheelDir = (ev: WheelEvent): 1 | -1 | 0 => (ev.deltaY < 0 ? 1 : ev.deltaY > 0 ? -1 : 0);
+  const NO_OP_KEYS = new Set(["ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"]);
   edit.addEventListener("keydown", (ev) => {
     ev.stopPropagation();
-    if (ev.key === "Enter") finish(true);
-    else if (ev.key === "Escape") finish(false);
+    const e = editing;
+    if (!e) return;
+    if (ev.key === "Enter") {
+      commit();
+    } else if (ev.key === "Escape") {
+      deselect(); // revert without a write
+    } else if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
+      ev.preventDefault();
+      step(e.ch, e.col, ev.key === "ArrowUp" ? 1 : -1);
+    } else if (ev.key === "Tab" || ev.key === "ISO_Left_Tab" || ev.code === "Tab") {
+      ev.preventDefault();
+      commit();
+      const n = ROUTE_ROWS * ROUTE_COLS;
+      const i = (e.ch - 1) * ROUTE_COLS + (e.col - 1) + (ev.shiftKey || ev.key === "ISO_Left_Tab" ? -1 : 1);
+      const j = (i + n) % n;
+      ctx.dispatch({ type: "select_route_cell", sel: { ch: Math.floor(j / ROUTE_COLS) + 1, col: (j % ROUTE_COLS) + 1 } });
+    } else if (NO_OP_KEYS.has(ev.key)) {
+      ev.preventDefault();
+    }
   });
-  edit.addEventListener("blur", () => finish(true));
+  edit.addEventListener("wheel", (ev) => {
+    ev.preventDefault();
+    const d = wheelDir(ev);
+    if (editing && d !== 0) step(editing.ch, editing.col, d);
+  });
+  edit.addEventListener("blur", () => {
+    if (!editing) return;
+    commit();
+    deselect();
+  });
   for (let r = 1; r <= ROUTE_ROWS; r++) {
     const row: HTMLElement[] = [];
     for (let c = 1; c <= ROUTE_COLS; c++) {
@@ -53,10 +99,21 @@ export function mountRouteMatrix(ctx: Ctx): View {
         id: `rt_cell_${r}_${c}`, cls: `rt-cell${c % 2 === 0 ? " right" : ""}${r % 2 === 0 ? " alt" : ""}`, val: true,
         rect: { x: cell0.x + (c - 1) * rep.rt_col_pitch, y: cell0.y + (r - 1) * rep.rt_row_pitch, w: cell0.w, h: cell0.h },
       });
+      // keep the focus in the overlay while the click moves it to this cell (no blur, no flicker)
+      b.addEventListener("mousedown", (ev) => { if (editing) ev.preventDefault(); });
       b.addEventListener("click", (ev) => {
         ev.stopPropagation();
         if (!latest || latest.connection !== "connected") return;
+        // some webviews keep the focus in the overlay on a mousedown over a plain cell: leaving
+        // the focused cell still re-sends it, as the original does
+        if (editing && (editing.ch !== r || editing.col !== c)) commit();
         ctx.dispatch({ type: "select_route_cell", sel: { ch: r, col: c } });
+      });
+      b.addEventListener("wheel", (ev) => {
+        if (!latest || latest.connection !== "connected") return;
+        ev.preventDefault();
+        const d = wheelDir(ev);
+        if (d !== 0) step(r, c, d);
       });
       row.push(b);
       wrap.append(b);
@@ -87,6 +144,7 @@ export function mountRouteMatrix(ctx: Ctx): View {
       if (show && s.connection === "connected" && sel) {
         const b = cells[sel.ch - 1][sel.col - 1];
         edit.style.cssText = b.style.cssText;
+        edit.classList.toggle("right", sel.col % 2 === 0);
         edit.classList.remove("hidden-view");
         if (!editing || editing.ch !== sel.ch || editing.col !== sel.col) {
           editing = { ch: sel.ch, col: sel.col };

@@ -775,26 +775,26 @@
   },
   "gain_box_1": {
    "x": 95,
-   "y": 647,
-   "w": 39,
-   "h": 20,
+   "y": 646,
+   "w": 41,
+   "h": 22,
    "ref": {
     "x": 95,
-    "y": 647,
-    "w": 39,
-    "h": 20
+    "y": 646,
+    "w": 41,
+    "h": 22
    }
   },
   "phase_1": {
    "x": 136,
-   "y": 647,
+   "y": 646,
    "w": 25,
-   "h": 20,
+   "h": 22,
    "ref": {
     "x": 136,
-    "y": 647,
+    "y": 646,
     "w": 25,
-    "h": 20
+    "h": 22
    }
   },
   "link_1": {
@@ -2275,7 +2275,7 @@
     "x1": 1110,
     "y": 372
    },
-   "hz_min": 20,
+   "hz_min": 19.6,
    "hz_max": 20600
   }
  },
@@ -2489,6 +2489,26 @@
   {
    "id": "dlg_sw_version",
    "reason": "our own wording: app version plus engine version instead of the vendor version string"
+  },
+  {
+   "id": "gain_box_1",
+   "reason": "invalid typed text in a value box is reverted and nothing is written (the original parses it like atof and writes 0 or the minimum)"
+  },
+  {
+   "id": "hpf_freq_box",
+   "reason": "the filter boxes also understand the word OFF and a Hz suffix (the original uses atof)"
+  },
+  {
+   "id": "lpf_freq_box",
+   "reason": "a value box that loses the focus does not re-send its unchanged value (the original does)"
+  },
+  {
+   "id": "ch_btn_10",
+   "reason": "member CH buttons of a link group use an approximated light blue with an orange border"
+  },
+  {
+   "id": "rt_cell_1_1",
+   "reason": "invalid text typed into a route cell (abc) reverts and writes nothing (the original writes 0); Escape reverts too (the original has no Escape); the view does not open with CH1 BT-L focused"
   }
  ],
  "fidelity": {

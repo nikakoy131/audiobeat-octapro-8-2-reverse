@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { initialState, reduce } from "../src/store";
+import { initialState, linkMembers, reduce } from "../src/store";
 import { apply, loaded, makeChannel } from "./helpers";
 
 describe("connection and loading", () => {
@@ -74,15 +74,15 @@ describe("level actions clamp and snap", () => {
     expect(d(-1)).toBe(0);
     expect(d(1.5)).toBe(1.5);
   });
-  it("set_band clamps gain +-12, Q 0.4..20, frequency 20..20600", () => {
+  it("set_band clamps gain +-12, Q 0.4..15, frequency 19.7..20600", () => {
     const s = reduce(loaded(), { type: "set_band", ch: 1, band: 5, freq_hz: 99999, gain_db: 15, q: 0.1 });
     expect(s.channels[0].eq[4]).toEqual({ band: 5, freq_hz: 20600, gain_db: 12, q: 0.4 });
     const t = reduce(loaded(), { type: "set_band", ch: 1, band: 5, freq_hz: 1, gain_db: -15, q: 99 });
-    expect(t.channels[0].eq[4]).toEqual({ band: 5, freq_hz: 20, gain_db: -12, q: 20 });
+    expect(t.channels[0].eq[4]).toEqual({ band: 5, freq_hz: 19.7, gain_db: -12, q: 15 });
   });
   it("set_hpf/set_lpf merge a partial change and clamp", () => {
     let s = reduce(loaded(), { type: "set_hpf", ch: 1, change: { freq_hz: 5 } });
-    expect(s.channels[0].hpf).toEqual({ freq_hz: 20, slope_db_oct: 24, type: "lr" });
+    expect(s.channels[0].hpf).toEqual({ freq_hz: 19.6, slope_db_oct: 24, type: "lr" });
     s = reduce(s, { type: "set_lpf", ch: 1, change: { freq_hz: 99999, type: "bessel", slope_db_oct: 36 } });
     expect(s.channels[0].lpf).toEqual({ freq_hz: 20600, slope_db_oct: 36, type: "bessel" });
   });
@@ -97,6 +97,26 @@ describe("flags, speaker, selection", () => {
     expect(s.channels[4].speaker_type).toBe(4);
     expect(s.channels[0].eq_bypass).toBe(true);
     expect(reduce(s, { type: "toggle_mute", ch: 3 }).channels[2].muted).toBe(false);
+  });
+  it("set_speaker shows the original's table frequencies and keeps each filter's slope and type", () => {
+    const table: [string, number, number][] = [
+      ["hf", 2200, 20600], ["mf", 300, 2200], ["lf", 19.6, 300],
+      ["mhf", 600, 20600], ["mlf", 19.6, 1600], ["ff", 19.6, 20600],
+    ];
+    let s = loaded();
+    s = reduce(s, { type: "set_hpf", ch: 3, change: { freq_hz: 123, slope_db_oct: 48, type: "butterworth" } });
+    s = reduce(s, { type: "set_lpf", ch: 3, change: { freq_hz: 4567, slope_db_oct: 6, type: "bessel" } });
+    for (const [name, hpf, lpf] of table) {
+      s = reduce(s, { type: "set_speaker", ch: 3, speaker: name as never });
+      expect(s.channels[2].hpf).toEqual({ freq_hz: hpf, slope_db_oct: 48, type: "butterworth" });
+      expect(s.channels[2].lpf).toEqual({ freq_hz: lpf, slope_db_oct: 6, type: "bessel" });
+    }
+  });
+  it("the next filter edit after a speaker type starts from the table value", () => {
+    let s = reduce(loaded(), { type: "set_speaker", ch: 2, speaker: "mf" });
+    s = reduce(s, { type: "set_hpf", ch: 2, change: { slope_db_oct: 36 } });
+    expect(s.channels[1].hpf.freq_hz).toBe(300);
+    expect(s.channels[1].hpf.slope_db_oct).toBe(36);
   });
   it("selection and overlays change no value", () => {
     const s = apply(loaded(), { type: "select_ch", ch: 5 }, { type: "select_band", band: 12 },
@@ -148,19 +168,92 @@ describe("link groups (research C10)", () => {
     s = reduce(s, { type: "toggle_link", ch: 2 });
     expect(s.groups).toEqual([]);
   });
-  it("the selected channel's own box is fixed", () => {
-    const s = loaded();
-    expect(reduce(s, { type: "toggle_link", ch: 1 })).toEqual(s);
+  it("unticking the selected channel's own box dissolves its whole group", () => {
+    let s = apply(loaded(), { type: "toggle_link", ch: 2 }, { type: "toggle_link", ch: 3 });
+    s = reduce(s, { type: "toggle_link", ch: 1 });
+    expect(s.groups).toEqual([]);
+    expect(reduce(loaded(), { type: "toggle_link", ch: 1 })).toEqual(loaded()); // not in a group: nothing
   });
-  it("groups never overlap: a channel moves from its old group", () => {
-    let s = apply(loaded(), { type: "toggle_link", ch: 2 }, { type: "select_ch", ch: 5 },
-      { type: "toggle_link", ch: 2 });
-    expect(s.groups).toEqual([[2, 5]]);
-    s = reduce(s, { type: "toggle_link", ch: 6 });
-    expect(s.groups).toEqual([[2, 5, 6]]);
+  it("ticking a channel of another group dissolves that old group (leader = selected channel)", () => {
+    let s = apply(loaded(), { type: "toggle_link", ch: 2 }, { type: "select_ch", ch: 4 }, { type: "toggle_link", ch: 5 });
+    expect(s.groups).toEqual([[1, 2], [4, 5]]);
+    expect(s.leaders).toEqual([1, 4]);
+    s = reduce(s, { type: "toggle_link", ch: 1 });
+    expect(s.groups).toEqual([[1, 4, 5]]);
+    expect(s.leaders).toEqual([4]); // entry4 = 0x0019, CH2 is free again
+  });
+  it("editing a group from another selected channel moves the mask to that channel's entry", () => {
+    let s = apply(loaded(), { type: "toggle_link", ch: 2 }, { type: "select_ch", ch: 2 }, { type: "toggle_link", ch: 3 });
+    expect(s.groups).toEqual([[1, 2, 3]]);
+    expect(s.leaders).toEqual([2]);
+    s = reduce(s, { type: "toggle_link", ch: 1 });
+    expect(s.groups).toEqual([[2, 3]]);
+    expect(s.leaders).toEqual([2]); // entry2 = 0x0006
+  });
+  it("ticking copies the EQ-pass state only when it differs", () => {
+    let s = apply(loaded(), { type: "toggle_pass", ch: 1 }, { type: "toggle_link", ch: 2 });
+    expect(s.channels[1].eq_bypass).toBe(true);
+    s = apply(loaded(), { type: "toggle_link", ch: 2 });
+    expect(s.channels[1].eq_bypass).toBe(false);
+  });
+  it("members: link row group of the selected channel only", () => {
+    const s = apply(loaded(), { type: "toggle_link", ch: 2 }, { type: "select_ch", ch: 4 });
+    expect(linkMembers(s)).toEqual([]);
+    expect(linkMembers(reduce(s, { type: "select_ch", ch: 2 }))).toEqual([1]);
   });
 });
 
+describe("linked edits are mirrored in the UI (research section 5)", () => {
+  const linked = () => apply(loaded(), { type: "toggle_link", ch: 2 });
+  it("a gain edit moves the other members by the same delta", () => {
+    let s = apply(linked(), { type: "set_gain", ch: 1, db: -3 }); // CH1 was -7 (+4), CH2 -7 -> -3
+    expect(s.channels[0].gain_db).toBe(-3);
+    expect(s.channels[1].gain_db).toBe(-3);
+    s = reduce(s, { type: "set_gain", ch: 2, db: -10 });
+    expect(s.channels.map((c) => c.gain_db).slice(0, 3)).toEqual([-10, -10, -7]);
+  });
+  it("the delta is clamped per channel and unlinked channels never move", () => {
+    const s = apply(linked(), { type: "set_gain", ch: 1, db: 0 }, { type: "set_gain", ch: 3, db: -20 });
+    expect(s.channels[1].gain_db).toBe(0);
+    expect(s.channels[2].gain_db).toBe(-20);
+    expect(s.channels[3].gain_db).toBe(-7);
+  });
+  it("EQ band edits mirror only the changed field; mute, phase and delay are not mirrored", () => {
+    let s = apply(loaded(), { type: "set_band", ch: 2, band: 3, freq_hz: 31.5, gain_db: 0, q: 4.2 }, { type: "toggle_link", ch: 2 });
+    s = apply(s, { type: "set_band", ch: 1, band: 3, freq_hz: 31.5, gain_db: 2.5, q: 1 });
+    expect(s.channels[1].eq[2]).toMatchObject({ gain_db: 2.5, q: 4.2 });
+    s = apply(s, { type: "toggle_mute", ch: 1 }, { type: "toggle_phase", ch: 1 }, { type: "set_delay", ch: 1, ms: 1 });
+    expect(s.channels[1]).toMatchObject({ muted: false, phase_inverted: false, delay_ms: 0 });
+  });
+  it("HPF and LPF edits are mirrored", () => {
+    const s = apply(linked(), { type: "set_hpf", ch: 1, change: { freq_hz: 80, slope_db_oct: 48 } },
+      { type: "set_lpf", ch: 2, change: { freq_hz: 3000 } });
+    expect(s.channels[1].hpf).toMatchObject({ freq_hz: 80, slope_db_oct: 48 });
+    expect(s.channels[0].lpf.freq_hz).toBe(3000);
+  });
+});
+
+describe("HPF / LPF mutual clamp (research section 3)", () => {
+  it("the HPF stops at the LPF and the LPF at the HPF", () => {
+    let s = apply(loaded(), { type: "set_lpf", ch: 1, change: { freq_hz: 12345.67 } });
+    s = reduce(s, { type: "set_hpf", ch: 1, change: { freq_hz: 15000 } });
+    expect(s.channels[0].hpf.freq_hz).toBe(12345.67);
+    s = apply(loaded(), { type: "set_hpf", ch: 1, change: { freq_hz: 3999.9 } }, { type: "set_lpf", ch: 1, change: { freq_hz: 1000 } });
+    expect(s.channels[0].lpf.freq_hz).toBe(3999.9);
+  });
+  it("OFF values: HPF 19.6, LPF 20600", () => {
+    const s = apply(loaded(), { type: "set_hpf", ch: 1, change: { freq_hz: 5 } });
+    expect(s.channels[0].hpf.freq_hz).toBe(19.6);
+    expect(s.channels[0].lpf.freq_hz).toBe(20600);
+  });
+});
+
+describe("CH button", () => {
+  it("select_ch resets the selected band to 1", () => {
+    const s = apply(loaded(), { type: "select_band", band: 9 }, { type: "select_ch", ch: 3 });
+    expect(s.selected_band).toBe(1);
+  });
+});
 
 describe("dialogs, route view and session state (feature 003)", () => {
   it("starts with the EQ view, no dialog and the session defaults", () => {

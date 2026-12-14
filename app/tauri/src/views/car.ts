@@ -1,6 +1,6 @@
 // Car panel: unit boxes, our own car drawing, ten markers with editable delay values.
 import { el } from "../dom";
-import { fmtDelay, parseDelay } from "../format";
+import { DELAY_STEP_MS, fmtDelay, parseDelay } from "../format";
 import { element, layout } from "../layout";
 import type { DelayUnit, MixerState } from "../types";
 import { car, check, marker } from "./assets";
@@ -30,8 +30,10 @@ export function mountCar(ctx: Ctx): View {
       const s = latest;
       const ms = s ? parseDelay(t, s.delay_unit) : null;
       if (ms !== null) ctx.dispatch({ type: "set_delay", ch: m.ch, ms, commit: true });
-    }, "box delay");
-    val.el.addEventListener("focus", () => ctx.dispatch({ type: "select_marker", k }));
+    }, "box delay", { step: (dir) => {
+      const cur = latest?.channels[m.ch - 1].delay_ms;
+      if (cur !== undefined) ctx.dispatch({ type: "set_delay", ch: m.ch, ms: cur + dir * DELAY_STEP_MS, commit: true });
+    } });
     ctx.root.append(mk, val.el);
     parts.push((s) => {
       mk.innerHTML = marker(s.selected_marker === k);

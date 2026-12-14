@@ -69,6 +69,8 @@ def test_hello_lists_all_contract_methods(h):
         "routing.set", "bridge.set", "preset.save", "preset.recall", "preset.export",
         "preset.import", "sensitivity.set", "noise_gate.measure", "noise_gate.set_threshold",
         "noise_gate.set_enabled",
+        # feature 004 (additive)
+        "channel.set_gains",
     }
     assert set(res["methods"]) == expected
     assert {"usb", "hid", "fake"} <= set(res["transports"])

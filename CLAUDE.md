@@ -50,7 +50,7 @@ src/octapro/
                        noise_gate.measure/set_threshold/set_enabled, eq.reset {ch}|{all})
     serialize.py       decoded blocks -> JSON shapes
     poller.py          keepalive thread + `event.knob`, 3 timeouts -> disconnect
-  protocol/response.py reference EQ response curve (RBJ peaking + HP/LP), golden-file source
+  protocol/response.py reference EQ response curve (RBJ peaking + the original app's HP/LP drawing model), golden-file source
   transport/
     __init__.py        open_transport() factory — USB/BLE/HID selection via config.resolve_transport()
     oshid.py           HidLayerTransport (`--transport hid`): OS HID layer, injectable backend
@@ -217,10 +217,15 @@ is mandatory after connect — otherwise READ_BLOCK returns a short `ee 55` refu
   display unit ms/cm/inch (`build_delay_unit`); **`0x01` byte[7]=`0xcc` =
   FACTORY RESET** — never send a channel flag to ch 0 (`build_channel_flag`
   refuses; master mute is `0x0d`). There is no "DSP commit" packet.
+- `0x2c` ALL-GAIN VECTOR (addr `0x00b7`, byte[6]=`0xc0`, 2026-12-14): ten
+  float32 dB at `[7:47]`, checksum `[47]`; the vendor app sends it after a
+  linked gain change. `build_gain_vector`, engine `channel.set_gains`. Link
+  tables put the mask in the **leader** (selected-at-edit) entry:
+  `build_link(groups, leaders)`. See PROTOCOL.md "All-channel gain vector".
 - **CMD 0x04 has no checksum**: the app reuses its send buffer, so bytes past
   a command's checksum (and keepalive byte[8]) are stale leftovers.
 - Builders enforce the app's value ranges (`constants.*_RANGE_*`): channel
-  gain −60..0 dB, master −60..+6, EQ ±12, delay 0..20.01 ms, freq 20..20600 Hz.
+  gain −60..0 dB, master −60..+6, EQ ±12, delay 0..20.01 ms, crossover freq 19.6..20600 Hz (HPF OFF = 19.6, LPF OFF = 20600), EQ freq 19.7..20600, Q 0.4..15.
 
 **Master volume = one value per source, two controls** (resolved 2026-07-05,
 re-verified bidirectionally over BLE 2026-07-12): the software "Main" fader and

@@ -75,12 +75,12 @@ type_into() {
 copy_back() { cp "$1" "$RUN/$2" 2>/dev/null; }
 
 # pick <label> <shot> <dropdown-id> <item-index> : open a drop-down, click entry <index> (0-based);
-# entries are 18 px high and start right below the head (theme.css .dd-item)
+# the popup starts right below the head, entries are 24 px high inside a 2 px frame (theme.css .dd)
 pick() {
   read -r x y < <(xy element "$3")
   read -r _ by < <(xy bottom "$3")
   WAIT=0.4 "$ACT" "$1 open" - -- mousemove "$x" "$y" sleep 0.2 click 1
-  WAIT=0.8 "$ACT" "$1" "$2" -- mousemove "$x" $((by + 18 * $4 + 9)) sleep 0.2 click 1
+  WAIT=0.8 "$ACT" "$1" "$2" -- mousemove "$x" $((by + 2 + 24 * $4 + 12)) sleep 0.2 click 1
 }
 
 # close_app : ask the window to close like a window manager and wait for the engine to go away
@@ -91,6 +91,9 @@ close_app() {
   done
   for _ in $(seq 1 15); do pgrep -f 'dist/octapro-engine/octapro-engine' >/dev/null || break; sleep 0.2; done
 }
+
+# key <label> <shot> <xdotool key args...> : send keys to the window under the pointer
+keys() { local l=$1 s=$2; shift 2; WAIT=0.6 "$ACT" "$l" "$s" -- key "$@"; }
 
 # type_xy <label> <shot> x y <text> : click at a point (opens an editable cell), select all, type, Enter
 type_xy() {

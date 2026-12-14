@@ -7,9 +7,16 @@ export const GAIN_MAX = 0;
 export const MASTER_MIN = -60;
 export const MASTER_MAX = 6;
 export const DELAY_MAX_MS = 20.01;
-export const FILTER_MIN_HZ = 20;
+/** HPF OFF = 19.6 Hz (the end stop of both filters); LPF OFF = 20600 Hz (research.md section 3). */
+export const FILTER_MIN_HZ = 19.6;
 export const FILTER_MAX_HZ = 20600;
 export const CM_PER_MS = 34.0;
+/** One sample at 48 kHz: the step of the delay boxes (research.md section 2). */
+export const DELAY_STEP_MS = 1 / 48;
+export const EQ_FREQ_MIN_HZ = 19.7;
+export const EQ_FREQ_MAX_HZ = 20600;
+export const EQ_Q_MIN = 0.4;
+export const EQ_Q_MAX = 15;
 
 export const SLOPES = [6, 12, 18, 24, 30, 36, 42, 48] as const;
 export const TYPES: ReadonlyArray<Crossover["type"]> = ["lr", "bessel", "butterworth"];
@@ -32,8 +39,8 @@ export const fmtSlope = (db: number): string => `${db}dB`;
 export const fmtType = (t: Crossover["type"]): string => TYPE_TEXT[t];
 
 export function fmtFilterFreq(hz: number, kind: "hpf" | "lpf"): string {
-  if (kind === "hpf" && hz <= FILTER_MIN_HZ) return "OFF";
-  if (kind === "lpf" && hz >= FILTER_MAX_HZ) return "OFF";
+  if (kind === "hpf" && hz <= FILTER_MIN_HZ + 0.005) return "OFF";
+  if (kind === "lpf" && hz >= FILTER_MAX_HZ - 0.005) return "OFF";
   return `${fixed(hz, 1)}Hz`;
 }
 
@@ -84,5 +91,5 @@ export function parseMaster(text: string): number | null {
 export function parseFilterFreq(text: string, kind: "hpf" | "lpf"): number | null {
   if (text.trim().toLowerCase() === "off") return kind === "hpf" ? FILTER_MIN_HZ : FILTER_MAX_HZ;
   const v = num(text.replace(/hz$/i, ""));
-  return v === null ? null : clamp(Math.round(v * 10) / 10, FILTER_MIN_HZ, FILTER_MAX_HZ);
+  return v === null ? null : clamp(Math.round(v * 100) / 100, FILTER_MIN_HZ, FILTER_MAX_HZ);
 }
