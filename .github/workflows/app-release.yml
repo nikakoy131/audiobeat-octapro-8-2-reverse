@@ -22,18 +22,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-latest, windows-latest]
+        os: [ubuntu-26.04, macos-latest, windows-latest]
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the repository
+        uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: 0  # hatch-vcs derives the version from tags
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v4
+        uses: astral-sh/setup-uv@v10.4.2
 
-      - name: Install Python 3.11
-        run: uv python install 3.11
+      - name: Install Python (version pinned in the repo)
+        run: uv python install
 
       - name: System packages (Linux)
         if: runner.os == 'Linux'
@@ -54,13 +55,21 @@ jobs:
           uv run pyinstaller --noconfirm app/engine/octapro-engine.spec \
             --distpath app/engine/dist --workpath app/engine/build
 
-      - uses: actions/setup-node@v4
+      - name: Pack the engine (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: uv run python app/ci/pack_engine.py app/engine/dist/octapro-engine app/engine/dist/octapro-engine.zip
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
         with:
           node-version: 26
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
 
-      - name: Desktop app (Tauri)
+      - name: Desktop app (Tauri bundles)
+        if: runner.os != 'Windows'
         shell: bash
         working-directory: app/tauri
         env:
@@ -69,21 +78,68 @@ jobs:
           npm ci
           npm run tauri build
 
-      - name: Collect installers
+      - name: Desktop app (Windows portable exe, engine embedded)
+        if: runner.os == 'Windows'
+        shell: bash
+        working-directory: app/tauri
+        env:
+          OCTAPRO_ENGINE_ZIP: ${{ github.workspace }}/app/engine/dist/octapro-engine.zip
+        run: |
+          npm ci
+          npm run tauri build -- --no-bundle --features embedded-engine
+
+      - name: Engine self-test (Windows, exe alone, twice)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'portable'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item app/target/release/octapro-tauri.exe $dir
+          $exe = Join-Path $dir 'octapro-tauri.exe'
+          $env:OCTAPRO_ENGINE_CACHE = Join-Path $env:RUNNER_TEMP 'engine-cache'
+          Remove-Item -Recurse -Force $env:OCTAPRO_ENGINE_CACHE -ErrorAction SilentlyContinue
+          Remove-Item Env:OCTAPRO_ENGINE -ErrorAction SilentlyContinue
+          foreach ($run in 1, 2) {
+            $report = Join-Path $env:RUNNER_TEMP "selftest-$run.json"
+            Remove-Item $report -ErrorAction SilentlyContinue
+            $env:OCTAPRO_SELFTEST_REPORT = $report
+            $p = Start-Process -FilePath $exe -ArgumentList '--engine-selftest' -PassThru
+            if (-not $p.WaitForExit(120000)) {
+              $p.Kill()
+              throw "self-test run $run timed out"
+            }
+            if (-not (Test-Path $report)) { throw "self-test run $run wrote no report" }
+            $text = Get-Content $report -Raw
+            Write-Host "run ${run}: exit $($p.ExitCode) $text"
+            $r = $text | ConvertFrom-Json
+            if ($p.ExitCode -ne 0 -or -not $r.ok) { throw "self-test run $run failed" }
+            if ($r.engine_source -ne 'embedded') { throw "run ${run}: engine_source $($r.engine_source)" }
+            $want = ($run -eq 1)
+            if ($r.extracted -ne $want) { throw "run ${run}: extracted $($r.extracted), want $want" }
+          }
+
+      - name: Engine self-test (Linux and macOS)
+        if: runner.os != 'Windows'
         shell: bash
         run: |
-          mkdir -p release-files
-          B=app/target/release/bundle
-          for f in "$B"/appimage/*.AppImage "$B"/deb/*.deb "$B"/rpm/*.rpm \
-                   "$B"/dmg/*.dmg "$B"/msi/*.msi "$B"/nsis/*.exe; do
-            [ -f "$f" ] || continue
-            # tauri already puts the arch in the names (OctaPro_0.1.0_aarch64.dmg, ..._amd64.deb)
-            cp "$f" "release-files/$(basename "$f")"
-          done
-          ls -l release-files
-          test -n "$(ls release-files)"
+          OCTAPRO_ENGINE="$PWD/app/engine/dist/octapro-engine/octapro-engine" \
+            app/target/release/octapro-tauri --engine-selftest 2>&1 | tee selftest.log
+          grep -q '"ok":true' selftest.log
 
-      - uses: actions/upload-artifact@v4
+      - name: Collect release files
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in Linux) os=linux ;; macOS) os=macos ;; Windows) os=windows ;; esac
+          case "$RUNNER_ARCH" in X64) arch=x64 ;; ARM64) arch=arm64 ;; esac
+          tag_args=()
+          if [[ "$GITHUB_REF" == refs/tags/app-v* ]]; then tag_args=(--tag "$GITHUB_REF_NAME"); fi
+          uv run python app/ci/collect_release.py --build-dir app/target/release \
+            --os "$os" --arch "$arch" --out release-files "${tag_args[@]}"
+          ls -l release-files
+
+      - name: Upload release files
+        uses: actions/upload-artifact@v7
         with:
           name: installers-${{ matrix.os }}
           path: release-files/*
@@ -92,11 +148,11 @@ jobs:
     name: publish release
     needs: build
     if: startsWith(github.ref, 'refs/tags/app-v')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: installers-*
           path: release-files
@@ -109,7 +165,7 @@ jobs:
           cat SHA256SUMS.txt
 
       - name: Create the GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: release-files/*
           prerelease: ${{ contains(github.ref_name, '-') }}
@@ -118,6 +174,17 @@ jobs:
             Desktop app for the Audiobeat OctaPro 8.2 / SP601 DSP amplifier (Linux, macOS, Windows).
 
             **Alpha: unsigned and not verified on real hardware.** Only the emulated amp was
-            tested. macOS: right-click, Open (unsigned). Windows: SmartScreen, "Run anyway", and
-            the Windows build cannot reach an amp yet (no Windows HID transport). Linux needs
-            libusb and a udev rule for USB access.
+            tested.
+
+            - Windows: one portable exe (no installer). It needs the Microsoft Edge WebView2
+              runtime (preinstalled on Windows 11 and current Windows 10), and the first start
+              unpacks the engine to `%LOCALAPPDATA%\OctaPro`. SmartScreen warns about the unsigned
+              exe ("More info", "Run anyway"). The Windows build cannot reach an amp yet (no
+              Windows HID transport).
+            - macOS: Apple silicon only; unsigned, so right-click the app and choose Open.
+            - Linux (AppImage, deb, rpm): built on Ubuntu 26.04 (glibc 2.43), so it targets
+              2026-era distributions; older ones (Ubuntu 24.04, Debian 13) may not run it, build
+              from source there. Needs libusb and a udev rule for USB access.
+
+            Files are named `OctaPro_<version>_<os>-<arch>.<ext>`; `SHA256SUMS.txt` lists the
+            checksums.

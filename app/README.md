@@ -72,7 +72,9 @@ app/
 All builds run on the host with user-space tools; the VM only runs the emulated amp, wine, and
 the already-built binaries.
 
-- `uv` (Python 3.11), `node` 22+ with `npm`, Rust stable via `rustup` (user space).
+- `uv` new enough to know CPython 3.15 final (`uv self update`; the repo pins Python 3.15 in
+  `.python-version`, install it with `uv python install`), Node 26 (LTS) with `npm`, Rust stable
+  via `rustup` (user space).
 - Linux system packages for the Tauri build: `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
   libxdo-dev libssl-dev pkg-config build-essential`.
 - VM runtime libraries (`libwebkit2gtk-4.1-0 libgtk-3-0 librsvg2-2`) are installed by
@@ -107,24 +109,62 @@ Under Xvfb the Tauri shell needs `WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_
 
 ## CI
 
-`.github/workflows/app-build.yml` builds the engine and the Tauri app on
-`ubuntu-22.04`, `macos-latest` and `windows-latest` and uploads the outputs. It **builds only**:
-no tests, no scenarios, no signing. The macOS and Windows jobs are untested, and the Windows
-engine cannot reach an amp until follow-up F-005 (a Windows `hid.dll` transport) exists. The
-workflow is checked locally with a pinned `actionlint` release (not vendored) and a text-level
-test (`tests/test_app_build_workflow.py`); its first real run is the first approved push.
+`.github/workflows/app-build.yml` builds exactly what the release builds, on `ubuntu-26.04`,
+`macos-latest` and `windows-latest`: the frozen engine (PyInstaller), the Tauri bundles
+(Linux AppImage/deb/rpm, macOS dmg) or, on Windows, the portable exe with the engine embedded
+(`tauri build --no-bundle --features embedded-engine`). It then runs the **engine self-test** and
+the file-name collector (`app/ci/collect_release.py`, no tag check) and uploads the result as
+`app-<os>` (plus the frozen engine as `engine-<os>`). It has no test suites, no scenarios and no
+signing. Triggers: `push` to `master` (paths filter), `pull_request` (paths filter) and
+`workflow_dispatch`, so a PR commit runs it once; use `workflow_dispatch` for a branch without a
+PR. `ci.yml` (ruff, mypy, pytest on Python 3.15, `ubuntu-26.04` + `macos-latest`) follows the same
+trigger rule. The Windows engine cannot reach an amp until follow-up F-005 (a Windows `hid.dll`
+transport) exists.
+
+The self-test (`octapro-tauri --engine-selftest`) runs before any window opens: it resolves and
+starts the engine, calls `engine.hello`, connects the `fake` transport and shuts down; exit 0 =
+ok, and a JSON report goes to stderr and to the file named by `OCTAPRO_SELFTEST_REPORT`. On
+Windows CI the exe is copied alone into an empty directory and run twice with a fresh
+`OCTAPRO_ENGINE_CACHE`: run 1 must report `engine_source=embedded, extracted=true`, run 2
+`extracted=false`. Linux and macOS run it once with `OCTAPRO_ENGINE` set to the frozen engine.
+
+Workflows are checked locally with a pinned `actionlint` release (not vendored) and text-level
+tests (`tests/test_workflows_common.py`, `test_app_build_workflow.py`,
+`test_app_release_workflow.py`).
 
 ## Releases
 
-Pushing a tag `app-vX.Y.Z[-alpha.N]` runs `.github/workflows/app-release.yml`: it builds the engine
-and the Tauri app on Linux, macOS and Windows and publishes one GitHub Release with every installer
-(AppImage, deb, rpm, dmg, msi, NSIS exe) plus `SHA256SUMS.txt`. A tag with a `-` suffix is a
-pre-release. The CLI wheel keeps its own `vX.Y.Z` tag and `release.yml`. Running the workflow by
-hand (`workflow_dispatch`) builds and uploads workflow artifacts but never publishes.
+Pushing a tag `app-vX.Y.Z[-alpha.N]` runs `.github/workflows/app-release.yml`: it builds the same
+files as app-build (with the collector's tag check) and publishes one GitHub Release holding
+
+- `OctaPro_<version>_linux-x64.AppImage`, `.deb`, `.rpm`
+- `OctaPro_<version>_macos-arm64.dmg`
+- `OctaPro_<version>_windows-x64.exe` (portable, no installer)
+- `SHA256SUMS.txt`
+
+A tag with a `-` suffix is a pre-release. The CLI wheel keeps its own `vX.Y.Z` tag and
+`release.yml`. Running the workflow by hand (`workflow_dispatch`) builds and uploads workflow
+artifacts but never publishes. `<version>` is the one in `tauri.conf.json`; the collector refuses
+a tag whose version differs. Bump the version in all declarations at once
+(`tests/test_app_version.py` checks they agree).
 
 The binaries are unsigned (no Apple notarisation, no Windows code signing) and the app is alpha:
-tested against the emulated amp only. The installer file names carry the Tauri version from
-`tauri.conf.json`, not the tag suffix.
+tested against the emulated amp only.
+
+**Windows portable exe.** One file. The frozen engine is embedded in it and unpacked on first
+start to `%LOCALAPPDATA%\OctaPro\engine\<version>-<hash>\` (override with
+`OCTAPRO_ENGINE_CACHE`; falls back to the temp directory when that is not writable); later starts
+reuse it and directories of older versions are removed best-effort. To remove everything delete
+`%LOCALAPPDATA%\OctaPro`. Requirements and limits: the Microsoft Edge WebView2 runtime
+(preinstalled on Windows 11 and current Windows 10, otherwise
+<https://developer.microsoft.com/microsoft-edge/webview2/>); the exe is unsigned, so SmartScreen
+shows "Windows protected your PC" ("More info", "Run anyway"); an antivirus product may flag the
+extracted `octapro-engine.exe` (it is a PyInstaller build, nothing is packed or obfuscated), in
+which case restore it from quarantine or compare the exe with `SHA256SUMS.txt`.
+
+**Linux.** Builds are made on Ubuntu 26.04 (glibc 2.43, webkit2gtk 2.52) and target 2026-era
+distributions (Ubuntu 26.04, Fedora 44 or newer). Ubuntu 24.04, Debian 13 and older may refuse to
+run them; build from source there. USB access needs libusb and a udev rule.
 
 ## Follow-ups (see plan.md)
 

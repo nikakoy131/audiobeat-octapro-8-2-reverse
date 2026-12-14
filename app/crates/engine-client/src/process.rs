@@ -8,6 +8,10 @@ use crate::ClientConfig;
 
 pub const ENGINE_ENV: &str = "OCTAPRO_ENGINE";
 
+/// `CREATE_NO_WINDOW` process creation flag (winbase.h).
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 /// `OCTAPRO_ENGINE` if set, else `<exe_dir>/engine/octapro-engine` (`.exe` on Windows).
 pub fn resolve_engine_path(env_value: Option<OsString>, exe_dir: &Path) -> PathBuf {
     if let Some(v) = env_value.filter(|v| !v.is_empty()) {
@@ -45,6 +49,13 @@ pub fn spawn(cfg: &ClientConfig) -> std::io::Result<Spawned> {
         .stderr(Stdio::piped());
     for (k, v) in &cfg.envs {
         cmd.env(k, v);
+    }
+    // The engine is a console program: without this flag a GUI app on Windows pops up a console
+    // window for it.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(CREATE_NO_WINDOW);
     }
     let mut child = cmd.spawn()?;
     let stdin = child.stdin.take().expect("piped stdin");

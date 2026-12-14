@@ -1,11 +1,15 @@
 name: App build
 
-# Build-only matrix for the desktop app: produces the frozen engine and the Tauri app on each
-# OS. Nothing is run here; macOS and Windows outputs
-# are untested (see app/README.md "CI").
+# Build check for the desktop app: builds exactly what the release builds (frozen engine, Tauri
+# bundles on Linux/macOS, the portable exe with the embedded engine on Windows), runs the
+# engine self-test and the file-name collector (no tag check), and uploads the result. No test
+# suites run here; the macOS and Windows outputs are only exercised by the self-test
+# (see app/README.md "CI"). Pushes to master and PRs run it once each; `workflow_dispatch` is for
+# branches without a PR.
 
 on:
   push:
+    branches: [master]
     paths:
       - 'app/**'
       - 'src/**'
@@ -17,6 +21,7 @@ on:
       - 'src/**'
       - 'pyproject.toml'
       - '.github/workflows/app-build.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -28,18 +33,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-latest, windows-latest]
+        os: [ubuntu-26.04, macos-latest, windows-latest]
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the repository
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0  # hatch-vcs derives the version from tags
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v4
+        uses: astral-sh/setup-uv@v10.4.2
 
-      - name: Install Python 3.11
-        run: uv python install 3.11
+      - name: Install Python (version pinned in the repo)
+        run: uv python install
 
       - name: System packages (Linux)
         if: runner.os == 'Linux'
@@ -55,25 +61,95 @@ jobs:
           uv run pyinstaller --noconfirm app/engine/octapro-engine.spec \
             --distpath app/engine/dist --workpath app/engine/build
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload the frozen engine
+        uses: actions/upload-artifact@v7
         with:
           name: engine-${{ matrix.os }}
           path: app/engine/dist/octapro-engine
 
-      - uses: actions/setup-node@v4
+      - name: Pack the engine (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: uv run python app/ci/pack_engine.py app/engine/dist/octapro-engine app/engine/dist/octapro-engine.zip
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
         with:
           node-version: 26
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
 
-      - name: Desktop app (Tauri)
+      - name: Desktop app (Tauri bundles)
+        if: runner.os != 'Windows'
         shell: bash
         working-directory: app/tauri
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'  # linuxdeploy needs no FUSE on the runner
         run: |
           npm ci
           npm run tauri build
 
-      - uses: actions/upload-artifact@v4
+      - name: Desktop app (Windows portable exe, engine embedded)
+        if: runner.os == 'Windows'
+        shell: bash
+        working-directory: app/tauri
+        env:
+          OCTAPRO_ENGINE_ZIP: ${{ github.workspace }}/app/engine/dist/octapro-engine.zip
+        run: |
+          npm ci
+          npm run tauri build -- --no-bundle --features embedded-engine
+
+      - name: Engine self-test (Windows, exe alone, twice)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'portable'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item app/target/release/octapro-tauri.exe $dir
+          $exe = Join-Path $dir 'octapro-tauri.exe'
+          $env:OCTAPRO_ENGINE_CACHE = Join-Path $env:RUNNER_TEMP 'engine-cache'
+          Remove-Item -Recurse -Force $env:OCTAPRO_ENGINE_CACHE -ErrorAction SilentlyContinue
+          Remove-Item Env:OCTAPRO_ENGINE -ErrorAction SilentlyContinue
+          foreach ($run in 1, 2) {
+            $report = Join-Path $env:RUNNER_TEMP "selftest-$run.json"
+            Remove-Item $report -ErrorAction SilentlyContinue
+            $env:OCTAPRO_SELFTEST_REPORT = $report
+            $p = Start-Process -FilePath $exe -ArgumentList '--engine-selftest' -PassThru
+            if (-not $p.WaitForExit(120000)) {
+              $p.Kill()
+              throw "self-test run $run timed out"
+            }
+            if (-not (Test-Path $report)) { throw "self-test run $run wrote no report" }
+            $text = Get-Content $report -Raw
+            Write-Host "run ${run}: exit $($p.ExitCode) $text"
+            $r = $text | ConvertFrom-Json
+            if ($p.ExitCode -ne 0 -or -not $r.ok) { throw "self-test run $run failed" }
+            if ($r.engine_source -ne 'embedded') { throw "run ${run}: engine_source $($r.engine_source)" }
+            $want = ($run -eq 1)
+            if ($r.extracted -ne $want) { throw "run ${run}: extracted $($r.extracted), want $want" }
+          }
+
+      - name: Engine self-test (Linux and macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          OCTAPRO_ENGINE="$PWD/app/engine/dist/octapro-engine/octapro-engine" \
+            app/target/release/octapro-tauri --engine-selftest 2>&1 | tee selftest.log
+          grep -q '"ok":true' selftest.log
+
+      - name: Collect release files
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in Linux) os=linux ;; macOS) os=macos ;; Windows) os=windows ;; esac
+          case "$RUNNER_ARCH" in X64) arch=x64 ;; ARM64) arch=arm64 ;; esac
+          uv run python app/ci/collect_release.py --build-dir app/target/release \
+            --os "$os" --arch "$arch" --out release-files
+          ls -l release-files
+
+      - name: Upload release files
+        uses: actions/upload-artifact@v7
         with:
           name: app-${{ matrix.os }}
-          path: app/target/release/bundle
+          path: release-files/*

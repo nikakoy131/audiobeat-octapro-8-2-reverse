@@ -1,14 +1,20 @@
+// GUI subsystem in release builds: no console window next to the app on Windows.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 //! Desktop shell: owns the engine process (via `engine-client`), forwards engine events to the
 //! web UI and exposes a few commands. Everything device-related stays in the engine; the web UI
 //! decides when to connect (auto-connect, retry, user disconnect).
 
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use engine_client::{default_engine_path, ClientConfig, EngineClient, Error, Event};
+use engine_client::unpack::cleanup_siblings;
+use engine_client::{ClientConfig, EngineClient, Error, Event};
 use serde_json::{json, Value};
 use tauri::{Emitter, Manager, RunEvent};
+
+mod engine_path;
+mod selftest;
 
 #[derive(Default)]
 struct Shell {
@@ -127,26 +133,15 @@ fn metrics_line(event: String, extra: Value) {
     }
 }
 
-fn engine_program(app: &tauri::AppHandle) -> PathBuf {
-    if std::env::var_os(engine_client::process::ENGINE_ENV).is_some() {
-        return default_engine_path();
-    }
-    let name = if cfg!(windows) {
-        "octapro-engine.exe"
-    } else {
-        "octapro-engine"
-    };
-    if let Ok(res) = app.path().resource_dir() {
-        let p = res.join("engine").join(name);
-        if p.exists() {
-            return p;
-        }
-    }
-    default_engine_path()
-}
-
 fn start_engine(app: tauri::AppHandle) {
-    let (client, rx) = match EngineClient::spawn(ClientConfig::new(engine_program(&app))) {
+    let (program, unpacked) = match engine_path::resolve_for_app(app.path().resource_dir().ok()) {
+        Ok((program, _source, unpacked)) => (program, unpacked),
+        Err(message) => {
+            let _ = app.emit("engine-event", json!({"kind": "fatal", "message": message}));
+            return;
+        }
+    };
+    let (client, rx) = match EngineClient::spawn(ClientConfig::new(program)) {
         Ok(v) => v,
         Err(e) => {
             let _ = app.emit(
@@ -156,6 +151,12 @@ fn start_engine(app: tauri::AppHandle) {
             return;
         }
     };
+    // Embedded builds: drop caches of older versions once this one runs.
+    if let Some(u) = &unpacked {
+        if let (Some(root), Some(key)) = (u.dir.parent(), u.dir.file_name()) {
+            cleanup_siblings(root, &key.to_string_lossy());
+        }
+    }
     *app.state::<Shell>().client.lock().unwrap() = Some(client.clone());
     let hello = client.hello();
     let _ = app.emit("engine-event", json!({"kind": "hello", "hello": hello}));
@@ -178,6 +179,9 @@ fn start_engine(app: tauri::AppHandle) {
 }
 
 fn main() {
+    if std::env::args().any(|a| a == "--engine-selftest") {
+        std::process::exit(selftest::run());
+    }
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Shell::default())

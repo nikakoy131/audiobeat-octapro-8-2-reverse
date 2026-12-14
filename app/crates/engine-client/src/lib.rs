@@ -8,6 +8,7 @@ pub mod coalesce;
 pub mod process;
 pub mod rpc;
 pub mod types;
+pub mod unpack;
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
