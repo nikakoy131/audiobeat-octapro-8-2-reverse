@@ -49,8 +49,9 @@ as unverified until the user confirms it.
 Single repo, default branch `master`; changes land through PRs, squash-merged via `gh api` REST
 only, with CI green: the test workflow (GitHub Actions, ubuntu + macOS, Python gate) and the
 build-only app workflow (ubuntu, macOS, Windows), whose macOS and Windows jobs only compile and
-package the app and do not run tests. A release is made only by pushing a `v*` tag,
-and tags MUST NOT be pushed unless the user asks. Default approval mode is full-auto; the agent
+package the app and do not run tests. A release is made only by pushing a tag: `v*`
+for the CLI wheel, `app-v*` for the desktop installers (pre-release when the tag has a `-`
+suffix). Tags MUST NOT be pushed unless the task is a release the user asked for. Default approval mode is full-auto; the agent
 MUST stop and ask when a spec cannot be implemented as written, after repeated real failures, on
 data-loss or security risk, or when the public-repo review (Principle I) is unsure.
 
@@ -80,4 +81,4 @@ semantic: MAJOR for removed or redefined principles, MINOR for added or material
 principles, PATCH for clarifications. Every PR review MUST check compliance with the principles;
 deviations MUST be justified in the PR description. Runtime guidance lives in `CLAUDE.md`.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-10 | **Last Amended**: 2026-12-11
+**Version**: 1.1.1 | **Ratified**: 2026-12-10 | **Last Amended**: 2026-12-14

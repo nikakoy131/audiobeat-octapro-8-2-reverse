@@ -114,6 +114,18 @@ engine cannot reach an amp until follow-up F-005 (a Windows `hid.dll` transport)
 workflow is checked locally with a pinned `actionlint` release (not vendored) and a text-level
 test (`tests/test_app_build_workflow.py`); its first real run is the first approved push.
 
+## Releases
+
+Pushing a tag `app-vX.Y.Z[-alpha.N]` runs `.github/workflows/app-release.yml`: it builds the engine
+and the Tauri app on Linux, macOS and Windows and publishes one GitHub Release with every installer
+(AppImage, deb, rpm, dmg, msi, NSIS exe) plus `SHA256SUMS.txt`. A tag with a `-` suffix is a
+pre-release. The CLI wheel keeps its own `vX.Y.Z` tag and `release.yml`. Running the workflow by
+hand (`workflow_dispatch`) builds and uploads workflow artifacts but never publishes.
+
+The binaries are unsigned (no Apple notarisation, no Windows code signing) and the app is alpha:
+tested against the emulated amp only. The installer file names carry the Tauri version from
+`tauri.conf.json`, not the tag suffix.
+
 ## Follow-ups (see plan.md)
 
 Windows HID transport (F-005), signing and notarisation, macOS USB/Bluetooth permission

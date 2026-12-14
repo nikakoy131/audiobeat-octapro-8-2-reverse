@@ -109,6 +109,7 @@ app/                   desktop app (features 001-003; see app/README.md and spec
                        fidelity.py, crop.py, delaymap.py, runsummary.py, routemap.py;
                        scenarios dialog-* and dialogs-fidelity)
 .github/workflows/app-build.yml   build-only matrix (ubuntu, macOS, Windows): engine + Tauri app
+.github/workflows/app-release.yml `app-v*` tag: same matrix, publishes one GitHub Release with installers
 ```
 
 Research scripts live in `scripts/` (not linted by CI): `uhid_shim.py` /
@@ -365,7 +366,7 @@ user only when unsure.
 
 | Folder | Role | Check before push | Slow suites (where they run) | CI | Deploys from main |
 |---|---|---|---|---|---|
-| `.` (single repo) | Reverse-engineering research + `octaproctl` Python CLI | `uv run ruff check src tests && uv run mypy src && uv run pytest`; for `app/` changes also `app/vm/check.sh` | VM end-to-end scenarios (`app/vm/run-all.sh`, Linux VM, screenshots) | yes (tests: ubuntu + macOS, py3.11/3.12; app build-only: ubuntu, macOS, Windows) | no; a pushed `v*` tag triggers release.yml (build + GitHub Release) |
+| `.` (single repo) | Reverse-engineering research + `octaproctl` Python CLI | `uv run ruff check src tests && uv run mypy src && uv run pytest`; for `app/` changes also `app/vm/check.sh` | VM end-to-end scenarios (`app/vm/run-all.sh`, Linux VM, screenshots) | yes (tests: ubuntu + macOS, py3.11/3.12; app build-only: ubuntu, macOS, Windows) | no; a pushed `v*` tag triggers release.yml (wheel), an `app-v*` tag app-release.yml (installers) |
 
 - Default branch: `master`. Feature branch name = spec folder name (`NNN-short-name`).
 - Deploy order: n/a (single repo). Exceptions: none.
@@ -379,7 +380,7 @@ user only when unsure.
   retry a job: `gh api -X POST repos/nikakoy131/audiobeat-octapro-8-2-reverse/actions/runs/<run_id>/rerun-failed-jobs`
   (the macOS job is a known flake); merge: `gh api -X PUT
   repos/nikakoy131/audiobeat-octapro-8-2-reverse/pulls/<n>/merge -f merge_method=squash -f sha=<head>`.
-- Release/versioning: manual; version comes from git tags (hatch-vcs). Do not tag unless asked.
+- Release/versioning: version comes from git tags (hatch-vcs). Tag only for a release task: `vX.Y.Z` = CLI wheel (release.yml), `app-vX.Y.Z[-alpha.N]` = desktop installers (app-release.yml; `-` suffix = pre-release).
 
 ### Limits
 
@@ -395,8 +396,10 @@ user only when unsure.
 ### Approval
 
 - Default mode: full-auto.
-- Owner rule (2026-12-11): pushes, PRs and merges ALWAYS need the owner's explicit approval; for
-  the desktop app they also need a VM end-to-end run with screenshots shown to the owner first.
+- Owner decision (2026-12-14): full-auto, no manual approvals for push, PR, merge and tag (this
+  replaces the 2026-12-11 rule). For the desktop app a VM end-to-end run on the emulator with
+  screenshots still comes before merge (constitution), recorded in the PR; the owner is told, not
+  asked. Tags are pushed only when the task is a release.
 - Always stop and ask: cannot be implemented as specified; repeated real failures; data loss or
   security risk; anything the public-repo review is unsure about.
 
