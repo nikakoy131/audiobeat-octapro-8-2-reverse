@@ -16,7 +16,7 @@ the app gate green). Phases 2-3 depend on Phase 1; Phase 4 can run after T008; P
 
 ## Phase 1: Python core (engine, transports, simulation)
 
-- [ ] T001 (frame) Pure reassembler and validation (FR-006). Tests first in
+- [x] T001 (frame) Pure reassembler and validation (FR-006). Tests first in
       `tests/test_ble_frame.py`: `expected_reply()` classifies every builder (READ_BLOCK and the
       CMD 0x04 queries at `0x00b0` = read, all others incl. session open = write); chunking at
       MTU 23/185/247 for a channel block, master block and a firmware reply; ACK frames
