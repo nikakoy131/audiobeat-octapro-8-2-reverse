@@ -300,6 +300,8 @@ export function reduce(s: MixerState, a: Action): MixerState {
         ...s, connection: a.state, reconnecting: a.state === "connected" ? null : s.reconnecting,
         conn_error: a.state === "connected" ? null : s.conn_error,
         conn_quiet: a.state === "connected" ? false : s.conn_quiet,
+        usb_devices: a.state === "connected" && a.device_count !== undefined && !isBluetooth(s.transport)
+          ? { count: a.device_count, missing: false } : s.usb_devices,
         // values read before a drop are not current any more: marked unloaded until re-read
         loaded: (a.state === "connected" && s.connection !== "connected")
           || (a.state === "disconnected" && s.connection === "connected") ? ALL_LOADED(false) : s.loaded,

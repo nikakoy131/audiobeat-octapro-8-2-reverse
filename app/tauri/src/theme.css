@@ -24,6 +24,8 @@ html, body { margin: 0; width: 1200px; height: 700px; overflow: hidden; backgrou
 .pill { border-radius: 11px; background: #002a52; line-height: 19px; }
 [data-layout=connect].connected { background: var(--on); border-color: #44a78e; }
 [data-layout=connect].disconnected { background: var(--off); border-color: #a2403c; }
+[data-layout=connect].connecting { background: #8a6a12; border-color: #b08a2a; }
+[data-layout=connect].disabled { opacity: 0.6; cursor: default; }
 .dd { position: absolute; background: #07244b; border: 1px solid #0f0d0e; border-radius: 2px; color: #fff; z-index: 3; outline: none; }
 .dd:hover:not(.disabled) { background: #363636; border-color: #00a3f7; }
 .dd.open { z-index: 30; }

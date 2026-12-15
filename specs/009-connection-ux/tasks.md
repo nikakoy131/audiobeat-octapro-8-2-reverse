@@ -128,7 +128,7 @@ Phase 4 needs 1-3; Phase 5 needs 4; Phase 6 last. Every task leaves all gates gr
       Enter on a disabled item does nothing; `onOpen` fires once per open; list min width
       applied; existing 004 keyboard tests still pass. Files: `app/tauri/src/views/dropdown.ts`,
       `app/tauri/src/theme.css` (`.dd-item.disabled`).
-- [ ] T011 (top bar) Button, status and combo rendering and picks (FR-001..FR-005, FR-008,
+- [x] T011 (top bar) Button, status and combo rendering and picks (FR-001..FR-005, FR-008,
       FR-009). Tests first in `app/tauri/tests/topbar.test.ts` (replace the 007 `Disconnect`
       and `USB1` expectations): labels/classes/titles per state, disabled when blocked; status
       `title` = full sentence; combo head and items per `deviceMenu`, disabled while

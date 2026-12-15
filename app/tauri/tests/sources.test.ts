@@ -28,11 +28,12 @@ describe("source and device selectors", () => {
     m.store.dispatch({ type: "knob", volume_db: -3, source_name: "usb_audio" });
     expect(val(m, "lo_select")).toBe("USB");
   });
-  it("the device pick sets the index used for the next connect, also while disconnected", () => {
+  it("the device pick connects to that device, also while disconnected (feature 009)", () => {
     const m = mount(mountTopbar);
-    m.store.dispatch({ type: "connection", state: "disconnected", device_count: 2 });
+    m.store.dispatch({ type: "usb_devices", count: 2, missing: false });
     pick(m, "device", 1);
-    expect(m.store.state.device_index).toBe(1);
+    expect(m.picked).toEqual(["usb:1"]);
+    m.store.dispatch({ type: "set_device", index: 1 });
     expect(val(m, "device")).toBe("USB2");
   });
   it("source drop-downs are disabled while disconnected", () => {

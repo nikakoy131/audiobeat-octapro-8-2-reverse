@@ -1,6 +1,7 @@
 // Mounts the views on a fresh root with a real Store, for the DOM tests.
 import { Store } from "../src/store";
 import type { Action } from "../src/store";
+import type { ButtonAction } from "../src/connui";
 import type { ConnApi, Ctx, View } from "../src/views/ctx";
 import { apply, loaded } from "./helpers";
 
@@ -8,7 +9,9 @@ export interface Mounted {
   root: HTMLElement;
   store: Store;
   sent: Action[];
-  toggled: number;
+  actions: ButtonAction[];
+  picked: string[];
+  usbRefreshes: number;
 }
 
 export function mount(...makers: Array<(ctx: Ctx) => View>): Mounted {
@@ -19,14 +22,16 @@ export function mountApi(api: ConnApi | undefined, ...makers: Array<(ctx: Ctx) =
   document.body.innerHTML = "";
   const root = document.createElement("div");
   document.body.appendChild(root);
-  const m: Mounted = { root, store: new Store(), sent: [], toggled: 0 };
+  const m: Mounted = { root, store: new Store(), sent: [], actions: [], picked: [], usbRefreshes: 0 };
   const ctx: Ctx = {
     root,
     dispatch: (a) => {
       m.sent.push(a);
       m.store.dispatch(a);
     },
-    toggleConnection: () => { m.toggled++; },
+    connAction: (a) => { m.actions.push(a); },
+    pickDevice: (v) => { m.picked.push(v); },
+    refreshUsb: () => { m.usbRefreshes++; },
     api,
   };
   const views = makers.map((f) => f(ctx));

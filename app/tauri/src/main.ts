@@ -2,6 +2,8 @@
 // connection manager to the shell, and (when asked) writes metrics and the layout dump.
 import "./theme.css";
 import { Connection } from "./connection";
+import { startPolicy } from "./connui";
+import { isBluetooth } from "./link";
 import { appConfig, call, cancelTags, layoutDump, onEvent, writeCoalesced, writeDropUser, writeFlush, writeResume } from "./engine";
 import type { AppConfig } from "./engine";
 import { el } from "./dom";
@@ -42,16 +44,43 @@ async function start(): Promise<void> {
   const store = new Store();
   // the shell starts the engine on a thread: wait for it before reading the saved settings
   let cfg: AppConfig = { transport: "usb" };
+  let usbKindName = "usb"; // transport name for USB connections (`hid` / `fake` under the VM)
   const conn = new Connection({
     call: (m, p, tag) => call(m, p, tag), cancel: cancelTags, resume: writeResume, dropUser: writeDropUser,
     dispatch: store.dispatch, getState: () => store.state, transport: () => cfg.transport,
+    usbKind: () => usbKindName,
   });
+  const kind = (tick: "usb" | "ble"): string => (tick === "ble" ? (cfg.ble_kind ?? (cfg.transport === "ble-sim" ? "ble-sim" : "ble")) : usbKindName);
+  const settle = async (transport: string, extra: Record<string, unknown> = {}): Promise<void> => {
+    await call("settings.set", { transport, ...extra }).catch(() => undefined);
+  };
+  const pickDevice = async (value: string): Promise<void> => {
+    const s = store.state;
+    try {
+      if (value.startsWith("usb:")) {
+        const k = Number(value.slice(4)) || 0;
+        if (s.connection === "connected" && !isBluetooth(s.transport) && s.device_index === k) return;
+        await conn.connectTo({ transport: kind("usb"), device_index: k });
+        cfg = { ...cfg, transport: kind("usb") };
+        await settle("usb");
+      } else if (value === "ble:saved" && s.ble_device) {
+        if (s.connection === "connected" && isBluetooth(s.transport)) return;
+        const t = kind("ble");
+        await conn.connectTo({ transport: t, address: s.ble_device.address });
+        cfg = { ...cfg, transport: t };
+        await settle("ble");
+      }
+    } catch {
+      /* the manager recorded the error and its status text */
+    }
+  };
   const writer = new Writer(
     { call: (m, p) => call(m, p), coalesced: writeCoalesced, flush: writeFlush, reload: (withMaster) => conn.reload(withMaster), pickSave, pickOpen },
     store.dispatch, (text) => store.dispatch({ type: "status", text }), { getState: () => store.state },
   );
   const ctx: Ctx = {
-    dispatch: store.dispatch, toggleConnection: () => void conn.userToggle(), root,
+    dispatch: store.dispatch, connAction: (a) => void conn.userAction(a), root,
+    pickDevice: (v) => void pickDevice(v), refreshUsb: () => void conn.refreshUsb(),
     api: {
       call: (m, p) => call(m, p ?? {}),
       connectTo: async (t) => {
@@ -71,7 +100,7 @@ async function start(): Promise<void> {
           ta.remove();
         }
       },
-      kind: (tick) => (tick === "ble" ? (cfg.transport === "ble-sim" ? "ble-sim" : "ble") : (cfg.transport === "ble" || cfg.transport === "ble-sim" ? "usb" : cfg.transport)),
+      kind,
     },
   };
   // the matrix replaces the EQ graph, table, sliders and filter panels while the Route view shows
@@ -114,6 +143,8 @@ async function start(): Promise<void> {
     void writer.handle(a, before, after);
     // a channel selected before its bulk read arrived is read at once
     if (a.type === "select_ch") void conn.ensureLoaded(a.ch);
+    // the USB list changes when an amp is unplugged or replugged: ask again after a disconnect
+    if (before.connection === "connected" && after.connection === "disconnected") void conn.refreshUsb();
   });
   await onEvent((e) => void conn.onEvent(e));
   // The shell starts the engine on a thread: ask until it answers, then check the API version.
@@ -123,12 +154,16 @@ async function start(): Promise<void> {
       await conn.onEvent({ kind: "hello", hello });
       cfg = await appConfig().catch(() => cfg);
       if (cfg.version) store.dispatch({ type: "app_info", app_version: cfg.version });
+      usbKindName = isBluetooth(cfg.transport) ? "usb" : cfg.transport;
+      store.dispatch({ type: "transport", name: cfg.transport });
+      if (cfg.ble?.address) store.dispatch({ type: "ble_device", device: { name: cfg.ble.name, address: cfg.ble.address } });
       break;
     } catch {
       await new Promise((r) => setTimeout(r, 300));
     }
   }
-  await conn.attempt();
+  if (!isBluetooth(cfg.transport)) void conn.refreshUsb();
+  await conn.start(startPolicy(cfg.transport_source, cfg.transport, cfg.ble?.address ?? null));
 }
 
 void start();
