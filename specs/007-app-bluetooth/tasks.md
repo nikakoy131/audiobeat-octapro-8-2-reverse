@@ -129,13 +129,13 @@ the app gate green). Phases 2-3 depend on Phase 1; Phase 4 can run after T008; P
 
 ## Phase 2: Rust client and shell
 
-- [ ] T011 (coalescer) `app/crates/engine-client/src/coalesce.rs` in-flight-aware (FR-012,
+- [x] T011 (coalescer) `app/crates/engine-client/src/coalesce.rs` in-flight-aware (FR-012,
       FR-014). Tests first (unit tests in the file, explicit `Instant`s): one in flight per key;
       latest held value sent on reply, not sooner than 33 ms after the last send; retry twice on
       TIMEOUT/TRANSPORT_ERROR then failed; newer value replaces a retry; non-retryable fail at
       once; `on_lost` moves in-flight + held to waiting; `resume` sends each waiting key once;
       `expire` after 60 s -> dropped; `drop_all`; `pending_count` in every case.
-- [ ] T012 (client) `app/crates/engine-client/src/lib.rs`, `types.rs`, `bin/fake_engine.rs`:
+- [x] T012 (client) `app/crates/engine-client/src/lib.rs`, `types.rs`, `bin/fake_engine.rs`:
       reply-driven coalesced writes, `WriteState` events (`Event::WriteState {key, state,
       pending_count, error}`), `Event::Link`, method timeout classes (FR-015), `cancel(ids)`,
       `write_resume`, `write_drop`, typed `link.stats`; `fake_engine` gets `--latency-ms` and
@@ -145,7 +145,7 @@ the app gate green). Phases 2-3 depend on Phase 1; Phase 4 can run after T008; P
       at 6 s latency does not time out, nor one queued 90 s behind writes; an engine that goes
       silent is detected by the 30 s silence watchdog (shortened via config in the test) while a
       slow but chatty engine never trips it; write-state sequence pending -> applied.
-- [ ] T013 (shell) `app/tauri/src-tauri/src/main.rs`: async commands via `spawn_blocking`
+- [x] T013 (shell) `app/tauri/src-tauri/src/main.rs`: async commands via `spawn_blocking`
       (FR-016) for `engine_call`, `write_flush`; new `write_resume`, `write_drop_user`; forward
       `write-state` and `link` events as `engine-event` kinds; no `drop_pending` on loss;
       `app_config` = `settings.get` + `OCTAPRO_TRANSPORT` override. `selftest.rs`: report gains
@@ -154,14 +154,14 @@ the app gate green). Phases 2-3 depend on Phase 1; Phase 4 can run after T008; P
       first: Rust unit tests for the report shape and the checks; a test that no command used by
       the UI is a synchronous fn that calls the engine (source-level check in
       `tests/test_tauri_capabilities.py` or a Rust test listing the handlers).
-- [ ] T014 (macOS plist) `app/tauri/src-tauri/Info.plist` with `NSBluetoothAlwaysUsageDescription`
+- [x] T014 (macOS plist) `app/tauri/src-tauri/Info.plist` with `NSBluetoothAlwaysUsageDescription`
       (FR-025). Test first: new `tests/test_macos_plist.py` (file parses with `plistlib`, key
       present, non-empty, no other privacy keys, no entitlements file referenced in
       `tauri.conf.json`).
 
 ## Phase 3: web UI
 
-- [ ] T015 (layout) `app/shared/layout.json` (FR-023): `link`, `opt_item_7`, `opt_menu` h 154,
+- [x] T015 (layout) `app/shared/layout.json` (FR-023): `link`, `opt_item_7`, `opt_menu` h 154,
       `dlg_connection` + `dlg_connection_title`, `dlg_connection_close`, `conn_usb`, `conn_ble`,
       `conn_scan`, `conn_row_1..6`, `conn_connect`, `conn_disconnect`, `conn_forget`,
       `conn_copy_log`, `conn_msg`;
@@ -170,11 +170,11 @@ the app gate green). Phases 2-3 depend on Phase 1; Phase 4 can run after T008; P
       `dlg_connection`. Tests first: `tests/test_layout_json.py` (schema, no overlap of `link`
       with other top-bar elements, dialog inside the window, contrast >= 4.5:1 for the four
       indicator colour pairs against `window_bg` / the pill), `app/tauri/tests/layout.test.ts`.
-- [ ] T016 (link formatter) `app/tauri/src/link.ts` `linkView()` (contracts/link-ui.md). Tests
+- [x] T016 (link formatter) `app/tauri/src/link.ts` `linkView()` (contracts/link-ui.md). Tests
       first in `app/tauri/tests/link.test.ts`: every row of the state table, ms/s formatting
       (999 ms, 1.0 s, 12 s), singular/plural pending, USB hidden at good and shown at slow,
       `(simulated)`, engine-stuck watchdog after 5 s without `event.link`, bars per level.
-- [ ] T017 (store + writer) `app/tauri/src/store.ts`, `writer.ts`, `types.ts`, `engine.ts`
+- [x] T017 (store + writer) `app/tauri/src/store.ts`, `writer.ts`, `types.ts`, `engine.ts`
       (FR-017, FR-018, FR-019 store part). Tests first in `app/tauri/tests/store.test.ts` and
       `writer.test.ts`: every absolute write has its key (table over all actions), operations
       stay direct; `write_state` updates `pending`; `failed` triggers exactly one rollback read
@@ -183,21 +183,21 @@ the app gate green). Phases 2-3 depend on Phase 1; Phase 4 can run after T008; P
       edits on one channel gives one verify read, a mismatch replaces the value and sets "Amp
       shows ...", a field edited again meanwhile keeps its value; edits on unloaded channels are ignored;
       loaded states keep waiting values (overlay); `dropped` count message.
-- [ ] T018 (connection) `app/tauri/src/connection.ts` (FR-019, FR-020). Tests first in
+- [x] T018 (connection) `app/tauri/src/connection.ts` (FR-019, FR-020). Tests first in
       `app/tauri/tests/connection.test.ts` with fake timers: master then channels 1..10 with
       `priority: "bulk"`, each dispatched on arrival, "Reading channels n/10"; selecting an
       unloaded channel reads it with normal priority; loss during the read cancels the rest
       (`requests.cancel`); BLE backoff 1/2/4/8/15/15 s, USB 2 s; attempt number shown; user
       disconnect: no retry and `write_drop_user`; `write_resume` only after the reads finished;
       transport from settings.
-- [ ] T019 (indicator view) `app/tauri/src/views/link-status.ts`, `views/topbar.ts` (mount,
+- [x] T019 (indicator view) `app/tauri/src/views/link-status.ts`, `views/topbar.ts` (mount,
       `BT` device label), pending/failed classes on the mapped controls (strips, main strip, EQ
       table/sliders/graph point, xover panels, delay boxes, route cells), `theme.css`,
       `layout-dump.ts` (link text/level, pending keys). Tests first:
       `app/tauri/tests/link-status.test.ts` (happy-dom: text, class per level, hidden/visible,
       click opens the dialog), `topbar.test.ts`, `strips.test.ts` (pending class after 300 ms,
       removed on applied, failed for 2 s), `dialog-dump.test.ts`.
-- [ ] T020 (connection dialog) `app/tauri/src/views/dialogs/connection.ts`, `option-menu.ts`
+- [x] T020 (connection dialog) `app/tauri/src/views/dialogs/connection.ts`, `option-menu.ts`
       (item 7), `host.ts` (kind `connection`), store dialog state. Tests first in new
       `app/tauri/tests/connection-dialog.test.ts` and `option-menu.test.ts`: transport ticks,
       Scan busy state, rows sorted with `last used`, tooltip shows only the last 2 octets,
@@ -207,7 +207,7 @@ the app gate green). Phases 2-3 depend on Phase 1; Phase 4 can run after T008; P
 
 ## Phase 4: build and platforms
 
-- [ ] T021 (freeze) `app/engine/octapro-engine.spec` (FR-024): remove `bleak` from `excludes`;
+- [x] T021 (freeze) `app/engine/octapro-engine.spec` (FR-024): remove `bleak` from `excludes`;
       hidden imports `octapro.transport.ble`, `ble_frame`, `linksim`; per platform
       `collect_submodules("bleak.backends.bluezdbus"|"corebluetooth"|"winrt")` and on Windows
       `collect_submodules("winrt")` + `collect_dynamic_libs("winrt")`.
@@ -217,7 +217,7 @@ the app gate green). Phases 2-3 depend on Phase 1; Phase 4 can run after T008; P
       installed before PyInstaller; self-test step unchanged). Local check: freeze on Linux and
       run the frozen engine's `engine.hello` -> `ble.available: true, backend: bluezdbus`
       (record the engine size before/after in research.md).
-- [ ] T022 (docs) FR-027: `app/README.md` (Bluetooth section: how to connect, per-OS notes
+- [x] T022 (docs) FR-027: `app/README.md` (Bluetooth section: how to connect, per-OS notes
       Linux BlueZ / macOS prompt and where to allow / Windows privacy setting, Windows users can
       connect over Bluetooth, link indicator meaning, simulation switches, unverified list),
       `README.md` "Transports", `CLAUDE.md` (layout lines for the new modules, engine API 2),

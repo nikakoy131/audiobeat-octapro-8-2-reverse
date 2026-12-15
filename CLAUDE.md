@@ -103,13 +103,14 @@ tests/
 app/ci/                release helpers: collect_release.py (platform-tagged file names), pack_engine.py
                        (deterministic engine zip embedded in the Windows exe)
 app/                   desktop app (features 001-003; see app/README.md and specs/): engine/
-                       (PyInstaller spec, smoke client), crates/engine-client (JSON-RPC client,
-                       keyed write coalescing), tauri/ (web UI + Rust shell:
-                       src/{store,writer,connection,format,scales,layout}.ts, src/views/*.ts =
+                       (PyInstaller spec incl. bleak, smoke client), crates/engine-client (JSON-RPC client,
+                       reply-driven keyed write coalescing, engine api 2), tauri/ (web UI + Rust shell:
+                       src/{store,writer,connection,link,format,scales,layout}.ts (link.ts = indicator formatter), src/views/*.ts =
                        one file per window region, tests/ with vitest + happy-dom;
                        views/dialogs/ = host.ts (one modal at a time), modal.ts (shared frame),
                        menu.ts (Option/Language menus) + one file per dialog (presets, bridge,
-                       option-menu, sensitivity, noise-gate, versions, eq-reset);
+                       option-menu, sensitivity, noise-gate, versions, eq-reset, connection);
+                       views/link-status.ts (indicator), views/pending.ts (pending/failed marks);
                        views/route-matrix.ts, route.ts, files.ts (system file dialogs)),
                        shared/ (layout.json v3 geometry and colours, golden/), vm/ (QEMU
                        harness: scenarios mixer-*, geom.py, packetcheck.py, expected_values.py,
