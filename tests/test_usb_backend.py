@@ -83,3 +83,19 @@ def test_hello_reports_the_usb_backend(monkeypatch):
 
     core = methods.EngineCore(rpc.MessageWriter(io.StringIO()), threaded=False)
     assert core.call("engine.hello", {})["usb"]["backend"] == "libusb-package"
+
+
+def test_connect_failure_detail_goes_to_the_link_log_once(monkeypatch):
+    import io
+
+    core = methods.EngineCore(rpc.MessageWriter(io.StringIO()), threaded=False)
+
+    def boom(kind, index, address):
+        raise DeviceNotFound("No device found with VID=0x8888 PID=0x1234.")
+
+    monkeypatch.setattr(core, "_make_transport", boom)
+    for _ in range(3):
+        with pytest.raises(DeviceNotFound):
+            core.connect({"transport": "usb"})
+    lines = [x for x in core.link_log.lines() if "connect failed" in x]
+    assert len(lines) == 1 and "VID=0x8888" in lines[0] and "DeviceNotFound" in lines[0]

@@ -226,6 +226,7 @@ class EngineCore:
         self._last_level: str | None = None
         self._last_link_emit = -1e9
         self.link_log = LinkLog()
+        self._last_connect_failure = ""
         self.conn_events = ConnectionEvents(self.link_log.add)
         self._sim_amp: Any = None  # ble-sim amp state: survives reconnects like a real amp
         self.sched = Scheduler()
@@ -494,6 +495,14 @@ class EngineCore:
             transport = LatencyTransport(transport, sim, self._clock)
         return transport
 
+    def _log_connect_failure(self, kind: str, exc: Exception) -> None:
+        """Full detail for the dialog's Copy log (the status box only has room for a few words);
+        the 2 s retry loop repeats the same failure, so only a changed message is logged."""
+        line = f"connect failed ({kind}): {type(exc).__name__}: {exc}"
+        if line != self._last_connect_failure:
+            self._last_connect_failure = line
+            self.link_log.add(line)
+
     def connect(self, params: Params) -> Params:
         kind = params.get("transport")
         if not isinstance(kind, str):
@@ -521,6 +530,7 @@ class EngineCore:
         except Exception as exc:
             with self._lock:
                 self._state = "disconnected"
+            self._log_connect_failure(kind, exc)
             self.conn_events.attempt_failed(type(exc).__name__)
             self._emit_connection("disconnected", reason=type(exc).__name__)
             raise
