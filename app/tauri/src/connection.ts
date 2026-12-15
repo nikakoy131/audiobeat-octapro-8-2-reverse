@@ -1,6 +1,8 @@
 // Connection manager (research.md C7, feature 007 R5/R6): auto-connect, retry with a per-transport
 // backoff unless the user disconnected, progressive read after every connect (master, then the ten
 // channels with bulk priority, each shown on arrival), replay of waiting writes after the reads.
+import { CODE, errorInfo, isFinal, statusFor } from "./connui";
+import type { ButtonAction, StartPolicy } from "./connui";
 import { isBluetooth } from "./link";
 import type { EngineEvent } from "./engine";
 import type { Action } from "./store";
@@ -21,6 +23,8 @@ export interface ConnectionDeps {
   dispatch: (a: Action) => void;
   getState: () => MixerState;
   transport: () => string;
+  /** transport name to use for a USB connection list / connect (`usb`, `hid`, `fake`) */
+  usbKind?: () => string;
   now?: () => number;
   retryMs?: number;
 }
@@ -28,25 +32,17 @@ export interface ConnectionDeps {
 export interface ConnectTarget {
   transport: string;
   address?: string;
+  device_index?: number;
 }
 
-/** The status box is 96 px wide (about 16 characters at 11 px). */
-export const STATUS_MAX_CHARS = 16;
+/** Raised inside `open` when the user stopped while `device.connect` was in flight. */
+class Stopped extends Error {}
 
-/** Short UI text of an engine error; the full detail is in the link log (Connection > Copy log). */
+/** Short UI text of an engine error (contracts/connection-ux.md section 3); never raw text. */
 export function statusText(e: unknown): string {
-  const raw = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : String(e);
-  const code = e && typeof e === "object" ? (e as { code?: unknown }).code : undefined;
-  if (code === -32001 || raw.includes("NOT_CONNECTED")) return "Link lost";
-  if (code === -32002 || raw.includes("DEVICE_NOT_FOUND")) return "No amp found";
-  if (code === -32003 || raw.includes("TIMEOUT")) return "No reply";
-  if (code === -32014 || raw.includes("USB_LIBRARY_MISSING")) return "No USB library";
-  if (/^[A-Z0-9_]+$/.test(raw.trim())) return "Connection error";
-  const text = raw.trim();
-  return text.length <= STATUS_MAX_CHARS ? text : `${text.slice(0, STATUS_MAX_CHARS - 1)}\u2026`;
+  const i = errorInfo(e);
+  return statusFor(i.code, i.reason);
 }
-
-const errMsg = statusText;
 
 export class Connection {
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -57,6 +53,8 @@ export class Connection {
   private readGen = 0;
   private override: ConnectTarget | null = null;
   private afterLoss = false; // the first retry of a lost link goes out at once (FR-029)
+  private maxAttempts: number | null = null; // start-up limit; null = keep trying
+  private cancelPending = false; // stop() while a connect is in flight
 
   constructor(private readonly d: ConnectionDeps) {}
 
@@ -99,21 +97,45 @@ export class Connection {
   }
 
   /** Connect and read; throws on failure. `target` overrides the configured transport/device. */
-  private async open(target?: ConnectTarget): Promise<void> {
+  private async open(target?: ConnectTarget, quiet = false): Promise<void> {
     const s = this.d.getState();
     const t = target ?? this.override ?? { transport: this.d.transport() };
+    this.cancelPending = false;
     this.d.dispatch({ type: "transport", name: t.transport });
-    this.d.dispatch({ type: "connection", state: "connecting" });
-    const params: Record<string, unknown> = { transport: t.transport, device_index: s.device_index };
-    if (t.address) params.address = t.address;
+    this.d.dispatch({ type: "conn_quiet", quiet });
+    if (!quiet) this.d.dispatch({ type: "connection", state: "connecting" });
+    const params: Record<string, unknown> = { transport: t.transport, device_index: t.device_index ?? s.device_index };
+    const address = t.address ?? (isBluetooth(t.transport) ? s.ble_device?.address : undefined);
+    if (address) params.address = address;
     const r = (await this.d.call("device.connect", params)) as {
       firmware: string | null; device_count: number | null;
     };
+    if (this.cancelPending) {
+      // the user stopped while this was in flight: undo it, stay idle
+      this.cancelPending = false;
+      await this.d.call("device.disconnect", {}).catch(() => undefined);
+      this.d.dispatch({ type: "conn_quiet", quiet: false });
+      this.d.dispatch({ type: "connection", state: "disconnected" });
+      throw new Stopped();
+    }
     this.d.dispatch({ type: "connection", state: "connected", firmware: r.firmware, device_count: r.device_count ?? 1 });
+    if (!isBluetooth(t.transport)) this.d.dispatch({ type: "usb_devices", count: r.device_count ?? 1, missing: false });
     this.d.dispatch({ type: "link_seen", at: this.now() });
     this.d.dispatch({ type: "status", text: "" });
     await this.d.call("events.subscribe", { topics: ["knob", "connection", "progress", "link"] });
     await this.readAll();
+  }
+
+  /** Record a failed connect or scan: error state, log line and the short status text. */
+  private fail(e: unknown, kind: string): ReturnType<typeof errorInfo> {
+    const i = errorInfo(e);
+    this.d.dispatch({ type: "conn_error", error: { code: i.code, name: i.name, reason: i.reason, detail: i.detail, at: this.now() } });
+    this.d.dispatch({ type: "conn_log", line: { at: this.now(), kind, name: i.name, detail: i.detail } });
+    if (i.code === CODE.DEVICE_NOT_FOUND && !isBluetooth(kind)) this.d.dispatch({ type: "usb_devices", count: 0, missing: false });
+    if (i.code === CODE.USB_LIBRARY_MISSING) this.d.dispatch({ type: "usb_devices", count: null, missing: true });
+    const text = statusFor(i.code, i.reason);
+    if (text) this.d.dispatch({ type: "status", text });
+    return i;
   }
 
   /** Master, then channels 1..10 (bulk, queued at once, each shown on arrival). */
@@ -180,20 +202,44 @@ export class Connection {
       })));
   }
 
+  /** Apply a start-up policy (contracts/connection-ux.md section 5) and connect when it says so. */
+  async start(p: StartPolicy): Promise<void> {
+    this.maxAttempts = p.maxAttempts;
+    if (p.auto) await this.attempt();
+  }
+
+  /** Bluetooth selected but no saved amp: the top button should open the scan view instead. */
+  needsScan(): boolean {
+    const s = this.d.getState();
+    return isBluetooth(this.activeTransport()) && !(this.override?.address ?? s.ble_device?.address);
+  }
+
   async attempt(): Promise<void> {
     const s = this.d.getState();
     if (this.busy || this.blocked || s.connection !== "disconnected" || s.user_disconnected) return;
     this.busy = true;
     this.cancelTimer();
+    const kind = this.activeTransport();
+    // an earlier "no amp" over USB keeps the search quiet: the button stays `Connect`
+    const quiet = !isBluetooth(kind) && s.conn_error?.code === CODE.DEVICE_NOT_FOUND;
     try {
-      await this.open();
+      await this.open(undefined, quiet);
       // the link dropped while the reads were running and nothing rejected: try again
       const after = this.d.getState();
       if (after.connection === "disconnected" && !after.user_disconnected) this.schedule();
     } catch (e) {
+      if (e instanceof Stopped) return;
+      this.d.dispatch({ type: "conn_quiet", quiet: false });
       this.d.dispatch({ type: "connection", state: "disconnected" });
-      this.d.dispatch({ type: "status", text: errMsg(e) });
-      this.schedule();
+      if (this.d.getState().user_disconnected) return;
+      const i = this.fail(e, kind);
+      const failed = this.attempts + 1;
+      if (isFinal(i.code) || (this.maxAttempts !== null && failed >= this.maxAttempts)) {
+        this.attempts = 0;
+        this.d.dispatch({ type: "reconnecting", attempt: null });
+      } else {
+        this.schedule();
+      }
     } finally {
       this.busy = false;
     }
@@ -211,10 +257,14 @@ export class Connection {
       this.override = target;
       this.attempts = 0;
       this.afterLoss = false;
+      this.maxAttempts = 0;
+      if (target.device_index !== undefined) this.d.dispatch({ type: "set_device", index: target.device_index });
       this.d.dispatch({ type: "reconnecting", attempt: null });
       await this.open(target);
     } catch (e) {
+      this.d.dispatch({ type: "conn_quiet", quiet: false });
       this.d.dispatch({ type: "connection", state: "disconnected" });
+      if (!(e instanceof Stopped)) this.fail(e, target.transport);
       throw e;
     } finally {
       this.busy = false;
@@ -232,18 +282,52 @@ export class Connection {
     }
     this.d.dispatch({ type: "reconnecting", attempt: null });
     this.d.dispatch({ type: "user_disconnect" });
+    this.d.dispatch({ type: "status", text: "Disconnected" });
     await this.d.dropUser();
+  }
+
+  /** The top button's `stop`: no more retries; an in-flight connect is undone when it answers. */
+  async stop(): Promise<void> {
+    this.cancelTimer();
+    if (this.busy) this.cancelPending = true;
+    await this.cancelReads();
+    this.attempts = 0;
+    this.d.dispatch({ type: "conn_quiet", quiet: false });
+    this.d.dispatch({ type: "reconnecting", attempt: null });
+    this.d.dispatch({ type: "user_disconnect" });
+    this.d.dispatch({ type: "status", text: "Stopped" });
+  }
+
+  /** What the top button's click does (`connectButton(s).action`). */
+  async userAction(action: ButtonAction): Promise<void> {
+    if (action === "disconnect") await this.userDisconnect();
+    else if (action === "stop") await this.stop();
+    else if (action === "connect") {
+      const s = this.d.getState();
+      if (s.connection === "connected") return;
+      this.d.dispatch({ type: "user_connect" });
+      if (this.needsScan()) return;
+      this.attempts = 0;
+      this.afterLoss = false;
+      this.maxAttempts = isBluetooth(this.activeTransport()) ? 3 : null;
+      await this.attempt();
+    }
   }
 
   async userToggle(): Promise<void> {
     const s = this.d.getState();
-    if (s.connection === "connected") {
-      await this.userDisconnect();
-    } else if (s.connection === "disconnected") {
-      this.d.dispatch({ type: "user_connect" });
-      this.attempts = 0;
-      this.afterLoss = false;
-      await this.attempt();
+    if (s.connection === "connected") await this.userAction("disconnect");
+    else if (s.connection === "disconnected") await this.userAction("connect");
+  }
+
+  /** Ask the engine how many USB amplifiers are plugged in (never connects). */
+  async refreshUsb(): Promise<void> {
+    try {
+      const r = (await this.d.call("device.list", { transport: this.d.usbKind?.() ?? "usb" })) as { count?: number };
+      this.d.dispatch({ type: "usb_devices", count: typeof r.count === "number" ? r.count : null, missing: false });
+    } catch (e) {
+      const code = errorInfo(e).code;
+      this.d.dispatch({ type: "usb_devices", count: null, missing: code === CODE.USB_LIBRARY_MISSING });
     }
   }
 
@@ -251,6 +335,7 @@ export class Connection {
     await this.cancelReads();
     this.d.dispatch({ type: "connection", state: "disconnected" });
     if (this.d.getState().user_disconnected) return;
+    this.maxAttempts = null; // a lost link retries without limit (FR-029)
     if (!this.timer && !this.busy) {
       this.attempts = 0;
       this.afterLoss = true;
@@ -258,13 +343,20 @@ export class Connection {
     this.schedule();
   }
 
+  private engineLog(name: string, detail: string): void {
+    this.d.dispatch({ type: "conn_log", line: { at: this.now(), kind: "engine", name, detail } });
+    this.d.dispatch({ type: "status", text: "Engine error" });
+  }
+
   async onEvent(e: EngineEvent): Promise<void> {
     switch (e.kind) {
       case "hello":
         this.d.dispatch({ type: "engine_info", engine_version: e.hello.engine_version });
+        this.d.dispatch({ type: "platform", name: e.hello.platform ?? null });
         if (e.hello.api_version !== 2) {
           this.blocked = true;
-          this.d.dispatch({ type: "status", text: `engine API mismatch (${e.hello.api_version})` });
+          this.d.dispatch({ type: "conn_blocked", blocked: true });
+          this.d.dispatch({ type: "status", text: "Engine mismatch" });
         }
         break;
       case "connection":
@@ -280,6 +372,7 @@ export class Connection {
         this.d.dispatch({ type: "knob", volume_db: e.knob.volume_db, source_name: e.knob.source_name });
         break;
       case "engine_exited":
+        if (!e.restarting) this.d.dispatch({ type: "status", text: "Engine stopped" });
         await this.lost();
         break;
       case "restarted":
@@ -288,10 +381,10 @@ export class Connection {
         await this.attempt();
         break;
       case "fatal":
-        this.d.dispatch({ type: "status", text: e.message });
+        this.engineLog("fatal", e.message);
         break;
       case "log":
-        if (e.level === "error") this.d.dispatch({ type: "status", text: e.message });
+        if (e.level === "error") this.engineLog("error", e.message);
         break;
       case "other":
         if (e.method === "event.progress") {

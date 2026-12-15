@@ -108,7 +108,7 @@ Phase 4 needs 1-3; Phase 5 needs 4; Phase 6 last. Every task leaves all gates gr
       `auto_scan` true, `show_all` false; `dialog_update` of `show_all` keeps `selected` by
       address. Files: `app/tauri/src/types.ts`, `app/tauri/src/store.ts`; connui.ts switches
       `ConnInput` to `MixerState`.
-- [ ] T009 (manager) Retry policy and actions (FR-002, FR-003, FR-006, FR-007, FR-011). Tests
+- [x] T009 (manager) Retry policy and actions (FR-002, FR-003, FR-006, FR-007, FR-011). Tests
       first in `app/tauri/tests/connection.test.ts` (fake timers, stub `call`): USB
       DEVICE_NOT_FOUND -> quiet retries every 2 s with no `connection: connecting` dispatch
       while quiet, status `No amp found`, `usb_devices.count = 0`; found but TIMEOUT -> visible

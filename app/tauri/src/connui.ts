@@ -332,8 +332,13 @@ export interface EngineErrorInfo {
 export function errorInfo(e: unknown): EngineErrorInfo {
   const o = (e && typeof e === "object" ? e : {}) as { code?: unknown; message?: unknown; data?: unknown };
   const data = (o.data && typeof o.data === "object" ? o.data : {}) as { reason?: unknown; detail?: unknown };
-  const code = typeof o.code === "number" ? o.code : Number(o.code ?? 0) || 0;
+  let code = typeof o.code === "number" ? o.code : Number(o.code ?? 0) || 0;
   const name = typeof o.message === "string" ? o.message : String(e);
+  // a plain string error (or an unknown code) that names a known engine error maps to its code
+  if (!(Object.values(CODE) as number[]).includes(code)) {
+    const named = (CODE as Record<string, number>)[name.trim()];
+    if (named !== undefined) code = named;
+  }
   return {
     code, name, reason: typeof data.reason === "string" ? data.reason : null,
     detail: typeof data.detail === "string" ? data.detail : name,
