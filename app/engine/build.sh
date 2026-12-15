@@ -3,7 +3,7 @@
 # comparison variant into dist-onefile/. Output: app/engine/dist/octapro-engine/octapro-engine.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-uv sync --quiet --group freeze
+uv sync --quiet --group freeze --extra ble
 if [ "${ONEFILE:-0}" = 1 ]; then
   uv run pyinstaller --noconfirm --clean app/engine/octapro-engine.spec \
     --distpath app/engine/dist-onefile --workpath app/engine/build-onefile

@@ -464,3 +464,10 @@ complete on the GATT acknowledgement and are confirmed by a verify read; the lev
 (they are about what the user feels), with per-class thresholds and hysteresis so occasional slow
 acknowledgements do not flap the indicator.
 
+## T021 local freeze record (Linux)
+
+`app/engine/build.sh` (PyInstaller, `uv sync --group freeze --extra ble`) on Linux froze the engine
+at 19 MB (one-dir). The frozen `octapro-engine` answers `engine.hello` with `api_version 2`,
+transports `usb, hid, fake, ble, ble-sim` and `ble: {available: true, backend: "bluezdbus"}` without
+any adapter or hardware. The size before this change was not measured; macOS and Windows freezes
+(CoreBluetooth / winrt backends) are proven only by the CI self-test (T028).

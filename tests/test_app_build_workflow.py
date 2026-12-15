@@ -93,3 +93,9 @@ def test_uploads_engine_and_app_artefacts():
 
 def test_existing_ci_workflow_untouched_by_name():
     assert (ROOT / ".github" / "workflows" / "ci.yml").exists()
+
+
+def test_freeze_step_installs_the_ble_extra_before_pyinstaller():
+    t = (ROOT / ".github" / "workflows" / "app-build.yml").read_text(encoding="utf-8")
+    assert "uv sync --group freeze --extra ble" in t
+    assert t.index("uv sync --group freeze --extra ble") < t.index("uv run pyinstaller")
