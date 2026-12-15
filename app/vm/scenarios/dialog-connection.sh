@@ -2,7 +2,7 @@
 # target: shell
 # requires: app/target/release/octapro-tauri
 # Feature 007 ("dialog-connection", FR-022): Option > Connection...; Bluetooth; Scan; select the
-# strongest OctaPro; Connect; reopen (last used); Copy log (no full address); Forget; Escape.
+# strongest OctaPro; Show all; Connect; reopen (last used); Copy log (no full address); Forget; Escape.
 # Simulated devices only (documentation addresses 00:00:5E:00:53:xx).
 set -u
 export OCTAPRO_TRANSPORT=ble-sim OCTAPRO_LINK_SIM="latency_ms=200,jitter_ms=50,seed=5"
@@ -21,6 +21,8 @@ for _ in $(seq 1 40); do [ "$(dump_value conn_msg)" != "" ] && break; sleep 0.5;
 "$ACT" "scan result: simulated devices" scanned || exit 1
 snap_dump scanned
 note "scan message: $(dump_value conn_msg)"
+click "tick Show all (the other device appears dimmed)" showall conn_show_all || exit 1
+snap_dump showall
 click "select row 1" row1 conn_row_1 || exit 1
 click "Connect" connect conn_connect || exit 1
 for _ in $(seq 1 40); do case "$(dump_value conn_msg)" in Connected*) break ;; esac; sleep 0.5; done

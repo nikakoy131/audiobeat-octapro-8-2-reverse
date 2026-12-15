@@ -2,7 +2,7 @@
 # target: shell
 # requires: app/target/release/octapro-tauri
 # Feature 007 ("dialog-connection-noadapter"): the real Bluetooth transport in a guest without an
-# adapter: Scan answers with the "off or no adapter" / "not available" sentence and the app
+# adapter: Scan answers with the "Bluetooth is off." / "No Bluetooth adapter found." / "not available" sentence and the app
 # stays responsive (the USB session keeps running).
 set -u
 export OCTAPRO_TRANSPORT=hid
