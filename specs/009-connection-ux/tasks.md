@@ -152,7 +152,7 @@ Phase 4 needs 1-3; Phase 5 needs 4; Phase 6 last. Every task leaves all gates gr
       `app/tauri/src/views/dialogs/connection.ts`, `app/tauri/src/views/assets.ts` (bars glyph
       export if needed), `app/tauri/src/theme.css` (`.conn-row.amp`, `.conn-row.other`,
       `.conn-help`).
-- [ ] T013 (dump) Layout dump fields of connection-ux.md section 8. Tests first in
+- [x] T013 (dump) Layout dump fields of connection-ux.md section 8. Tests first in
       `app/tauri/tests/dialog-dump.test.ts` (connect `state`, device `items` with `disabled`,
       status `title`, `conn_help` text/visibility, row classes). Files:
       `app/tauri/src/layout-dump.ts`, `app/vm/geom.py` only if new ids need geometry helpers.

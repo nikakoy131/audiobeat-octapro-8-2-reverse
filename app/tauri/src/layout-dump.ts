@@ -14,6 +14,12 @@ export interface LayoutDump {
   failed?: string[];
   /** Controls dimmed because their values were not read since the last reconnect (FR-029). */
   unloaded?: string[];
+  /** feature 009 (contracts/connection-ux.md section 8) */
+  states?: Record<string, string>; // `data-state` (connect: the connection UI state)
+  items?: Record<string, Array<{ label: string; disabled: boolean }>>; // `data-items` of drop-downs
+  titles?: Record<string, string>; // tooltip of value elements (status: the full sentence)
+  classes?: Record<string, string[]>; // conn_row_n: amp / other / sel
+  hidden?: string[]; // value elements that are not displayed (conn_help without help text)
 }
 
 export interface DumpItem {
@@ -44,6 +50,7 @@ interface DomLike {
   textContent: string | null;
   value?: string;
   classList?: { contains(c: string): boolean };
+  title?: string;
   style?: { display?: string };
 }
 interface RootLike {
@@ -57,6 +64,11 @@ export function collectDump(root: RootLike, extra: Record<string, Rect>, dpr: nu
   const pending: string[] = [];
   const failed: string[] = [];
   const unloaded: string[] = [];
+  const states: Record<string, string> = {};
+  const itemsOf: NonNullable<LayoutDump["items"]> = {};
+  const titles: Record<string, string> = {};
+  const classes: Record<string, string[]> = {};
+  const hidden: string[] = [];
   let link: LayoutDump["link"];
   const nodes = root.querySelectorAll("[data-layout]");
   for (let i = 0; i < nodes.length; i++) {
@@ -70,12 +82,24 @@ export function collectDump(root: RootLike, extra: Record<string, Rect>, dpr: nu
     if (el.classList?.contains("pending")) pending.push(id);
     if (el.classList?.contains("failed")) failed.push(id);
     if (el.classList?.contains("unloaded")) unloaded.push(id);
+    const st = el.getAttribute("data-state");
+    if (st) states[id] = st;
+    const it = el.getAttribute("data-items");
+    if (it) itemsOf[id] = JSON.parse(it) as Array<{ label: string; disabled: boolean }>;
+    if (item.value !== undefined && el.title) titles[id] = el.title;
+    if (id.startsWith("conn_row_")) classes[id] = ["amp", "other", "sel"].filter((c) => el.classList?.contains(c));
+    if (item.value !== undefined && el.style?.display === "none") hidden.push(id);
     if (id === "link") link = { visible: el.style?.display !== "none", text: el.textContent ?? "", level: el.getAttribute("data-level") ?? "" };
   }
   const dump = buildDump(items, extra, { w: origin.width, h: origin.height }, dpr);
   dump.pending = pending;
   dump.failed = failed;
   dump.unloaded = unloaded;
+  dump.states = states;
+  dump.items = itemsOf;
+  dump.titles = titles;
+  dump.classes = classes;
+  dump.hidden = hidden;
   if (link) dump.link = link;
   return dump;
 }

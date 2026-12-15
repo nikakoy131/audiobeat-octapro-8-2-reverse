@@ -39,6 +39,7 @@ export class Dropdown {
   constructor(private readonly o: DropdownOpts) {
     this.items = o.items;
     this.el = document.createElement("div");
+    this.el.setAttribute("data-items", JSON.stringify(o.items.map((i) => ({ label: i.label, disabled: i.disabled === true }))));
     this.el.className = `dd ${o.cls ?? ""}`.trim();
     this.el.setAttribute("data-layout", o.id);
     this.el.setAttribute("data-val", "");
@@ -81,6 +82,7 @@ export class Dropdown {
 
   setItems(items: DropdownItem[]): void {
     this.items = items;
+    this.el.setAttribute("data-items", JSON.stringify(items.map((i) => ({ label: i.label, disabled: i.disabled === true }))));
     this.setValue(this.current);
     if (this.open_) this.fill();
   }

@@ -3,9 +3,11 @@
 // layout rectangles, and the value texts named in data-model.md "LayoutDump".
 import { describe, expect, it } from "vitest";
 import { element } from "../src/layout";
+import { collectDump } from "../src/layout-dump";
 import { mountDialogs } from "../src/views/dialogs/host";
 import { mountRouteMatrix } from "../src/views/route-matrix";
 import type { DialogKind } from "../src/types";
+import { mountTopbar } from "../src/views/topbar";
 import { connected, mount, q } from "./views-helpers";
 
 const ids = (m: ReturnType<typeof mount>): Set<string> =>
@@ -23,7 +25,8 @@ const DIALOGS: Array<[DialogKind, string[], string[]]> = [
   ["load", ["dlg_load", "ps_m1", "ps_m6", "ps_import"], ["ps_active"]],
   ["eq_reset", ["dlg_eq_reset", "rst_all", "rst_current", "rst_cancel"], []],
   ["connection", ["dlg_connection", "dlg_connection_title", "dlg_connection_close", "conn_usb", "conn_ble", "conn_scan", "conn_row_1", "conn_row_6",
-    "conn_connect", "conn_disconnect", "conn_forget", "conn_copy_log", "conn_stats", "conn_msg"], ["conn_msg", "conn_stats"]],
+    "conn_connect", "conn_disconnect", "conn_forget", "conn_copy_log", "conn_stats", "conn_msg", "conn_show_all", "conn_show_all_label", "conn_help"],
+    ["conn_msg", "conn_stats", "conn_help"]],
 ];
 
 describe("dialog elements in the layout dump", () => {
@@ -65,5 +68,37 @@ describe("route matrix in the layout dump", () => {
     const c = q(m, "rt_cell_10_14");
     const r = element("rt_cell_10_14");
     expect([c.style.left, c.style.top]).toEqual([`${r.x}px`, `${r.y}px`]);
+  });
+});
+
+describe("connection UX fields of the layout dump (feature 009)", () => {
+  it("carries the connection state, device items, status title, row classes and help visibility", () => {
+    const m = mount(mountTopbar, mountDialogs);
+    m.store.dispatch({ type: "usb_devices", count: 0, missing: false });
+    m.store.dispatch({ type: "conn_error", error: { code: -32002, name: "DEVICE_NOT_FOUND", reason: null, detail: "", at: 1 } });
+    m.store.dispatch({ type: "status", text: "No amp found" });
+    m.store.dispatch({ type: "open_dialog", kind: "connection" });
+    m.store.dispatch({ type: "dialog_update", patch: {
+      transport: "ble", scanned: true, selected: 0,
+      devices: [{ address: "A", name: "AB OctaPro BLE", rssi: -50, is_octapro: true }, { address: "B", name: "Hed", rssi: -60, is_octapro: false }],
+    } });
+    m.store.dispatch({ type: "dialog_update", patch: { show_all: true } });
+    const d = collectDump(m.root as never, {}, 1);
+    expect(d.values.connect).toBe("Connect");
+    expect(d.states?.connect).toBe("searching");
+    expect(d.values.device).toBe("No USB");
+    expect(d.items?.device).toEqual([{ label: "USB (none found)", disabled: true }, { label: "Bluetooth...", disabled: false }]);
+    expect(d.titles?.status).toBe("No amplifier found. Is it plugged in and switched on?");
+    expect(d.classes?.conn_row_1).toEqual(["amp", "sel"]);
+    expect(d.classes?.conn_row_2).toEqual(["other"]);
+    expect(d.hidden).toContain("conn_help");
+  });
+  it("conn_help carries its text and is not hidden when there are no rows", () => {
+    const m = mount(mountDialogs);
+    m.store.dispatch({ type: "open_dialog", kind: "connection" });
+    m.store.dispatch({ type: "dialog_update", patch: { transport: "ble" } });
+    const d = collectDump(m.root as never, {}, 1);
+    expect(d.values.conn_help).toBe("Press Scan to look for the amplifier.");
+    expect(d.hidden ?? []).not.toContain("conn_help");
   });
 });
