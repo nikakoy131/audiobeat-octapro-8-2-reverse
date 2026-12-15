@@ -171,5 +171,13 @@ input.box { font-size: 10px; }
 .unloaded { opacity: 0.5; }
 .conn-row { position: absolute; color: var(--dlg-text); font-size: 12px; line-height: 22px; padding: 0 8px; cursor: pointer;
   white-space: nowrap; overflow: hidden; background: #00111f; }
+.conn-row { display: flex; align-items: center; gap: 8px; }
+.conn-row .conn-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.conn-row .conn-right { flex: none; }
+.conn-row .conn-bars { display: inline-flex; flex: none; }
+.conn-row.amp .conn-name { font-weight: 700; }
+.conn-row.other { opacity: 0.55; }
 .conn-row.sel { background: var(--menu-hover); color: #fff; }
+.conn-help { color: var(--dlg-text); font-size: 12px; line-height: 18px; white-space: normal; overflow: hidden; }
+.dlg-text.disabled, .dlg-box.disabled { opacity: 0.5; }
 .conn-row.empty { cursor: default; }

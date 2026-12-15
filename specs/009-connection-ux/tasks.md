@@ -138,7 +138,7 @@ Phase 4 needs 1-3; Phase 5 needs 4; Phase 6 last. Every task leaves all gates gr
       `appConfig`, `refreshUsb` on start / combo open / after disconnect, `pickDevice` ->
       `connectTo` + `settings.set`, `kind("ble")` = `ble_kind`), `app/tauri/src/theme.css`
       (`[data-layout=connect].connecting` with the layout colours, `.disabled`).
-- [ ] T012 (dialog) Scan view (FR-012..FR-019, FR-025, FR-026). Tests first in
+- [x] T012 (dialog) Scan view (FR-012..FR-019, FR-025, FR-026). Tests first in
       `app/tauri/tests/connection-dialog.test.ts`: auto scan on open from the combo (one
       `ble.scan` call, none from Option > Connection...), no scan when connected over BLE with
       the `Disconnect to scan again.` message; elapsed text ticks once per second (fake timers)

@@ -43,3 +43,11 @@ export const submenuArrow = (): string => svg(6, 10, `<path d="M1 1l4 4-4 4z" fi
 /** Light tick for menus and boxes on dark backgrounds. */
 export const tick = (): string =>
   svg(12, 12, `<path d="M1.5 6.5l3 3L10.5 2.5" fill="none" stroke="#ffffff" stroke-width="2"/>`);
+
+const BAR_H = [4, 7, 10, 13];
+
+/** Four-bar signal glyph with `lit` bars drawn solid (link indicator and Bluetooth scan rows). */
+export function barsSvg(lit: number): string {
+  const rects = BAR_H.map((h, i) => `<rect x="${i * 4}" y="${14 - h}" width="3" height="${h}" fill="currentColor" opacity="${i < lit ? 1 : 0.28}"/>`);
+  return `<svg width="15" height="14" viewBox="0 0 15 14" aria-hidden="true">${rects.join("")}</svg>`;
+}
