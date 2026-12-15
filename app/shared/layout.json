@@ -39,7 +39,14 @@
   "route_row_alt": "#0b2f44",
   "route_left": "#f08a3c",
   "route_right": "#3aa0ff",
-  "dialog_button": "#4c4b4b"
+  "dialog_button": "#4c4b4b",
+  "link_good": "#c8d0d8",
+  "link_slow": "#ffd23f",
+  "link_very_slow": "#ff9a3c",
+  "link_alert_bg": "#b3261e",
+  "link_alert_text": "#ffffff",
+  "pending_outline": "#ffd23f",
+  "failed_outline": "#ff9a3c"
  },
  "elements": {
   "logo": {
@@ -1341,7 +1348,7 @@
    "x": 936,
    "y": 53,
    "w": 178,
-   "h": 132,
+   "h": 154,
    "ref": {
     "x": 936,
     "y": 53,
@@ -2204,6 +2211,253 @@
    "baselines": [
     "eq_reset"
    ]
+  },
+  "link": {
+   "x": 210,
+   "y": 2,
+   "w": 420,
+   "h": 22,
+   "ref": {
+    "x": 210,
+    "y": 2,
+    "w": 420,
+    "h": 22
+   },
+   "baselines": []
+  },
+  "opt_item_7": {
+   "x": 936,
+   "y": 185,
+   "w": 178,
+   "h": 22,
+   "ref": {
+    "x": 936,
+    "y": 185,
+    "w": 178,
+    "h": 22
+   },
+   "baselines": []
+  },
+  "dlg_connection": {
+   "x": 400,
+   "y": 200,
+   "w": 400,
+   "h": 300,
+   "ref": {
+    "x": 400,
+    "y": 200,
+    "w": 400,
+    "h": 300
+   },
+   "baselines": []
+  },
+  "dlg_connection_title": {
+   "x": 400,
+   "y": 200,
+   "w": 400,
+   "h": 37,
+   "ref": {
+    "x": 400,
+    "y": 200,
+    "w": 400,
+    "h": 37
+   },
+   "baselines": []
+  },
+  "dlg_connection_close": {
+   "x": 764,
+   "y": 209,
+   "w": 20,
+   "h": 20,
+   "ref": {
+    "x": 764,
+    "y": 209,
+    "w": 20,
+    "h": 20
+   },
+   "baselines": []
+  },
+  "conn_usb": {
+   "x": 416,
+   "y": 250,
+   "w": 14,
+   "h": 14,
+   "ref": {
+    "x": 416,
+    "y": 250,
+    "w": 14,
+    "h": 14
+   },
+   "baselines": []
+  },
+  "conn_ble": {
+   "x": 506,
+   "y": 250,
+   "w": 14,
+   "h": 14,
+   "ref": {
+    "x": 506,
+    "y": 250,
+    "w": 14,
+    "h": 14
+   },
+   "baselines": []
+  },
+  "conn_scan": {
+   "x": 680,
+   "y": 244,
+   "w": 104,
+   "h": 26,
+   "ref": {
+    "x": 680,
+    "y": 244,
+    "w": 104,
+    "h": 26
+   },
+   "baselines": []
+  },
+  "conn_row_1": {
+   "x": 416,
+   "y": 282,
+   "w": 368,
+   "h": 22,
+   "ref": {
+    "x": 416,
+    "y": 282,
+    "w": 368,
+    "h": 22
+   },
+   "baselines": []
+  },
+  "conn_row_2": {
+   "x": 416,
+   "y": 306,
+   "w": 368,
+   "h": 22,
+   "ref": {
+    "x": 416,
+    "y": 306,
+    "w": 368,
+    "h": 22
+   },
+   "baselines": []
+  },
+  "conn_row_3": {
+   "x": 416,
+   "y": 330,
+   "w": 368,
+   "h": 22,
+   "ref": {
+    "x": 416,
+    "y": 330,
+    "w": 368,
+    "h": 22
+   },
+   "baselines": []
+  },
+  "conn_row_4": {
+   "x": 416,
+   "y": 354,
+   "w": 368,
+   "h": 22,
+   "ref": {
+    "x": 416,
+    "y": 354,
+    "w": 368,
+    "h": 22
+   },
+   "baselines": []
+  },
+  "conn_row_5": {
+   "x": 416,
+   "y": 378,
+   "w": 368,
+   "h": 22,
+   "ref": {
+    "x": 416,
+    "y": 378,
+    "w": 368,
+    "h": 22
+   },
+   "baselines": []
+  },
+  "conn_row_6": {
+   "x": 416,
+   "y": 402,
+   "w": 368,
+   "h": 22,
+   "ref": {
+    "x": 416,
+    "y": 402,
+    "w": 368,
+    "h": 22
+   },
+   "baselines": []
+  },
+  "conn_connect": {
+   "x": 416,
+   "y": 444,
+   "w": 80,
+   "h": 26,
+   "ref": {
+    "x": 416,
+    "y": 444,
+    "w": 80,
+    "h": 26
+   },
+   "baselines": []
+  },
+  "conn_disconnect": {
+   "x": 504,
+   "y": 444,
+   "w": 92,
+   "h": 26,
+   "ref": {
+    "x": 504,
+    "y": 444,
+    "w": 92,
+    "h": 26
+   },
+   "baselines": []
+  },
+  "conn_forget": {
+   "x": 604,
+   "y": 444,
+   "w": 70,
+   "h": 26,
+   "ref": {
+    "x": 604,
+    "y": 444,
+    "w": 70,
+    "h": 26
+   },
+   "baselines": []
+  },
+  "conn_copy_log": {
+   "x": 682,
+   "y": 444,
+   "w": 102,
+   "h": 26,
+   "ref": {
+    "x": 682,
+    "y": 444,
+    "w": 102,
+    "h": 26
+   },
+   "baselines": []
+  },
+  "conn_msg": {
+   "x": 416,
+   "y": 474,
+   "w": 368,
+   "h": 20,
+   "ref": {
+    "x": 416,
+    "y": 474,
+    "w": 368,
+    "h": 20
+   },
+   "baselines": []
   }
  },
  "repeat": {
@@ -2509,6 +2763,22 @@
   {
    "id": "rt_cell_1_1",
    "reason": "invalid text typed into a route cell (abc) reverts and writes nothing (the original writes 0); Escape reverts too (the original has no Escape); the view does not open with CH1 BT-L focused"
+  },
+  {
+   "id": "link",
+   "reason": "our own link-quality indicator in the empty top row (the original is USB-only and has none)"
+  },
+  {
+   "id": "opt_item_7",
+   "reason": "our own Connection... menu entry below Software Version (Bluetooth selection)"
+  },
+  {
+   "id": "opt_menu",
+   "reason": "the menu is 22 px taller for the added Connection... entry"
+  },
+  {
+   "id": "dlg_connection",
+   "reason": "our own Connection dialog (transport, Bluetooth scan); the original has none"
   }
  ],
  "fidelity": {

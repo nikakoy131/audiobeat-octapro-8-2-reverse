@@ -47,7 +47,7 @@ def test_repeat_pitches():
 
 def test_deliberate_differences_have_reasons():
     d = L["deliberate_differences"]
-    assert 0 < len(d) <= 16
+    assert 0 < len(d) <= 20
     for e in d:
         assert e["reason"].strip() and e["id"] in L["elements"]
 
@@ -113,6 +113,90 @@ def test_route_flags_and_new_deliberate_differences():
     assert set(r["in_bank"].values()) <= {"HL", "LL"}
     assert r["rst"] in ("inactive", "rows")
     new = [d for d in L["deliberate_differences"] if d["id"] in DIALOG_IDS]
-    assert len(new) <= 7
+    assert len(new) <= 8  # 007 adds opt_menu (22 px taller)
     for d in new:
         assert d["reason"].strip()
+
+
+# --- feature 007: link indicator, option item 7, Connection dialog (contracts/link-ui.md) ------
+
+CONN_IDS = (["link", "opt_item_7", "dlg_connection", "dlg_connection_title",
+             "dlg_connection_close", "conn_usb", "conn_ble", "conn_scan", "conn_connect",
+             "conn_disconnect", "conn_forget", "conn_copy_log", "conn_msg"]
+            + [f"conn_row_{i}" for i in range(1, 7)])
+LINK_COLORS = ("link_good link_slow link_very_slow link_alert_bg link_alert_text "
+               "pending_outline failed_outline").split()
+
+
+def rect(e):
+    return (e["x"], e["y"], e["x"] + e["w"], e["y"] + e["h"])
+
+
+def overlap(a, b):
+    ax0, ay0, ax1, ay1 = rect(a)
+    bx0, by0, bx1, by1 = rect(b)
+    return ax0 < bx1 and bx0 < ax1 and ay0 < by1 and by0 < ay1
+
+
+def lum(hex_):
+    c = [int(hex_[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    c = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in c]
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+
+def contrast(a, b):
+    la, lb = sorted((lum(a), lum(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def test_connection_ids_present_inside_window():
+    for i in CONN_IDS:
+        assert inside(L["elements"][i]), i
+        assert inside(L["elements"][i]["ref"]), i
+
+
+def test_link_indicator_geometry_and_no_overlap_with_top_bar():
+    el = L["elements"]
+    assert (el["link"]["x"], el["link"]["y"], el["link"]["w"], el["link"]["h"]) == (210, 2, 420, 22)
+    for i in ("logo", "status", "route", "connect", "device", "hi_ind", "hi_label", "hi_select",
+              "lo_ind", "lo_label", "lo_select", "option", "bridge", "save", "call"):
+        assert not overlap(el["link"], el[i]), i
+
+
+def test_option_menu_grows_by_one_item():
+    el = L["elements"]
+    assert el["opt_menu"]["h"] == 154
+    assert el["opt_item_7"]["y"] == el["opt_item_6"]["y"] + 22
+    assert el["opt_item_7"]["y"] + 22 == el["opt_menu"]["y"] + el["opt_menu"]["h"]
+    assert (el["opt_item_7"]["x"], el["opt_item_7"]["w"]) == (el["opt_item_6"]["x"], 178)
+
+
+def test_connection_dialog_frame_and_children_inside_it():
+    el = L["elements"]
+    dlg = el["dlg_connection"]
+    assert (dlg["w"], dlg["h"]) == (400, 300)
+    assert dlg["x"] == (1200 - 400) // 2 and dlg["y"] == 200
+    for i in CONN_IDS[4:]:
+        c = el[i]
+        assert dlg["x"] <= c["x"] and c["x"] + c["w"] <= dlg["x"] + dlg["w"], i
+        assert dlg["y"] <= c["y"] and c["y"] + c["h"] <= dlg["y"] + dlg["h"], i
+    kids = [el[i] for i in CONN_IDS[5:]]
+    for n, a in enumerate(kids):
+        for b in kids[n + 1:]:
+            assert not overlap(a, b), (a, b)
+
+
+def test_link_colours_and_contrast():
+    c = L["colors"]
+    for k in LINK_COLORS:
+        assert c[k].startswith("#") and len(c[k]) == 7, k
+    bg = c["window_bg"]
+    for k in ("link_good", "link_slow", "link_very_slow"):
+        assert contrast(c[k], bg) >= 4.5, k
+    assert contrast(c["link_alert_text"], c["link_alert_bg"]) >= 4.5
+    assert contrast(c["pending_outline"], bg) >= 3 and contrast(c["failed_outline"], bg) >= 3
+
+
+def test_connection_additions_are_deliberate_differences():
+    ids = {d["id"] for d in L["deliberate_differences"]}
+    assert {"link", "opt_item_7", "opt_menu", "dlg_connection"} <= ids
