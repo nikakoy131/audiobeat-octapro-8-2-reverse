@@ -3,7 +3,8 @@ name: App release
 # Desktop app release: pushing a tag `app-vX.Y.Z[-alpha.N]` builds the engine and the Tauri app on
 # Linux, macOS and Windows and publishes ONE GitHub Release holding every installer. A tag with a
 # `-` suffix (alpha, beta, rc) is published as a pre-release. The CLI wheel release is a separate
-# workflow (release.yml, tags `vX.Y.Z`). Binaries are unsigned (see app/README.md "Releases").
+# workflow (release.yml, tags `vX.Y.Z`). Windows/Linux binaries are unsigned; the macOS app is
+# ad-hoc signed (no certificate) before the dmg is made (see app/README.md "Releases").
 # `workflow_dispatch` builds everything and uploads workflow artifacts only; it never publishes.
 
 on:
@@ -69,7 +70,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Desktop app (Tauri bundles)
-        if: runner.os != 'Windows'
+        if: runner.os == 'Linux'
         shell: bash
         working-directory: app/tauri
         env:
@@ -77,6 +78,49 @@ jobs:
         run: |
           npm ci
           npm run tauri build
+
+      - name: Desktop app (macOS app bundle, dmg is made after signing)
+        if: runner.os == 'macOS'
+        shell: bash
+        working-directory: app/tauri
+        run: |
+          npm ci
+          npm run tauri build -- --bundles app
+
+      - name: Sign the macOS app ad hoc and build the dmg
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          app=app/target/release/bundle/macos/OctaPro.app
+          ver=$(uv run python -c "import json;print(json.load(open('app/tauri/src-tauri/tauri.conf.json'))['version'])")
+          uv run python app/ci/sign_macos.py --app "$app" \
+            --dmg "app/target/release/bundle/dmg/OctaPro_${ver}_aarch64.dmg" \
+            --stage "$RUNNER_TEMP/dmg-stage"
+
+      - name: Check the dmg like a download (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          dmg=$(ls app/target/release/bundle/dmg/*.dmg)
+          mnt=$(mktemp -d)
+          work=$(mktemp -d)
+          hdiutil attach "$dmg" -mountpoint "$mnt" -nobrowse -readonly
+          ditto "$mnt/OctaPro.app" "$work/OctaPro.app"
+          hdiutil detach "$mnt"
+          app="$work/OctaPro.app"
+          # what a browser download carries
+          xattr -r -w com.apple.quarantine "0081;00000000;Chrome;" "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dvv "$app" 2>&1 | tee sign.log
+          grep -q 'Signature=adhoc' sign.log
+          grep -q 'Sealed Resources version=' sign.log
+          grep -q 'Info.plist entries=' sign.log
+          codesign --verify --strict --verbose=2 "$app/Contents/Resources/engine/octapro-engine"
+          # informational only: ad hoc, no Apple notary ticket, so Gatekeeper rejects it by design
+          spctl --assess --type execute -vv "$app" || true
+          OCTAPRO_ENGINE="$app/Contents/Resources/engine/octapro-engine" \
+            "$app/Contents/MacOS/octapro-tauri" --engine-selftest 2>&1 | tee selftest-dmg.log
+          grep -q '"ok":true' selftest-dmg.log
 
       - name: Desktop app (Windows portable exe, engine embedded)
         if: runner.os == 'Windows'
@@ -173,15 +217,20 @@ jobs:
           body: |
             Desktop app for the Audiobeat OctaPro 8.2 / SP601 DSP amplifier (Linux, macOS, Windows).
 
-            **Alpha: unsigned and not verified on real hardware.** Only the emulated amp was
-            tested.
+            **Alpha: no developer code signing or notarization, and not verified on real
+            hardware.** Only the emulated amp was tested.
 
             - Windows: one portable exe (no installer). It needs the Microsoft Edge WebView2
               runtime (preinstalled on Windows 11 and current Windows 10), and the first start
               unpacks the engine to `%LOCALAPPDATA%\OctaPro`. SmartScreen warns about the unsigned
               exe ("More info", "Run anyway"). The Windows build cannot reach an amp yet (no
               Windows HID transport).
-            - macOS: Apple silicon only; unsigned, so right-click the app and choose Open.
+            - macOS: Apple silicon only. The app is ad-hoc signed (no Apple Developer ID, not
+              notarized), so the first start is blocked by Gatekeeper. Drag OctaPro to
+              Applications, try to open it once, then System Settings > Privacy & Security >
+              "Open Anyway". Or run `xattr -dr com.apple.quarantine /Applications/OctaPro.app`
+              in Terminal before the first start. (Right-click > Open no longer works on
+              current macOS.)
             - Linux (AppImage, deb, rpm): built on Ubuntu 26.04 (glibc 2.43), so it targets
               2026-era distributions; older ones (Ubuntu 24.04, Debian 13) may not run it, build
               from source there. Needs libusb and a udev rule for USB access.
