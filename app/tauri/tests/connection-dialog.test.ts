@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import { errorSentence, rowText, shortAddress } from "../src/views/dialogs/connection";
+import { connStatsText, errorSentence, rowText, shortAddress } from "../src/views/dialogs/connection";
 import { mountDialogs } from "../src/views/dialogs/host";
 import type { ConnApi } from "../src/views/ctx";
 import { connected, mountApi, q, val } from "./views-helpers";
@@ -143,6 +143,28 @@ describe("connection dialog", () => {
     await tick();
     expect(copied).toEqual(["a\nb\nc"]);
     expect(val(m, "conn_msg")).toBe("Log copied (3 lines)");
+  });
+  it("Copy log starts with the connection summary (counters) when the engine sends one", async () => {
+    const { m, copied } = rig({
+      "link.log": { lines: ["a", "b"], summary: ["connection summary:", "  disconnects 2, reconnects 2"] },
+    });
+    q(m, "conn_copy_log").click();
+    await tick();
+    expect(copied).toEqual(["connection summary:\n  disconnects 2, reconnects 2\na\nb"]);
+    expect(val(m, "conn_msg")).toBe("Log copied (2 lines)");
+  });
+  it("shows the outage counters next to Copy log", () => {
+    const { m } = rig();
+    expect(val(m, "conn_stats")).toBe("No link statistics yet");
+    m.store.dispatch({ type: "link", at: 1, stats: { transport: "ble-sim", level: "good", rtt_ms: 300,
+      conn: { disconnects: 3, reconnects: 3, avg_reconnect_s: 1.25, longest_outage_s: 4, uptime_s: 12, last: null } } as never });
+    expect(val(m, "conn_stats")).toBe("Drops 3  Reconnects 3  Avg 1.3 s  Longest 4.0 s");
+  });
+  it("formats the counters", () => {
+    const base = { disconnects: 0, reconnects: 0, avg_reconnect_s: null, longest_outage_s: null, uptime_s: 5, last: null };
+    expect(connStatsText(base)).toBe("Drops 0  Reconnects 0  Avg -  Longest -");
+    expect(connStatsText({ ...base, disconnects: 1, longest_outage_s: 0.04 })).toBe("Drops 1  Reconnects 0  Avg -  Longest 0.0 s");
+    expect(connStatsText(undefined)).toBe("No link statistics yet");
   });
   it("Disconnect calls the connection manager", () => {
     const { m, api } = rig();

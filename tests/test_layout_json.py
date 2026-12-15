@@ -122,7 +122,7 @@ def test_route_flags_and_new_deliberate_differences():
 
 CONN_IDS = (["link", "opt_item_7", "dlg_connection", "dlg_connection_title",
              "dlg_connection_close", "conn_usb", "conn_ble", "conn_scan", "conn_connect",
-             "conn_disconnect", "conn_forget", "conn_copy_log", "conn_msg"]
+             "conn_disconnect", "conn_forget", "conn_copy_log", "conn_stats", "conn_msg"]
             + [f"conn_row_{i}" for i in range(1, 7)])
 LINK_COLORS = ("link_good link_slow link_very_slow link_alert_bg link_alert_text "
                "pending_outline failed_outline").split()
@@ -174,7 +174,7 @@ def test_option_menu_grows_by_one_item():
 def test_connection_dialog_frame_and_children_inside_it():
     el = L["elements"]
     dlg = el["dlg_connection"]
-    assert (dlg["w"], dlg["h"]) == (400, 300)
+    assert (dlg["w"], dlg["h"]) == (400, 324)
     assert dlg["x"] == (1200 - 400) // 2 and dlg["y"] == 200
     for i in CONN_IDS[4:]:
         c = el[i]

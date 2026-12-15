@@ -202,6 +202,111 @@ describe("connection manager (research C7, feature 007)", () => {
     expect(store.state.connection).toBe("connected");
     vi.useRealTimers();
   });
+  describe("reconnect resilience (FR-029)", () => {
+    const lost = (conn: Connection) =>
+      conn.onEvent({ kind: "connection", state: "disconnected", transport: "ble", reason: "lost" });
+    const connects = (calls: string[]) => calls.filter((c) => c === "device.connect").length;
+
+    it("the first attempt after a lost link is immediate, then 1, 2, 4, 8, 15, 15 s", async () => {
+      let fail = false;
+      const { conn, calls, store } = setup({ failConnect: () => fail, transport: "ble" });
+      await conn.attempt();
+      expect(connects(calls)).toBe(1);
+      fail = true;
+      await lost(conn);
+      expect(store.state.reconnecting).toBe(1);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(connects(calls)).toBe(2);
+      for (const [i, wait] of [1, 2, 4, 8, 15, 15].entries()) {
+        expect(store.state.reconnecting).toBe(i + 2);
+        await vi.advanceTimersByTimeAsync(wait * 1000 - 1);
+        expect(connects(calls)).toBe(i + 2);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(connects(calls)).toBe(i + 3);
+      }
+      store.dispatch({ type: "user_disconnect" });
+      vi.useRealTimers();
+    });
+
+    it("USB: immediate first retry, then every 2 s", async () => {
+      let fail = false;
+      const { conn, calls } = setup({ failConnect: () => fail, transport: "usb" });
+      await conn.attempt();
+      fail = true;
+      await conn.onEvent({ kind: "connection", state: "disconnected", transport: "usb", reason: "timeout" });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(connects(calls)).toBe(2);
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(connects(calls)).toBe(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(connects(calls)).toBe(3);
+      vi.useRealTimers();
+    });
+
+    it("a startup failure keeps the old schedule (no immediate retry)", async () => {
+      const { conn, calls } = setup({ failConnect: () => true, transport: "ble" });
+      await conn.attempt();
+      await vi.advanceTimersByTimeAsync(999);
+      expect(connects(calls)).toBe(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(connects(calls)).toBe(2);
+      vi.useRealTimers();
+    });
+
+    it("values read before a drop are marked unloaded until they are read again", async () => {
+      const { conn, store } = setup({ transport: "ble", latency: 100 });
+      const p = conn.attempt();
+      await vi.advanceTimersByTimeAsync(2000);
+      await p;
+      expect(store.state.loaded.every(Boolean)).toBe(true);
+      await lost(conn);
+      expect(store.state.connection).toBe("disconnected");
+      expect(store.state.loaded.some(Boolean)).toBe(false);
+      await vi.advanceTimersByTimeAsync(0); // immediate retry; reads in progress
+      expect(store.state.connection).toBe("connected");
+      expect(store.state.loaded.every(Boolean)).toBe(false);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(store.state.loaded.every(Boolean)).toBe(true);
+      vi.useRealTimers();
+    });
+
+    it("40 drops: every reconnect re-reads all channels and replays waiting edits once", async () => {
+      const { conn, calls, store, resumes } = setup({ transport: "ble" });
+      await conn.attempt();
+      for (let n = 1; n <= 40; n++) {
+        await lost(conn);
+        await vi.advanceTimersByTimeAsync(0);
+        await vi.advanceTimersByTimeAsync(5); // reads finish
+        expect(store.state.connection).toBe("connected");
+        expect(store.state.reconnecting).toBeNull();
+        expect(store.state.loaded.every(Boolean)).toBe(true);
+        // the UI stays usable: an edit is accepted and shown right away
+        store.dispatch({ type: "set_gain", ch: 3, db: -n / 2, commit: true });
+        expect(store.state.channels[2].gain_db).toBe(-n / 2);
+        expect(connects(calls)).toBe(n + 1);
+        expect(resumes()).toBe(n + 1);
+      }
+      expect(calls.filter((c) => c === "channel.read")).toHaveLength(410);
+      expect(calls.filter((c) => c === "master.read")).toHaveLength(41);
+      expect(calls.filter((c) => c === "events.subscribe")).toHaveLength(41);
+      vi.useRealTimers();
+    });
+
+    it("a drop during the re-read cancels it and the next attempt is immediate again", async () => {
+      const { conn, calls, cancelled } = setup({ transport: "ble", latency: 1000 });
+      const p = conn.attempt();
+      await vi.advanceTimersByTimeAsync(3000);
+      await p;
+      await lost(conn);
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(1200); // master read, channel reads queued
+      await lost(conn);
+      expect(cancelled.length).toBeGreaterThan(0);
+      await vi.advanceTimersByTimeAsync(1100);
+      expect(connects(calls)).toBe(3);
+      vi.useRealTimers();
+    });
+  });
   it("blocks on an engine API mismatch", async () => {
     const { conn, store, calls } = setup();
     await conn.onEvent({ kind: "hello", hello: { api_version: 1, engine_version: "x", platform: "linux" } });

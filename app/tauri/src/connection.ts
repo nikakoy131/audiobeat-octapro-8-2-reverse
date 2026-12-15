@@ -6,7 +6,10 @@ import type { EngineEvent } from "./engine";
 import type { Action } from "./store";
 import type { ChannelState, MasterState, MixerState } from "./types";
 
-/** BLE retry delays in seconds; the last one repeats. USB / hid / fake retry every `retryMs`. */
+/**
+ * BLE retry delays in seconds; the last one repeats. USB / hid / fake retry every `retryMs`.
+ * After a lost link (FR-029) the first attempt is immediate: 0, then these.
+ */
 export const BLE_BACKOFF_S = [1, 2, 4, 8, 15];
 
 export interface ConnectionDeps {
@@ -38,6 +41,7 @@ export class Connection {
   private readTags = new Set<string>();
   private readGen = 0;
   private override: ConnectTarget | null = null;
+  private afterLoss = false; // the first retry of a lost link goes out at once (FR-029)
 
   constructor(private readonly d: ConnectionDeps) {}
 
@@ -51,8 +55,10 @@ export class Connection {
 
   /** Retry delay before attempt number `n` (1-based) on `transport`. */
   backoffMs(transport: string, n: number): number {
+    if (this.afterLoss && n === 1) return 0;
+    const k = this.afterLoss ? n - 1 : n;
     if (!isBluetooth(transport)) return this.d.retryMs ?? 2000;
-    return BLE_BACKOFF_S[Math.min(n, BLE_BACKOFF_S.length) - 1] * 1000;
+    return BLE_BACKOFF_S[Math.min(k, BLE_BACKOFF_S.length) - 1] * 1000;
   }
 
   private schedule(): void {
@@ -123,6 +129,7 @@ export class Connection {
     }
     if (gen === this.readGen) {
       this.attempts = 0;
+      this.afterLoss = false;
       this.d.dispatch({ type: "reconnecting", attempt: null });
       await this.d.resume();
     }
@@ -165,6 +172,9 @@ export class Connection {
     this.cancelTimer();
     try {
       await this.open();
+      // the link dropped while the reads were running and nothing rejected: try again
+      const after = this.d.getState();
+      if (after.connection === "disconnected" && !after.user_disconnected) this.schedule();
     } catch (e) {
       this.d.dispatch({ type: "connection", state: "disconnected" });
       this.d.dispatch({ type: "status", text: errMsg(e) });
@@ -185,6 +195,7 @@ export class Connection {
       this.d.dispatch({ type: "user_connect" });
       this.override = target;
       this.attempts = 0;
+      this.afterLoss = false;
       this.d.dispatch({ type: "reconnecting", attempt: null });
       await this.open(target);
     } catch (e) {
@@ -216,6 +227,7 @@ export class Connection {
     } else if (s.connection === "disconnected") {
       this.d.dispatch({ type: "user_connect" });
       this.attempts = 0;
+      this.afterLoss = false;
       await this.attempt();
     }
   }
@@ -223,7 +235,12 @@ export class Connection {
   private async lost(): Promise<void> {
     await this.cancelReads();
     this.d.dispatch({ type: "connection", state: "disconnected" });
-    if (!this.d.getState().user_disconnected) this.schedule();
+    if (this.d.getState().user_disconnected) return;
+    if (!this.timer && !this.busy) {
+      this.attempts = 0;
+      this.afterLoss = true;
+    }
+    this.schedule();
   }
 
   async onEvent(e: EngineEvent): Promise<void> {

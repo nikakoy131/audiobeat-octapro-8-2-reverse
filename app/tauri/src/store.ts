@@ -287,7 +287,9 @@ export function reduce(s: MixerState, a: Action): MixerState {
     case "connection":
       return {
         ...s, connection: a.state, reconnecting: a.state === "connected" ? null : s.reconnecting,
-        loaded: a.state === "connected" && s.connection !== "connected" ? ALL_LOADED(false) : s.loaded,
+        // values read before a drop are not current any more: marked unloaded until re-read
+        loaded: (a.state === "connected" && s.connection !== "connected")
+          || (a.state === "disconnected" && s.connection === "connected") ? ALL_LOADED(false) : s.loaded,
         link_at: a.state === "connected" && s.connection !== "connected" ? null : s.link_at,
         firmware: a.firmware !== undefined ? a.firmware : s.firmware,
         device_count: a.device_count ?? s.device_count,

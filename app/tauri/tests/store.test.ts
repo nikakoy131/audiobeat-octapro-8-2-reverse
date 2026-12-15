@@ -465,3 +465,23 @@ describe("feature 007: link, pending writes and progressive loading", () => {
     expect(s.master.volume_db).toBe(-9);
   });
 });
+
+describe("stale values after a lost link (FR-029)", () => {
+  it("a drop marks every channel unloaded until it is read again", () => {
+    let s = loaded();
+    expect(s.loaded.every(Boolean)).toBe(true);
+    s = reduce(s, { type: "connection", state: "disconnected" });
+    expect(s.loaded.some(Boolean)).toBe(false);
+    expect(s.channels[0].gain_db).toBe(loaded().channels[0].gain_db); // values stay, but are marked
+    s = reduce(s, { type: "connection", state: "connected" });
+    s = reduce(s, { type: "channel_loaded", state: makeChannel(2) });
+    expect(s.loaded.filter(Boolean)).toHaveLength(1);
+    expect(s.loaded[1]).toBe(true);
+  });
+  it("a repeated disconnected event keeps the marks and ignores edits", () => {
+    let s = reduce(loaded(), { type: "connection", state: "disconnected" });
+    const before = s.channels[2].gain_db;
+    s = reduce(s, { type: "set_gain", ch: 3, db: -30 });
+    expect(s.channels[2].gain_db).toBe(before);
+  });
+});

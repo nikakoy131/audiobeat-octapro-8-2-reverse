@@ -225,7 +225,7 @@ the app gate green). Phases 2-3 depend on Phase 1; Phase 4 can run after T008; P
 
 ## Phase 5: VM scenarios and wrap-up
 
-- [ ] T022b (reconnect resilience) FR-029. Tests first: `tests/test_engine_linkhealth.py`
+- [x] T022b (reconnect resilience) FR-029. Tests first: `tests/test_engine_linkhealth.py`
       (`ConnectionEvents`: causes, uptime, last rtt, time to reconnect, counters, user excluded,
       log lines), `tests/test_linksim.py` (`disconnect_every=20..60` parse, str round trip,
       deterministic drop times from the seed), `tests/test_engine_reconnect.py` (virtual clock,

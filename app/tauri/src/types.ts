@@ -90,6 +90,16 @@ export interface RttClass {
 }
 
 /** `link.stats` / `event.link` (contracts/engine-api.md). */
+/** Outage counters of the engine (FR-029); `last` describes the latest disconnect. */
+export interface ConnStats {
+  disconnects: number;
+  reconnects: number;
+  avg_reconnect_s: number | null;
+  longest_outage_s: number | null;
+  uptime_s: number | null;
+  last: { cause: string; uptime_s: number; rtt_ms: number | null; reconnect_s: number | null } | null;
+}
+
 export interface LinkStats {
   transport: string | null;
   level: "good" | "slow" | "very_slow" | "stalled";
@@ -107,6 +117,7 @@ export interface LinkStats {
   mtu: number | null;
   mtu_low: boolean;
   simulated: boolean;
+  conn?: ConnStats;
 }
 
 /** What `linkView` needs to know about the connection. */

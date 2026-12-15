@@ -88,3 +88,13 @@ x 400, y 200, w 400, h 300 (centred); children (layout.json ids):
 - Keyboard: Escape closes, Enter = Connect, arrow keys move the row selection.
 - Over `ble-sim` the rows show the simulated devices; under the real `ble` transport in the VM
   the expected message is the ADAPTER_OFF or BLE_UNAVAILABLE sentence.
+
+## Reconnect resilience additions (FR-029)
+
+- The first retry after a lost link is immediate (0 s), then 1, 2, 4, 8, 15 s (USB: 0 s, then 2 s).
+- From the loss until its re-read every channel is marked unloaded (dimmed, `--`); waiting edits
+  overlay the re-read values and are replayed after the reads.
+- Connection dialog: element `conn_stats` (x 416 y 474 w 368 h 20, text style of `conn_msg`)
+  shows `Drops N  Reconnects N  Avg 1.3 s  Longest 4.0 s` (`-` when unknown, `No link statistics
+  yet` before the first `event.link`). The dialog is 324 px high; `conn_msg` moved to y 498.
+  "Copy log" puts the engine's connection summary lines in front of the log lines.

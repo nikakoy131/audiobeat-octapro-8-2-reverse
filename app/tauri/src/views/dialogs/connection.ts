@@ -3,7 +3,7 @@
 // original app is USB-only); it reuses the common dialog frame.
 import { el } from "../../dom";
 import { element } from "../../layout";
-import type { ConnectionDialog, MixerState, ScanDevice } from "../../types";
+import type { ConnectionDialog, ConnStats, MixerState, ScanDevice } from "../../types";
 import { check } from "../assets";
 import type { Ctx } from "../ctx";
 import type { DialogView } from "./host";
@@ -33,6 +33,13 @@ export const shortAddress = (a: string): string => `...:${a.split(":").slice(-2)
 
 export const rowText = (d: ScanDevice, remembered: string | null): string =>
   `${d.name}   ${d.rssi === null ? "" : `${d.rssi} dBm`}${remembered && d.address === remembered ? "  last used" : ""}`;
+
+/** The counters line next to Copy log (FR-029). */
+export function connStatsText(c: ConnStats | undefined): string {
+  if (!c) return "No link statistics yet";
+  const t = (v: number | null): string => (v === null ? "-" : `${v.toFixed(1)} s`);
+  return `Drops ${c.disconnects}  Reconnects ${c.reconnects}  Avg ${t(c.avg_reconnect_s)}  Longest ${t(c.longest_outage_s)}`;
+}
 
 export function buildConnection(ctx: Ctx): DialogView {
   const modal = createModal({ kind: "connection", title: "Connection", onClose: () => ctx.dispatch({ type: "close_dialog" }) });
@@ -125,8 +132,8 @@ export function buildConnection(ctx: Ctx): DialogView {
   const copyLog = async (): Promise<void> => {
     if (!api) return;
     try {
-      const r = (await api.call("link.log", { max_lines: 300 })) as { lines: string[] };
-      await api.copy(r.lines.join("\n"));
+      const r = (await api.call("link.log", { max_lines: 300 })) as { lines: string[]; summary?: string[] };
+      await api.copy([...(r.summary ?? []), ...r.lines].join("\n"));
       patch({ message: `Log copied (${r.lines.length} lines)` });
     } catch (e) {
       patch({ message: errorSentence(e) });
@@ -148,6 +155,8 @@ export function buildConnection(ctx: Ctx): DialogView {
   const bDisconnect = button("conn_disconnect", "Disconnect", () => void api?.disconnect());
   const bForget = button("conn_forget", "Forget", () => void forget());
   const bCopy = button("conn_copy_log", "Copy log", () => void copyLog());
+  const stats = el("div", { id: "conn_stats", cls: "dlg-text status", rect: element("conn_stats"), val: true });
+  modal.add(stats);
   const msg = el("div", { id: "conn_msg", cls: "dlg-text status", rect: element("conn_msg"), val: true });
   modal.add(msg);
 
@@ -197,6 +206,7 @@ export function buildConnection(ctx: Ctx): DialogView {
         row.classList.toggle("sel", dev !== undefined && d.selected === i);
         row.style.visibility = dev ? "visible" : "hidden";
       });
+      stats.textContent = connStatsText(s.link?.conn);
       msg.textContent = d.message ?? "";
     },
   };
