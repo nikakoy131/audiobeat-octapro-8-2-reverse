@@ -46,7 +46,9 @@
   "link_alert_bg": "#b3261e",
   "link_alert_text": "#ffffff",
   "pending_outline": "#ffd23f",
-  "failed_outline": "#ff9a3c"
+  "failed_outline": "#ff9a3c",
+  "connecting": "#8a6a12",
+  "connecting_border": "#b08a2a"
  },
  "elements": {
   "logo": {
@@ -2471,6 +2473,45 @@
     "h": 20
    },
    "baselines": []
+  },
+  "conn_show_all": {
+   "x": 592,
+   "y": 250,
+   "w": 14,
+   "h": 14,
+   "ref": {
+    "x": 592,
+    "y": 250,
+    "w": 14,
+    "h": 14
+   },
+   "baselines": []
+  },
+  "conn_show_all_label": {
+   "x": 614,
+   "y": 248,
+   "w": 60,
+   "h": 18,
+   "ref": {
+    "x": 614,
+    "y": 248,
+    "w": 60,
+    "h": 18
+   },
+   "baselines": []
+  },
+  "conn_help": {
+   "x": 416,
+   "y": 282,
+   "w": 368,
+   "h": 142,
+   "ref": {
+    "x": 416,
+    "y": 282,
+    "w": 368,
+    "h": 142
+   },
+   "baselines": []
   }
  },
  "repeat": {
@@ -2792,6 +2833,22 @@
   {
    "id": "dlg_connection",
    "reason": "our own Connection dialog (transport, Bluetooth scan); the original has none"
+  },
+  {
+   "id": "connect",
+   "reason": "labels Connect / Connecting... for the not-connected states instead of the original's Disconnect, with an amber connecting state"
+  },
+  {
+   "id": "device",
+   "reason": "transport chooser items (USB list, Bluetooth device, Bluetooth...), No USB and BT <name> heads, wider list"
+  },
+  {
+   "id": "conn_show_all",
+   "reason": "our own tick box that lists the other (non-OctaPro) Bluetooth devices"
+  },
+  {
+   "id": "conn_help",
+   "reason": "our own help text over the scan rows (scan progress, permission and adapter hints)"
   }
  ],
  "fidelity": {

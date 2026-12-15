@@ -12,7 +12,9 @@ out=$OCTAPRO_VM_OUT/$run_id
 mkdir -p "$out"
 scenarios=(harness-selftest smoke-cli emulator-state engine-linux mixer-connect mixer-strips mixer-eq mixer-xover mixer-source-delay mixer-link mixer-keyboard mixer-curve mixer-speaker route-keyboard dropdown-geometry mixer-fidelity
            dialog-route dialog-presets dialog-bridge dialog-option dialog-eq-reset dialog-files dialogs-fidelity
-           link-good link-slow-drag link-stall-recover link-drop-replay link-drop-repeat dialog-connection dialog-connection-noadapter)
+           link-good link-slow-drag link-stall-recover link-drop-replay link-drop-repeat dialog-connection dialog-connection-noadapter
+           conn-disconnected-no-usb conn-usb-found conn-ble-scan-list conn-ble-scan-empty conn-ble-adapter-off
+           conn-ble-permission-denied conn-ble-scan-crowded conn-connect-from-combo)
 fail=0
 for s in "${scenarios[@]}"; do
   script=$here/scenarios/$s.sh

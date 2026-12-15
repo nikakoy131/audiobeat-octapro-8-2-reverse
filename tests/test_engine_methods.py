@@ -73,6 +73,8 @@ def test_hello_lists_all_contract_methods(h):
         "channel.set_gains",
         # feature 007 (api 2)
         "link.stats", "link.log", "requests.cancel", "settings.get", "settings.set", "ble.scan",
+        # feature 009 (additive)
+        "device.list",
     }
     assert set(res["methods"]) == expected
     assert {"usb", "hid", "fake"} <= set(res["transports"])

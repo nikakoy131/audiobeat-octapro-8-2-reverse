@@ -24,6 +24,8 @@ html, body { margin: 0; width: 1200px; height: 700px; overflow: hidden; backgrou
 .pill { border-radius: 11px; background: #002a52; line-height: 19px; }
 [data-layout=connect].connected { background: var(--on); border-color: #44a78e; }
 [data-layout=connect].disconnected { background: var(--off); border-color: #a2403c; }
+[data-layout=connect].connecting { background: #8a6a12; border-color: #b08a2a; }
+[data-layout=connect].disabled { opacity: 0.6; cursor: default; }
 .dd { position: absolute; background: #07244b; border: 1px solid #0f0d0e; border-radius: 2px; color: #fff; z-index: 3; outline: none; }
 .dd:hover:not(.disabled) { background: #363636; border-color: #00a3f7; }
 .dd.open { z-index: 30; }
@@ -37,6 +39,8 @@ html, body { margin: 0; width: 1200px; height: 700px; overflow: hidden; backgrou
   color: #fff; border: 1px solid #aeaeae; padding: 1px; box-shadow: inset 0 0 0 1px #0451d1; z-index: 40; }
 .dd .dd-item { height: 24px; line-height: 24px; padding: 0 6px; white-space: nowrap; cursor: pointer; }
 .dd .dd-item:hover { background: #00a3f7; color: #fff; }
+.dd .dd-item.disabled { opacity: 0.5; cursor: default; }
+.dd .dd-item.disabled:hover { background: transparent; color: inherit; }
 .box { position: absolute; background: var(--data); border: 1px solid #6a6a6a; color: #fff; text-align: center;
   font: inherit; padding: 0; outline: none; }
 .box.sel { background: #0d3b66; border-color: var(--select); }
@@ -167,5 +171,13 @@ input.box { font-size: 10px; }
 .unloaded { opacity: 0.5; }
 .conn-row { position: absolute; color: var(--dlg-text); font-size: 12px; line-height: 22px; padding: 0 8px; cursor: pointer;
   white-space: nowrap; overflow: hidden; background: #00111f; }
+.conn-row { display: flex; align-items: center; gap: 8px; }
+.conn-row .conn-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.conn-row .conn-right { flex: none; }
+.conn-row .conn-bars { display: inline-flex; flex: none; }
+.conn-row.amp .conn-name { font-weight: 700; }
+.conn-row.other { opacity: 0.55; }
 .conn-row.sel { background: var(--menu-hover); color: #fff; }
+.conn-help { color: var(--dlg-text); font-size: 12px; line-height: 18px; white-space: normal; overflow: hidden; }
+.dlg-text.disabled, .dlg-box.disabled { opacity: 0.5; }
 .conn-row.empty { cursor: default; }

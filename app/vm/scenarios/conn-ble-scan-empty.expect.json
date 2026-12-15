@@ -1,0 +1,6 @@
+{
+  "dump_regex": [
+    {"dump": "dump-empty.json", "id": "conn_msg", "pattern": "^No devices found$"},
+    {"dump": "dump-empty.json", "id": "conn_help", "pattern": "^No Bluetooth devices found\\. Is the amp powered and in range\\?$"}
+  ]
+}

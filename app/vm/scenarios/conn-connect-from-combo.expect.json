@@ -1,0 +1,12 @@
+{
+  "dump_regex": [
+    {"dump": "dump-scanned.json", "section": "classes", "id": "conn_row_1", "pattern": "amp"},
+    {"dump": "dump-dialog.json", "id": "conn_msg", "pattern": "^Connected to AB OctaPro BLE$"},
+    {"dump": "dump-connected.json", "id": "connect", "pattern": "^Connected$"},
+    {"dump": "dump-connected.json", "id": "device", "pattern": "^BT OctaPro$"},
+    {"dump": "dump-connected.json", "section": "items", "id": "device",
+     "pattern": "BT OctaPro.*Bluetooth\\.\\.\\.|USB \\(none found\\).*BT OctaPro"},
+    {"dump": "dump-restarted.json", "id": "connect", "pattern": "^Connected$"},
+    {"dump": "dump-restarted.json", "id": "device", "pattern": "^BT OctaPro$"}
+  ]
+}

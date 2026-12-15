@@ -164,15 +164,27 @@ async fn app_config(state: tauri::State<'_, Shell>) -> Result<Value, String> {
     Ok(config_json(
         &settings,
         std::env::var("OCTAPRO_TRANSPORT").ok().as_deref(),
+        std::env::var("OCTAPRO_BLE_KIND").ok().as_deref(),
     ))
 }
 
-fn config_json(settings: &Value, env_transport: Option<&str>) -> Value {
-    let transport = env_transport
-        .map(str::to_string)
-        .or_else(|| settings["transport"].as_str().map(str::to_string))
-        .unwrap_or_else(|| "usb".into());
-    json!({"transport": transport, "version": env!("CARGO_PKG_VERSION"),
+/// `transport_source` tells the app whether the transport came from the environment (developer
+/// and VM use: unbounded retries), the saved settings, or the built-in default; `ble_kind` is
+/// the transport kind to use for Bluetooth (`ble-sim` lets the VM scan the simulator).
+fn config_json(settings: &Value, env_transport: Option<&str>, env_ble_kind: Option<&str>) -> Value {
+    let saved = settings["transport"].as_str();
+    let (transport, source) = match (env_transport, saved) {
+        (Some(t), _) => (t.to_string(), "env"),
+        (None, Some(t)) => (t.to_string(), "settings"),
+        (None, None) => ("usb".to_string(), "default"),
+    };
+    let ble_kind = match env_ble_kind {
+        Some(k @ ("ble" | "ble-sim")) => k,
+        _ if transport == "ble-sim" => "ble-sim",
+        _ => "ble",
+    };
+    json!({"transport": transport, "transport_source": source, "ble_kind": ble_kind,
+           "version": env!("CARGO_PKG_VERSION"),
            "ble": settings.get("ble").cloned().unwrap_or(Value::Null)})
 }
 
@@ -294,10 +306,48 @@ mod tests {
     #[test]
     fn config_env_overrides_the_saved_transport() {
         let saved = json!({"transport": "ble", "ble": {"address": null, "name": "AB OctaPro BLE"}});
-        assert_eq!(config_json(&saved, None)["transport"], "ble");
-        assert_eq!(config_json(&saved, Some("hid"))["transport"], "hid");
-        assert_eq!(config_json(&Value::Null, None)["transport"], "usb");
-        assert_eq!(config_json(&saved, None)["ble"]["name"], "AB OctaPro BLE");
+        assert_eq!(config_json(&saved, None, None)["transport"], "ble");
+        assert_eq!(config_json(&saved, Some("hid"), None)["transport"], "hid");
+        assert_eq!(config_json(&Value::Null, None, None)["transport"], "usb");
+        assert_eq!(
+            config_json(&saved, None, None)["ble"]["name"],
+            "AB OctaPro BLE"
+        );
+    }
+
+    #[test]
+    fn config_reports_where_the_transport_came_from() {
+        let saved = json!({"transport": "ble"});
+        assert_eq!(
+            config_json(&saved, Some("hid"), None)["transport_source"],
+            "env"
+        );
+        assert_eq!(
+            config_json(&saved, None, None)["transport_source"],
+            "settings"
+        );
+        let none = config_json(&Value::Null, None, None);
+        assert_eq!(none["transport_source"], "default");
+        assert_eq!(none["transport"], "usb");
+    }
+
+    #[test]
+    fn config_ble_kind_comes_from_env_or_the_transport() {
+        let none = Value::Null;
+        assert_eq!(config_json(&none, None, None)["ble_kind"], "ble");
+        assert_eq!(
+            config_json(&none, None, Some("ble-sim"))["ble_kind"],
+            "ble-sim"
+        );
+        assert_eq!(
+            config_json(&none, Some("ble-sim"), None)["ble_kind"],
+            "ble-sim"
+        );
+        assert_eq!(
+            config_json(&none, Some("hid"), Some("ble"))["ble_kind"],
+            "ble"
+        );
+        assert_eq!(config_json(&none, None, Some("bogus"))["ble_kind"], "ble");
     }
 
     #[test]

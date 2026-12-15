@@ -1,5 +1,9 @@
 # Contract: link indicator, pending state and Connection dialog (feature 007)
 
+> Superseded in part by specs/009-connection-ux/contracts/connection-ux.md: the rows "Option menu
+> entry", the Connection dialog messages and rows, and the counters line (`No link statistics
+> yet` is dropped) are replaced there.
+
 Our own additions (the original app is USB-only). They keep the original look: existing fonts,
 the existing dialog frame (`views/dialogs/modal.ts`) and menu (`menu.ts`), colours from
 `app/shared/layout.json`.

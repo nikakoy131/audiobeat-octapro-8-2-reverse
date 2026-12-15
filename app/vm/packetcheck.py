@@ -20,7 +20,9 @@ JSON understands:
   ``min_rounds`` times (READ_BLOCK, CMD 0x05 byte[6] 0x04, byte[7] = channel)
 * ``source``: ``"engine-link-log"`` reads the packets from the engine's link log
   (``OCTAPRO_LINK_LOG``) instead of the shim log; ble-sim traffic never reaches the shim
-* ``dump_regex``: [{dump, id, pattern}]: the window text `id` of a dump file matches a regex
+* ``dump_regex``: [{dump, id, pattern, section?}]: the window text `id` of a dump file matches a regex;
+  ``section`` (feature 009: states, items, titles, classes, hidden) matches the JSON text of that
+  dump section instead (for ``hidden`` the id is ignored and the whole list is matched)
 * ``max_writes``: [{cmd, selector, ch, max, last_db?}]: at most ``max`` writes of that float
   parameter on that channel (coalescing bound of a drag); the last one carries ``last_db``
 * ``session_opens``: {min?, max?}: number of session-open packets (one per connect)
@@ -330,7 +332,13 @@ def exp_dump_regex(run_dir: Path | None, items: list[dict]) -> dict:
         if not path.is_file():
             bad.append(f"{it['dump']}: missing")
             continue
-        text = json.loads(path.read_text()).get("values", {}).get(it["id"], "")
+        dump = json.loads(path.read_text())
+        section = it.get("section", "values")
+        if section == "hidden":
+            got: Any = dump.get("hidden", [])
+        else:
+            got = dump.get(section, {}).get(it["id"], "")
+        text = got if isinstance(got, str) else json.dumps(got, sort_keys=True)
         if not re.search(it["pattern"], text):
             bad.append(f"{it['id']}: {text!r} !~ {it['pattern']}")
     return {"name": "dump_regex", "ok": not bad, "detail": "; ".join(bad) or f"{len(items)} text(s) match"}

@@ -1,0 +1,7 @@
+{
+  "dump_regex": [
+    {"dump": "dump-off.json", "id": "conn_msg", "pattern": "^Bluetooth is off\\.$"},
+    {"dump": "dump-off.json", "id": "conn_help", "pattern": "^Turn Bluetooth on \\(bluetoothctl power on, or your desktop's Bluetooth switch\\)"},
+    {"dump": "dump-off.json", "section": "titles", "id": "conn_msg", "pattern": "ADAPTER_OFF \\(-32011\\)"}
+  ]
+}

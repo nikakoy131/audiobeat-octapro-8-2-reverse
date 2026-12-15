@@ -75,6 +75,39 @@ export interface ConnectionDialog {
   busy: boolean;
   message: string | null;
   remembered: string | null; // saved BLE address (shown only as "last used")
+  // feature 009
+  show_all: boolean; // also list the non-OctaPro devices
+  scanned: boolean; // a scan has finished since the dialog opened
+  scan_started: number | null; // epoch ms while scanning
+  scroll: number; // first visible row
+  auto_scan: boolean; // the scan was started by opening the dialog from the device box
+  error: { code: number; name: string; reason: string | null; detail: string } | null;
+}
+
+/** Last connect / scan error of the connection manager (feature 009). */
+export interface ConnError {
+  code: number;
+  name: string;
+  reason: string | null;
+  detail: string;
+  at: number;
+}
+
+export interface UsbDevices {
+  count: number | null; // null = not asked yet or the engine cannot tell
+  missing: boolean; // the USB library could not be loaded (-32014)
+}
+
+export interface BleDevice {
+  name: string;
+  address: string;
+}
+
+export interface ConnLogLine {
+  at: number; // epoch ms
+  kind: string; // transport kind
+  name: string; // error name
+  detail: string;
 }
 export type DialogKind = DialogState["kind"];
 
@@ -180,6 +213,14 @@ export interface MixerState {
   pending: Record<string, WriteStateName>; // coalescing key -> state (applied keys are removed)
   pending_count: number;
   loaded: boolean[]; // per channel (index 0 = CH1): its block has been read since the connect
+  // feature 009: connection UX
+  conn_error: ConnError | null;
+  conn_quiet: boolean; // the current attempt is a quiet USB search (never shows Connecting...)
+  conn_blocked: boolean; // engine API mismatch
+  usb_devices: UsbDevices;
+  ble_device: BleDevice | null; // saved or connected Bluetooth amp
+  platform: string | null; // from engine.hello
+  conn_log: ConnLogLine[]; // last 50 connection events
 }
 
 /**

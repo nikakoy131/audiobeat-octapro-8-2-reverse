@@ -105,7 +105,7 @@ app/ci/                release helpers: collect_release.py (platform-tagged file
 app/                   desktop app (features 001-003; see app/README.md and specs/): engine/
                        (PyInstaller spec incl. bleak, smoke client), crates/engine-client (JSON-RPC client,
                        reply-driven keyed write coalescing, engine api 2), tauri/ (web UI + Rust shell:
-                       src/{store,writer,connection,link,format,scales,layout}.ts (link.ts = indicator formatter), src/views/*.ts =
+                       src/{store,writer,connection,connui,link,format,scales,layout}.ts (link.ts = indicator formatter, connui.ts = connection UX tables), src/views/*.ts =
                        one file per window region, tests/ with vitest + happy-dom;
                        views/dialogs/ = host.ts (one modal at a time), modal.ts (shared frame),
                        menu.ts (Option/Language menus) + one file per dialog (presets, bridge,

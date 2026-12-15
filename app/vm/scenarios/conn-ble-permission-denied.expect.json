@@ -1,0 +1,8 @@
+{
+  "dump_regex": [
+    {"dump": "dump-waiting.json", "id": "conn_help", "pattern": "^The scan is taking longer than expected\\.\\.\\.$"},
+    {"dump": "dump-denied.json", "id": "conn_msg", "pattern": "^Bluetooth access is not allowed\\.$"},
+    {"dump": "dump-denied.json", "id": "conn_help", "pattern": "^BlueZ refused access\\. Check that bluetoothd is running"},
+    {"dump": "dump-denied.json", "section": "titles", "id": "conn_msg", "pattern": "PERMISSION_DENIED \\(-32012\\)"}
+  ]
+}

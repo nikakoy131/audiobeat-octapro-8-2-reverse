@@ -7,6 +7,11 @@ import type { Rect } from "../layout";
 export interface DropdownItem {
   value: string;
   label: string;
+  /** shown but not pickable (feature 009); the list stays open on a click */
+  disabled?: boolean;
+  title?: string;
+  /** opens something instead of choosing a device: skipped by the closed combo's arrow keys */
+  action?: boolean;
 }
 
 export interface DropdownOpts {
@@ -15,6 +20,10 @@ export interface DropdownOpts {
   items: DropdownItem[];
   onPick: (value: string) => void;
   cls?: string;
+  /** called once each time the list opens (the owner can refresh the items) */
+  onOpen?: () => void;
+  /** minimum width of the open list in px (wider entries than the head) */
+  minListW?: number;
 }
 
 export class Dropdown {
@@ -30,6 +39,7 @@ export class Dropdown {
   constructor(private readonly o: DropdownOpts) {
     this.items = o.items;
     this.el = document.createElement("div");
+    this.el.setAttribute("data-items", JSON.stringify(o.items.map((i) => ({ label: i.label, disabled: i.disabled === true }))));
     this.el.className = `dd ${o.cls ?? ""}`.trim();
     this.el.setAttribute("data-layout", o.id);
     this.el.setAttribute("data-val", "");
@@ -72,7 +82,9 @@ export class Dropdown {
 
   setItems(items: DropdownItem[]): void {
     this.items = items;
+    this.el.setAttribute("data-items", JSON.stringify(items.map((i) => ({ label: i.label, disabled: i.disabled === true }))));
     this.setValue(this.current);
+    if (this.open_) this.fill();
   }
 
   setValue(value: string, label?: string): void {
@@ -93,17 +105,21 @@ export class Dropdown {
       if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
       e.preventDefault();
       const i = this.index();
-      const to = Math.max(0, Math.min(last, i + (e.key === "ArrowUp" ? -1 : 1)));
-      if (to !== i) this.o.onPick(this.items[to].value); // stops at the ends, no wrap
+      const step = e.key === "ArrowUp" ? -1 : 1;
+      let to = i + step;
+      while (to >= 0 && to <= last && (this.items[to].disabled || this.items[to].action)) to += step;
+      if (to >= 0 && to <= last) this.o.onPick(this.items[to].value); // stops at the ends, no wrap
       return;
     }
     switch (e.key) {
-      case "ArrowUp": this.cursor = Math.max(0, this.cursor - 1); break;
-      case "ArrowDown": this.cursor = Math.min(last, this.cursor + 1); break;
+      case "ArrowUp": this.cursor = this.move(-1); break;
+      case "ArrowDown": this.cursor = this.move(1); break;
       case "Home": case "PageUp": this.cursor = 0; break;
       case "End": case "PageDown": this.cursor = last; break;
       case "Enter": {
-        const pick = this.cursor !== this.index() ? this.items[this.cursor].value : null;
+        const it = this.items[this.cursor];
+        if (it?.disabled) break;
+        const pick = it && this.cursor !== this.index() ? it.value : null;
         this.close();
         if (pick !== null) this.o.onPick(pick);
         break;
@@ -114,24 +130,40 @@ export class Dropdown {
     e.preventDefault();
   }
 
-  open(): void {
-    this.cursor = this.index();
+  /** Cursor after one Up/Down step, skipping disabled entries (stays when there is none). */
+  private move(step: number): number {
+    let to = this.cursor + step;
+    while (to >= 0 && to < this.items.length && this.items[to].disabled) to += step;
+    return to >= 0 && to < this.items.length ? to : this.cursor;
+  }
+
+  private fill(): void {
     this.list.replaceChildren(
       ...this.items.map((it) => {
         const d = document.createElement("div");
         d.className = "dd-item"; // no highlight for the current value: only the row under the mouse
+        if (it.disabled) d.classList.add("disabled");
+        if (it.title) d.title = it.title;
         d.textContent = it.label;
         d.addEventListener("click", (e) => {
           e.stopPropagation();
+          if (it.disabled) return;
           this.close();
           this.o.onPick(it.value);
         });
         return d;
       }),
     );
+  }
+
+  open(): void {
+    this.cursor = this.index();
+    this.fill();
+    if (this.o.minListW) this.list.style.minWidth = `${this.o.minListW}px`;
     this.list.style.display = "block";
     this.el.classList.add("open");
     this.open_ = true;
+    this.o.onOpen?.();
   }
 
   close(): void {

@@ -76,6 +76,18 @@ def short_address(address: str) -> str:
     return "…" + address[-4:]
 
 
+# bleak's BleakBluetoothNotAvailableReason member name -> (typed error, data.reason)
+_BLEAK_REASONS: dict[str, tuple[type[AdapterOff] | type[PermissionDenied], str]] = {
+    "DENIED_BY_USER": (PermissionDenied, "denied"),
+    "DENIED_BY_SYSTEM": (PermissionDenied, "restricted"),
+    "DENIED_BY_UNKNOWN": (PermissionDenied, "unknown"),
+    "POWERED_OFF": (AdapterOff, "powered_off"),
+    "NO_BLUETOOTH": (AdapterOff, "no_adapter"),
+    "NO_BLE_CENTRAL_ROLE": (AdapterOff, "no_central"),
+    "UNKNOWN": (AdapterOff, "unknown"),
+}
+
+
 def map_bleak_error(exc: BaseException, address: str | None = None) -> OctaProError:
     """Map a bleak/OS exception to one of our typed errors (class name first, then message)."""
     if isinstance(exc, OctaProError):
@@ -84,6 +96,15 @@ def map_bleak_error(exc: BaseException, address: str | None = None) -> OctaProEr
     msg = str(exc)
     low = msg.lower()
     where = f" ({short_address(address)})" if address else ""
+    reason_name = getattr(getattr(exc, "reason", None), "name", None)
+    if isinstance(reason_name, str) and reason_name in _BLEAK_REASONS:
+        cls, reason = _BLEAK_REASONS[reason_name]
+        text = (
+            f"Bluetooth access was denied: {msg}"
+            if cls is PermissionDenied
+            else f"Bluetooth is off or no adapter was found: {msg}"
+        )
+        return cls(text, reason=reason)
     off_words = (
         "no bluetooth adapter",
         "adapter is powered off",
@@ -104,13 +125,27 @@ def map_bleak_error(exc: BaseException, address: str | None = None) -> OctaProEr
         or "notavailable" in name
         or any(k in low for k in off_words)
     ):
-        return AdapterOff(f"Bluetooth is off or no adapter was found: {msg}")
+        no_adapter_words = (
+            "no bluetooth adapter",
+            "adapter not found",
+            "no adapters",
+            "serviceunknown",
+            "d-bus system",
+            "system_bus",
+        )
+        reason = (
+            "no_adapter"
+            if isinstance(exc, FileNotFoundError | ConnectionRefusedError)
+            or any(k in low for k in no_adapter_words)
+            else "powered_off"
+        )
+        return AdapterOff(f"Bluetooth is off or no adapter was found: {msg}", reason=reason)
     if any(
         k in low
         for k in ("permission", "not authorized", "unauthorized", "access denied", "denied",
                   "notpermitted", "not permitted")
     ):
-        return PermissionDenied(f"Bluetooth access was denied: {msg}")
+        return PermissionDenied(f"Bluetooth access was denied: {msg}", reason="denied")
     return DeviceNotFound(f"Could not connect to BLE device{where}: {msg}")
 
 

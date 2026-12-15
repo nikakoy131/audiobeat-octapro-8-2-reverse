@@ -1,4 +1,5 @@
 // Top bar: logo, status, connection button, device and source selectors, inactive buttons.
+import { connectButton, connUi as connUiOf, currentDeviceValue, deviceMenu, statusFor, statusTitle } from "../connui";
 import { el } from "../dom";
 import { element } from "../layout";
 import { isBluetooth } from "../link";
@@ -23,12 +24,20 @@ export function mountTopbar(ctx: Ctx): View {
   const status = el("div", { id: "status", cls: "status", rect: element("status"), val: true });
   const connect = el("div", { id: "connect", cls: "btn disconnected", rect: element("connect"), val: true });
   connect.setAttribute("data-layout", "connect");
+  let latest: MixerState | null = null;
   connect.addEventListener("click", (e) => {
     e.stopPropagation();
-    ctx.toggleConnection();
+    if (!latest) return;
+    const b = connectButton(latest);
+    if (b.disabled) return;
+    if (b.action === "connect" && isBluetooth(latest.transport) && !latest.ble_device) {
+      ctx.dispatch({ type: "open_dialog", kind: "connection", auto_scan: true }); // no saved amp: scan first
+    } else if (b.action !== "none") ctx.connAction(b.action);
   });
-  const device = new Dropdown({ id: "device", rect: element("device"), items: [{ value: "0", label: "USB1" }],
-    onPick: (v) => ctx.dispatch({ type: "set_device", index: Number(v) }) });
+  const scanView = (): void => ctx.dispatch({ type: "open_dialog", kind: "connection", auto_scan: true });
+  const device = new Dropdown({ id: "device", rect: element("device"), items: [{ value: "usb:0", label: "USB" }],
+    minListW: 150, onOpen: () => ctx.refreshUsb(),
+    onPick: (v) => (v === "ble:pick" ? scanView() : ctx.pickDevice(v)) });
   const hiInd = el("div", { id: "hi_ind", cls: "ind", rect: element("hi_ind") });
   const loInd = el("div", { id: "lo_ind", cls: "ind", rect: element("lo_ind") });
   const hiLabel = el("div", { id: "hi_label", cls: "lbl", rect: element("hi_label"), text: "High Source" });
@@ -52,16 +61,22 @@ export function mountTopbar(ctx: Ctx): View {
 
   return {
     update(s: MixerState): void {
+      latest = s;
       const on = s.connection === "connected";
-      connect.textContent = on ? "Connected" : "Disconnect";
-      connect.classList.toggle("connected", on);
-      connect.classList.toggle("disconnected", !on);
+      const b = connectButton(s);
+      connect.textContent = b.label;
+      connect.title = b.title;
+      for (const c of ["connected", "connecting", "disconnected"]) connect.classList.toggle(c, c === b.cls);
+      connect.classList.toggle("disabled", b.disabled);
+      connect.setAttribute("data-state", connUiOf(s));
       status.textContent = s.status_text;
-      // over Bluetooth there is exactly one device and it is not a USB port
-      const bt = isBluetooth(s.transport);
-      device.setItems(bt ? [{ value: "0", label: "BT" }]
-        : Array.from({ length: Math.max(1, s.device_count) }, (_, i) => ({ value: String(i), label: `USB${i + 1}` })));
-      device.setValue(String(s.device_index));
+      const e = s.conn_error;
+      status.title = e && s.status_text !== "" && s.status_text === statusFor(e.code, e.reason)
+        ? statusTitle(e.code, e.reason) : s.status_text;
+      const menu = deviceMenu(s);
+      device.setItems(menu.items);
+      device.setValue(currentDeviceValue(s), menu.head);
+      device.setEnabled(connUiOf(s) !== "connecting");
       menuOpen = s.dialog?.kind === "option_menu";
       optionBtn.classList.toggle("lit", menuOpen);
       routeBtn.classList.toggle("lit", s.view === "route");

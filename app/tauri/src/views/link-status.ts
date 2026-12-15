@@ -4,14 +4,8 @@ import { el } from "../dom";
 import { element } from "../layout";
 import { fmtDuration, linkView } from "../link";
 import type { LinkStats, MixerState } from "../types";
+import { barsSvg } from "./assets";
 import type { Ctx, View } from "./ctx";
-
-const BAR_H = [4, 7, 10, 13];
-
-function barsSvg(lit: number): string {
-  const rects = BAR_H.map((h, i) => `<rect x="${i * 4}" y="${14 - h}" width="3" height="${h}" fill="currentColor" opacity="${i < lit ? 1 : 0.28}"/>`);
-  return `<svg width="15" height="14" viewBox="0 0 15 14" aria-hidden="true">${rects.join("")}</svg>`;
-}
 
 const ms = (v: number | null): string => (v === null ? "-" : fmtDuration(v));
 

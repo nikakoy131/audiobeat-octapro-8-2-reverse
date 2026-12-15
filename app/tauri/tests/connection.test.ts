@@ -1,9 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 import { BLE_BACKOFF_S, Connection, statusText } from "../src/connection";
+import type { StartPolicy } from "../src/connui";
 import { Store } from "../src/store";
 import { makeChannel } from "./helpers";
 
-function setup(opts: { failConnect?: () => boolean; transport?: string; latency?: number } = {}) {
+interface SetupOpts {
+  failConnect?: () => boolean;
+  transport?: string;
+  latency?: number;
+  /** replaces the whole `device.connect` handler (feature 009 tests) */
+  connect?: (params: Record<string, unknown>) => unknown;
+  list?: (params: Record<string, unknown>) => unknown;
+}
+
+function setup(opts: SetupOpts = {}) {
   vi.useFakeTimers();
   const calls: string[] = [];
   const tagged: string[] = [];
@@ -16,6 +26,8 @@ function setup(opts: { failConnect?: () => boolean; transport?: string; latency?
     calls.push(method);
     log.push({ method, params });
     if (tag) tagged.push(tag);
+    if (method === "device.list" && opts.list) return opts.list(params);
+    if (method === "device.connect" && opts.connect) return opts.connect(params);
     if (method === "device.connect") {
       if (opts.failConnect?.()) throw { code: -32002, message: "DEVICE_NOT_FOUND" };
       return { state: "connected", transport: String(params.transport), firmware: "FW1", device_count: 2 };
@@ -338,7 +350,8 @@ describe("connection manager (research C7, feature 007)", () => {
   it("blocks on an engine API mismatch", async () => {
     const { conn, store, calls } = setup();
     await conn.onEvent({ kind: "hello", hello: { api_version: 1, engine_version: "x", platform: "linux" } });
-    expect(store.state.status_text).toContain("mismatch");
+    expect(store.state.status_text).toBe("Engine mismatch");
+    expect(store.state.conn_blocked).toBe(true);
     await conn.attempt();
     expect(calls).toEqual([]);
     vi.useRealTimers();
@@ -354,21 +367,192 @@ describe("status text of engine errors (feature 008)", () => {
     expect(statusText("NOT_CONNECTED")).toBe("Link lost");
     expect(statusText("DEVICE_NOT_FOUND")).toBe("No amp found");
   });
-  it("never shows a raw UPPER_CASE code", () => {
-    expect(statusText({ code: -32099, message: "SOMETHING_ODD" })).toBe("Connection error");
-    expect(statusText("SOMETHING_ODD")).toBe("Connection error");
-  });
-  it("truncates other text to fit the 96 px box, with an ellipsis", () => {
-    const s = statusText(new Error("Something failed in a very long way indeed"));
-    expect(s.length).toBeLessThanOrEqual(16);
-    expect(s.endsWith("\u2026")).toBe(true);
-    expect(statusText({ code: -1, message: "short" })).toBe("short");
+  it("never shows a raw code or message (feature 009)", () => {
+    expect(statusText({ code: -32099, message: "SOMETHING_ODD" })).toBe("Connect failed");
+    expect(statusText("SOMETHING_ODD")).toBe("Connect failed");
+    expect(statusText(new Error("Something failed in a very long way indeed"))).toBe("Connect failed");
+    expect(statusText({ code: -1, message: "short" })).toBe("Connect failed");
   });
   it("the connect loop shows the friendly text when no amp is found", async () => {
     const { conn, store } = setup({ failConnect: () => true });
     await conn.attempt();
     expect(store.state.status_text).toBe("No amp found");
     store.dispatch({ type: "user_disconnect" });
+    vi.useRealTimers();
+  });
+});
+
+// ---- feature 009: retry policy, stop, final errors, USB list --------------------------------
+
+const DNF = { code: -32002, message: "DEVICE_NOT_FOUND", data: { detail: "no amp" } };
+const connects = (calls: string[]) => calls.filter((c) => c === "device.connect").length;
+const policy = (p: Partial<StartPolicy>): StartPolicy => ({ auto: true, maxAttempts: null, ...p });
+
+describe("connection manager UX (feature 009)", () => {
+  it("USB DEVICE_NOT_FOUND: quiet retries every 2 s, no connecting dispatch while quiet", async () => {
+    const states: string[] = [];
+    const { conn, calls, store } = setup({ transport: "usb", connect: () => { throw DNF; } });
+    store.subscribe((s) => { if (states.at(-1) !== s.connection) states.push(s.connection); });
+    await conn.attempt();
+    expect(store.state.status_text).toBe("No amp found");
+    expect(store.state.usb_devices.count).toBe(0);
+    expect(store.state.conn_error?.code).toBe(-32002);
+    const before = states.length;
+    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(connects(calls)).toBe(3);
+    expect(states.slice(before)).toEqual([]); // quiet: never `connecting` again
+    expect(store.state.conn_quiet).toBe(false);
+    store.dispatch({ type: "user_disconnect" });
+    vi.useRealTimers();
+  });
+  it("a found amp that times out is a visible retry", async () => {
+    const { conn, store } = setup({ transport: "usb", connect: () => { throw { code: -32003, message: "TIMEOUT" }; } });
+    await conn.attempt();
+    expect(store.state.status_text).toBe("No reply");
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(store.state.conn_error?.code).toBe(-32003);
+    store.dispatch({ type: "user_disconnect" });
+    vi.useRealTimers();
+  });
+  it.each([-32014, -32011, -32012, -32010, -32007, -32005])("final code %i: no retry, idle", async (code) => {
+    const { conn, calls, store } = setup({ transport: "ble", connect: () => { throw { code, message: "X", data: { reason: "powered_off" } }; } });
+    await conn.attempt();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(connects(calls)).toBe(1);
+    expect(store.state.reconnecting).toBeNull();
+    expect(store.state.connection).toBe("disconnected");
+    expect(store.state.conn_error?.code).toBe(code);
+    vi.useRealTimers();
+  });
+  it("adapter off with a reason gives the matching status", async () => {
+    const { conn, store } = setup({ transport: "ble", connect: () => { throw { code: -32011, message: "ADAPTER_OFF", data: { reason: "no_adapter" } }; } });
+    await conn.attempt();
+    expect(store.state.status_text).toBe("No BT adapter");
+    expect(store.state.conn_log.at(-1)).toMatchObject({ kind: "ble", name: "ADAPTER_OFF" });
+    vi.useRealTimers();
+  });
+  it("BLE start with a saved amp: three attempts, then idle", async () => {
+    const { conn, calls, store } = setup({ transport: "ble", connect: () => { throw { code: -32003, message: "TIMEOUT" }; } });
+    store.dispatch({ type: "ble_device", device: { name: "AB OctaPro BLE", address: "00:00:5E:00:53:01" } });
+    await conn.start(policy({ maxAttempts: 3 }));
+    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(connects(calls)).toBe(3);
+    expect(store.state.reconnecting).toBeNull();
+    expect(store.state.status_text).toBe("No reply");
+    vi.useRealTimers();
+  });
+  it("BLE start without an address makes no attempt", async () => {
+    const { conn, calls } = setup({ transport: "ble" });
+    await conn.start(policy({ auto: false, maxAttempts: 0 }));
+    await conn.userAction("connect");
+    expect(calls).toEqual([]);
+    expect(conn.needsScan()).toBe(true);
+    vi.useRealTimers();
+  });
+  it("a saved Bluetooth address goes with the connect", async () => {
+    const { conn, call, store } = setup({ transport: "ble" });
+    store.dispatch({ type: "ble_device", device: { name: "AB OctaPro BLE", address: "00:00:5E:00:53:01" } });
+    await conn.start(policy({ maxAttempts: 3 }));
+    expect(call).toHaveBeenCalledWith("device.connect", { transport: "ble", device_index: 0, address: "00:00:5E:00:53:01" });
+    vi.useRealTimers();
+  });
+  it("an env policy retries without limit", async () => {
+    const { conn, calls, store } = setup({ transport: "ble", connect: () => { throw { code: -32003, message: "TIMEOUT" }; } });
+    await conn.start(policy({ maxAttempts: null }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(connects(calls)).toBeGreaterThan(4);
+    store.dispatch({ type: "user_disconnect" });
+    vi.useRealTimers();
+  });
+  it("stop while retrying cancels the timer and shows Stopped", async () => {
+    const { conn, calls, store } = setup({ transport: "usb", connect: () => { throw DNF; } });
+    await conn.attempt();
+    await conn.userAction("stop");
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(connects(calls)).toBe(1);
+    expect(store.state.status_text).toBe("Stopped");
+    expect(store.state.user_disconnected).toBe(true);
+    expect(store.state.reconnecting).toBeNull();
+    vi.useRealTimers();
+  });
+  it("stop while device.connect is pending: it is disconnected again when it resolves", async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => { release = r; });
+    const { conn, calls, store } = setup({
+      transport: "usb",
+      connect: async () => { await gate; return { state: "connected", transport: "usb", firmware: "FW", device_count: 1 }; },
+    });
+    const p = conn.attempt();
+    await vi.advanceTimersByTimeAsync(10);
+    await conn.userAction("stop");
+    release();
+    await vi.advanceTimersByTimeAsync(10);
+    await p;
+    expect(calls.filter((c) => c === "device.disconnect")).toHaveLength(1);
+    expect(store.state.connection).toBe("disconnected");
+    expect(calls).not.toContain("master.read");
+    expect(store.state.status_text).toBe("Stopped");
+    vi.useRealTimers();
+  });
+  it("clicking Connected disconnects and says Disconnected", async () => {
+    const { conn, store, calls } = setup();
+    await conn.attempt();
+    await conn.userAction("disconnect");
+    expect(calls).toContain("device.disconnect");
+    expect(store.state.status_text).toBe("Disconnected");
+    vi.useRealTimers();
+  });
+  it("user connect after stop starts again", async () => {
+    const { conn, store } = setup();
+    await conn.userAction("stop");
+    await conn.userAction("connect");
+    expect(store.state.connection).toBe("connected");
+    vi.useRealTimers();
+  });
+  it("log errors and fatal events go to the log, never the raw text to the status box", async () => {
+    const { conn, store } = setup();
+    await conn.onEvent({ kind: "log", level: "error", message: "Traceback: boom" });
+    expect(store.state.status_text).toBe("Engine error");
+    expect(store.state.conn_log.at(-1)?.detail).toBe("Traceback: boom");
+    await conn.onEvent({ kind: "fatal", message: "x" });
+    expect(store.state.status_text).toBe("Engine error");
+    await conn.onEvent({ kind: "engine_exited", restarting: false });
+    expect(store.state.status_text).toBe("Engine stopped");
+    vi.useRealTimers();
+  });
+  it("hello stores the platform", async () => {
+    const { conn, store } = setup();
+    await conn.onEvent({ kind: "hello", hello: { api_version: 2, engine_version: "x", platform: "darwin" } });
+    expect(store.state.platform).toBe("darwin");
+    vi.useRealTimers();
+  });
+  it("refreshUsb maps the answers", async () => {
+    let answer: unknown = { count: 2 };
+    const { conn, store } = setup({ list: () => { if (answer instanceof Error) throw answer; if (typeof answer === "object" && answer && "code" in answer) throw answer; return answer; } });
+    await conn.refreshUsb();
+    expect(store.state.usb_devices).toEqual({ count: 2, missing: false });
+    answer = { code: -32601, message: "METHOD_NOT_FOUND" };
+    await conn.refreshUsb();
+    expect(store.state.usb_devices).toEqual({ count: null, missing: false });
+    answer = { code: -32014, message: "USB_LIBRARY_MISSING" };
+    await conn.refreshUsb();
+    expect(store.state.usb_devices).toEqual({ count: null, missing: true });
+    vi.useRealTimers();
+  });
+  it("a USB success stores the device count", async () => {
+    const { conn, store } = setup({ transport: "usb" });
+    await conn.attempt();
+    expect(store.state.usb_devices.count).toBe(2);
+    vi.useRealTimers();
+  });
+  it("connectTo passes device_index and records its error", async () => {
+    const { conn, call, store } = setup({ transport: "usb" });
+    await conn.connectTo({ transport: "usb", device_index: 1 });
+    expect(call).toHaveBeenCalledWith("device.connect", { transport: "usb", device_index: 1 });
+    expect(store.state.device_index).toBe(1);
     vi.useRealTimers();
   });
 });

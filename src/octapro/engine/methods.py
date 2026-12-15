@@ -43,6 +43,7 @@ from octapro.protocol.constants import EQ_RESET_ALL, ROUTING_CROSSPOINTS, speake
 from octapro.transport import usbbackend
 from octapro.transport.base import Transport
 from octapro.transport.linksim import (
+    BleSimScan,
     BleSimTransport,
     LatencyTransport,
     LinkProfile,
@@ -57,7 +58,7 @@ ReplyFn = Callable[[Any, rpc.RpcError | None], None]
 TOPICS = ("knob", "connection", "progress", "link")
 LOCAL_METHODS = frozenset({
     "engine.hello", "engine.shutdown", "device.status", "link.stats", "link.log",
-    "requests.cancel", "events.subscribe", "settings.get", "settings.set",
+    "requests.cancel", "events.subscribe", "settings.get", "settings.set", "device.list",
 })
 NOISE_GATE_RANGE_DB = (-100.0, 0.0)  # engine window (research.md C8), not a device limit
 _TYPE_CODES = {"lr": 0, "bessel": 1, "butterworth": 2}
@@ -102,9 +103,28 @@ def _is_octapro(name: str | None) -> bool:
 
 
 def sort_scan(devices: list[Params]) -> list[Params]:
-    """OctaPro first, then by signal strength (strongest first, unknown last)."""
-    return sorted(devices, key=lambda d: (not d["is_octapro"],
-                                          -(d["rssi"] if d["rssi"] is not None else -1000)))
+    """One entry per address (strongest rssi, first non-empty name), then OctaPro first, then
+    signal strength (strongest first, unknown last), ties by address."""
+    by_addr: dict[str, Params] = {}
+    for dev in devices:
+        cur = by_addr.get(dev["address"])
+        if cur is None:
+            by_addr[dev["address"]] = dict(dev)
+            continue
+        if not cur["name"] and dev["name"]:
+            cur["name"] = dev["name"]
+        if dev["rssi"] is not None and (cur["rssi"] is None or dev["rssi"] > cur["rssi"]):
+            cur["rssi"] = dev["rssi"]
+        cur["is_octapro"] = cur["is_octapro"] or dev["is_octapro"]
+    return sorted(by_addr.values(), key=lambda d: (
+        not d["is_octapro"], -(d["rssi"] if d["rssi"] is not None else -1000), d["address"]))
+
+
+def _with_reason(exc: AdapterOff | PermissionDenied) -> Params:
+    data: Params = {"detail": str(exc)}
+    if exc.reason:
+        data["reason"] = exc.reason
+    return data
 
 
 def map_exception(exc: Exception) -> rpc.RpcError:
@@ -114,9 +134,9 @@ def map_exception(exc: Exception) -> rpc.RpcError:
     if isinstance(exc, BleUnavailable):
         return rpc.RpcError(rpc.BLE_UNAVAILABLE, data={"detail": str(exc)})
     if isinstance(exc, AdapterOff):
-        return rpc.RpcError(rpc.ADAPTER_OFF, data={"detail": str(exc)})
+        return rpc.RpcError(rpc.ADAPTER_OFF, data=_with_reason(exc))
     if isinstance(exc, PermissionDenied):
-        return rpc.RpcError(rpc.PERMISSION_DENIED, data={"detail": str(exc)})
+        return rpc.RpcError(rpc.PERMISSION_DENIED, data=_with_reason(exc))
     if isinstance(exc, LinkLost):
         return rpc.RpcError(rpc.NOT_CONNECTED, data={"detail": str(exc)})
     if isinstance(exc, UsbLibraryMissing):
@@ -202,8 +222,10 @@ class EngineCore:
         clock: SimClock | None = None,
         threaded: bool = True,
         link_sim: LinkProfile | None = None,
+        ble_sim_scan: BleSimScan | None = None,
     ) -> None:
         self.link_sim = link_sim
+        self.ble_sim_scan = ble_sim_scan or BleSimScan()
         self._poll_interval = poll_interval_s
         self._poller: Poller | None = None
         self.writer = writer
@@ -240,6 +262,7 @@ class EngineCore:
             "engine.shutdown": self.shutdown,
             "device.connect": self.connect,
             "device.disconnect": self.disconnect,
+            "device.list": self.device_list,
             "device.status": self.status,
             "link.stats": self.link_stats,
             "link.log": self.link_log_method,
@@ -465,6 +488,28 @@ class EngineCore:
 
     # --- device.* -----------------------------------------------------------------------
 
+    def device_list(self, params: Params) -> Params:
+        """Count the amplifiers a transport kind can see, without opening or claiming one."""
+        kind = p_enum(params, "transport", ("usb", "hid", "fake"))
+        if kind == "fake":
+            return {"count": 1}
+        if kind == "hid":
+            from octapro.transport import oshid
+
+            return {"count": len(oshid.default_backend().enumerate())}
+        from octapro.protocol.constants import PID, VID
+
+        try:
+            import usb.core as _core
+        except ImportError as exc:
+            raise UsbLibraryMissing(f"pyusb is not available: {exc}") from exc
+        try:
+            found = list(_core.find(find_all=True, idVendor=VID, idProduct=PID,
+                                    backend=usbbackend.get_backend()))
+        except _core.NoBackendError as exc:
+            raise UsbLibraryMissing(f"no libusb library could be loaded: {exc}") from exc
+        return {"count": len(found)}
+
     def _connected_result(self) -> Params:
         t = self._transport
         res: Params = {"state": "connected", "transport": self._kind, "firmware": self._firmware,
@@ -481,6 +526,7 @@ class EngineCore:
             raise rpc.RpcError(rpc.FORBIDDEN, data={
                 "detail": "link simulation is only allowed with fake, hid and ble-sim"})
         if kind == "ble-sim":
+            self.ble_sim_scan.check_connect()
             transport: Any = BleSimTransport(sim, self._clock, state=self._sim_amp)
             self._sim_amp = transport.state
         elif kind == "ble":
@@ -728,7 +774,9 @@ class EngineCore:
                 raise rpc.RpcError(rpc.BUSY, data={"state": self._state,
                                                    "transport": self._kind})
         if kind == "ble-sim":
-            return {"devices": sort_scan(BleSimTransport.scan())}
+            if self.ble_sim_scan.prompt_ms:
+                self._clock.sleep(self.ble_sim_scan.prompt_ms / 1000.0)
+            return {"devices": sort_scan(self.ble_sim_scan.devices())}
         return {"devices": sort_scan(self._scan_real(seconds))}
 
     def _scan_real(self, seconds: int) -> list[Params]:

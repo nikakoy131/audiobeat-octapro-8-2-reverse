@@ -13,9 +13,15 @@ xy() { python3 "$GEOM" "$@"; }
 
 # launch_app [extra env...] : start the app, wait for the window and the green button
 launch_app() {
-  # feature 007: OCTAPRO_LINK_SIM (a link profile) is passed through to the engine
-  env OCTAPRO_TRANSPORT=${OCTAPRO_TRANSPORT:-hid} OCTAPRO_ENGINE="$ENGINE" OCTAPRO_LAYOUT_DUMP="$DUMP" \
+  # feature 007: OCTAPRO_LINK_SIM (a link profile) is passed through to the engine.
+  # feature 009: OCTAPRO_BLE_SIM_SCAN (scan simulation) and OCTAPRO_BLE_KIND (ble-sim scanning while
+  # on USB) are passed through; OCTAPRO_TRANSPORT set but empty launches without the variable.
+  local tenv=(OCTAPRO_TRANSPORT="${OCTAPRO_TRANSPORT:-hid}")
+  [ "${OCTAPRO_TRANSPORT+x}" = x ] && [ -z "$OCTAPRO_TRANSPORT" ] && tenv=(-u OCTAPRO_TRANSPORT)
+  env "${tenv[@]}" OCTAPRO_ENGINE="$ENGINE" OCTAPRO_LAYOUT_DUMP="$DUMP" \
     ${OCTAPRO_LINK_SIM:+OCTAPRO_LINK_SIM="$OCTAPRO_LINK_SIM"} OCTAPRO_LINK_LOG="$RUN/engine-link.log" \
+    ${OCTAPRO_BLE_SIM_SCAN:+OCTAPRO_BLE_SIM_SCAN="$OCTAPRO_BLE_SIM_SCAN"} \
+    ${OCTAPRO_BLE_KIND:+OCTAPRO_BLE_KIND="$OCTAPRO_BLE_KIND"} \
     WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 "$@" "$APPBIN" >"$RUN/app.log" 2>&1 &
   APP=$!
   wid=$(wait_window '^OctaPro' 20) || { note "FAIL: no window"; return 1; }
@@ -253,3 +259,41 @@ import json, sys
 print(json.load(open(sys.argv[1])).get("values", {}).get(sys.argv[2], ""))
 PY
 }
+
+# --- feature 009: connection UX ---------------------------------------------------------------
+
+# wait_value <id> <regex> <timeout-s> : poll the dump until window value <id> matches the regex
+wait_value() {
+  local end=$((SECONDS + ${3:-5}))
+  while [ $SECONDS -le $end ]; do
+    python3 - "$DUMP" "$1" "$2" 2>/dev/null <<'PY' && return 0
+import json, re, sys
+v = json.load(open(sys.argv[1])).get("values", {}).get(sys.argv[2], "")
+sys.exit(0 if re.search(sys.argv[3], v) else 1)
+PY
+    sleep 0.2
+  done
+  return 1
+}
+
+# dump_field <section> <id> : a dump section entry (states, items, titles, classes), JSON text
+dump_field() {
+  python3 - "$DUMP" "$1" "$2" 2>/dev/null <<'PY'
+import json, sys
+v = json.load(open(sys.argv[1])).get(sys.argv[2], {}).get(sys.argv[3], "")
+print(v if isinstance(v, str) else json.dumps(v, sort_keys=True))
+PY
+}
+
+# wait_field <section> <id> <regex> <timeout-s> : poll until dump_field matches
+wait_field() {
+  local end=$((SECONDS + ${4:-5}))
+  while [ $SECONDS -le $end ]; do
+    [[ "$(dump_field "$1" "$2")" =~ $3 ]] && return 0
+    sleep 0.2
+  done
+  return 1
+}
+
+# reset_saved_config : forget a saved transport / Bluetooth amp left by an earlier scenario
+reset_saved_config() { rm -f "$HOME"/.config/octapro/*.json 2>/dev/null; true; }

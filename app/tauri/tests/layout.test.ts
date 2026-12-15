@@ -74,6 +74,14 @@ describe("layout feature 007 additions", () => {
     }
     for (let i = 1; i <= 6; i++) expect(elementIds()).toContain(`conn_row_${i}`);
   });
+  it("has the feature 009 connection elements and colours", () => {
+    expect(element("conn_show_all")).toEqual({ x: 592, y: 250, w: 14, h: 14 });
+    expect(element("conn_show_all_label")).toEqual({ x: 614, y: 248, w: 60, h: 18 });
+    expect(element("conn_help")).toEqual({ x: 416, y: 282, w: 368, h: 142 });
+    const c = layout().colors as unknown as Record<string, string>;
+    expect(c.connecting).toBe("#8a6a12");
+    expect(c.connecting_border).toBe("#b08a2a");
+  });
   it("defines the link colours", () => {
     const c = layout().colors as unknown as Record<string, string>;
     for (const k of ["link_good", "link_slow", "link_very_slow", "link_alert_bg", "link_alert_text", "pending_outline", "failed_outline"]) {

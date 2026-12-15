@@ -245,6 +245,56 @@ class TestMapBleakError:
     def test_by_message(self, msg, cls):
         assert isinstance(map_bleak_error(RuntimeError(msg)), cls)
 
+    @pytest.mark.parametrize(
+        "reason,cls,expected",
+        [
+            ("DENIED_BY_USER", PermissionDenied, "denied"),
+            ("DENIED_BY_SYSTEM", PermissionDenied, "restricted"),
+            ("DENIED_BY_UNKNOWN", PermissionDenied, "unknown"),
+            ("POWERED_OFF", AdapterOff, "powered_off"),
+            ("NO_BLUETOOTH", AdapterOff, "no_adapter"),
+            ("NO_BLE_CENTRAL_ROLE", AdapterOff, "no_central"),
+            ("UNKNOWN", AdapterOff, "unknown"),
+        ],
+    )
+    def test_by_bleak_reason(self, reason, cls, expected):
+        import enum
+
+        class BleakBluetoothNotAvailableReason(enum.Enum):
+            DENIED_BY_USER = 1
+            DENIED_BY_SYSTEM = 2
+            DENIED_BY_UNKNOWN = 3
+            POWERED_OFF = 4
+            NO_BLUETOOTH = 5
+            NO_BLE_CENTRAL_ROLE = 6
+            UNKNOWN = 7
+
+        class BleakBluetoothNotAvailableError(Exception):
+            def __init__(self, msg, reason):
+                super().__init__(msg)
+                self.reason = reason
+
+        exc = BleakBluetoothNotAvailableError(
+            "Bluetooth is not available", BleakBluetoothNotAvailableReason[reason]
+        )
+        err = map_bleak_error(exc)
+        assert type(err) is cls
+        assert err.reason == expected
+
+    @pytest.mark.parametrize(
+        "msg,cls,reason",
+        [
+            ("org.bluez.Error.NotReady", AdapterOff, "powered_off"),
+            ("org.freedesktop.DBus.Error.ServiceUnknown", AdapterOff, "no_adapter"),
+            ("No Bluetooth adapters found.", AdapterOff, "no_adapter"),
+            ("org.bluez.Error.NotPermitted", PermissionDenied, "denied"),
+        ],
+    )
+    def test_message_fallback_reasons(self, msg, cls, reason):
+        err = map_bleak_error(RuntimeError(msg))
+        assert type(err) is cls
+        assert err.reason == reason
+
     def test_passthrough_of_our_own_errors(self):
         e = TransportTimeout("x")
         assert map_bleak_error(e) is e

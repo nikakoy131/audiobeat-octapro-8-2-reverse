@@ -442,6 +442,22 @@ def test_dump_regex_checks_a_value_text_of_a_dump_file(tmp_path):
     assert not missing["ok"] and "missing" in missing["detail"]
 
 
+def test_dump_regex_sections_match_the_json_text_of_a_field(tmp_path):
+    (tmp_path / "d.json").write_text(json.dumps({
+        "values": {}, "states": {"connect": "searching"},
+        "items": {"device": [{"label": "USB (none found)", "disabled": True}]},
+        "classes": {"conn_row_1": ["amp", "sel"]}, "hidden": ["conn_help"]}))
+    ok = packetcheck.exp_dump_regex(tmp_path, [
+        {"dump": "d.json", "section": "states", "id": "connect", "pattern": "^searching$"},
+        {"dump": "d.json", "section": "items", "id": "device", "pattern": r'"disabled": true'},
+        {"dump": "d.json", "section": "classes", "id": "conn_row_1", "pattern": r"amp.*sel"},
+        {"dump": "d.json", "section": "hidden", "id": "-", "pattern": "conn_help"}])
+    assert ok["ok"], ok
+    bad = packetcheck.exp_dump_regex(tmp_path, [
+        {"dump": "d.json", "section": "states", "id": "connect", "pattern": "^idle$"}])
+    assert not bad["ok"]
+
+
 def test_check_packets_runs_dump_regex_and_engine_link_log_source(tmp_path):
     run = tmp_path / "run"
     run.mkdir()
