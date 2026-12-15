@@ -51,7 +51,7 @@ Phase 4 needs 1-3; Phase 5 needs 4; Phase 6 last. Every task leaves all gates gr
 
 ## Phase 2: Shell (Rust)
 
-- [ ] T004 (shell) `app_config` reports `transport_source` and `ble_kind` (FR-011). Tests first
+- [x] T004 (shell) `app_config` reports `transport_source` and `ble_kind` (FR-011). Tests first
       in `app/tauri/src-tauri/src/main.rs` (`#[cfg(test)]`): `config_json` with env transport
       `hid` -> source `env`; settings transport `ble` and no env -> `settings`; neither ->
       `default` + `usb`; `ble_kind` from `OCTAPRO_BLE_KIND=ble-sim`, from env transport
@@ -60,7 +60,7 @@ Phase 4 needs 1-3; Phase 5 needs 4; Phase 6 last. Every task leaves all gates gr
 
 ## Phase 3: Pure tables (TypeScript)
 
-- [ ] T005 (connui core) `app/tauri/src/connui.ts`: `connUi`, `connectButton`, `statusFor`,
+- [x] T005 (connui core) `app/tauri/src/connui.ts`: `connUi`, `connectButton`, `statusFor`,
       `STATUS_MAX = 16`, `isFinal`, `deviceMenu`, `shortBtName`, `startPolicy`. Tests first in
       new `app/tauri/tests/connui.test.ts`, one case per row of connection-ux.md sections 1-5:
       every state's label/class/title/action; quiet searching never yields `Connecting...`;
