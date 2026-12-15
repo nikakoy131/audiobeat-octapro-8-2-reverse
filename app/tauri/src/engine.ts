@@ -70,6 +70,10 @@ export async function writeDropUser(): Promise<void> {
 
 export interface AppConfig {
   transport: string;
+  /** where `transport` came from: the OCTAPRO_TRANSPORT variable, saved settings, or default */
+  transport_source?: "env" | "settings" | "default";
+  /** transport kind used for Bluetooth: `ble-sim` lets the VM scan the simulator */
+  ble_kind?: "ble" | "ble-sim";
   version?: string;
   ble?: { address: string | null; name: string } | null;
 }
