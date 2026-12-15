@@ -32,6 +32,10 @@ ACK_PREFIXES: tuple[bytes, ...] = (b"\xee\xbb", b"\xee\x55", b"\xbe\x70\x1d\x00"
 # placeholder is used rather than trying to guess the USB-side status code.
 SYNTHETIC_STATUS = b"\x00\x00"
 
+# What `transact()` returns for a write over BLE: the USB-layout generic ACK (status 0x0002,
+# `ee bb`), zero padded to the USB report size, so callers keep their contract.
+SYNTHETIC_ACK = b"\x02\x00\xee\xbb".ljust(256, b"\x00")
+
 
 def is_ack_frame(frame: bytes) -> bool:
     """True if `frame` is a short ACK/status notification, not response data."""

@@ -20,10 +20,11 @@ from pathlib import Path
 from typing import Literal, cast
 
 # "hid" = the OS HID layer (Linux hidraw; used with the emulator). "fake" is an in-memory
-# amplifier for the engine/tests: accepted only as an explicit override, never saved.
-TransportKind = Literal["usb", "ble", "hid", "fake"]
+# amplifier for the engine/tests and "ble-sim" its simulated BLE peripheral: both are accepted
+# only as an explicit override, never saved.
+TransportKind = Literal["usb", "ble", "hid", "fake", "ble-sim"]
 _SAVED_KINDS = ("usb", "ble", "hid")
-_ALL_KINDS = (*_SAVED_KINDS, "fake")
+_ALL_KINDS = (*_SAVED_KINDS, "fake", "ble-sim")
 
 DEFAULT_BLE_NAME = "AB OctaPro BLE"
 

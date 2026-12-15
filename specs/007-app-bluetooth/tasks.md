@@ -36,7 +36,7 @@ the app gate green). Phases 2-3 depend on Phase 1; Phase 4 can run after T008; P
       `tests/test_amp_state.py` (after gain, EQ, mute, routing writes `channel_trailer_ok` is
       true) and `tests/test_uhid_shim_state.py` (shim served block still passes). Files:
       `src/octapro/transport/amp_state.py`.
-- [ ] T003 (clock + sim) `src/octapro/transport/linksim.py`: `SimClock`/`RealClock`/
+- [x] T003 (clock + sim) `src/octapro/transport/linksim.py`: `SimClock`/`RealClock`/
       `VirtualClock`, `LinkProfile.parse()` (all fields of FR-011, errors for unknown keys,
       `str()` round trip), `LatencyTransport` (latency + jitter from a seeded RNG, drop -> raises
       `TransportTimeout` after the provided timeout while the inner transport did receive the

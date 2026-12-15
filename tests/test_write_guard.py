@@ -86,3 +86,31 @@ class TestWriteBridgeDryRun:
     def test_dry_run_no_device_needed(self):
         assert run_write_bridge(bridged=True, commit=False) == 0
         assert run_write_bridge(bridged=False, commit=False) == 0
+
+
+class TestOverBleSim:
+    """The same commands run over the simulated BLE peripheral (feature 007)."""
+
+    def setup_method(self):
+        from octapro.transport import set_override
+
+        set_override("ble-sim", None)
+
+    def teardown_method(self):
+        from octapro.transport import set_override
+
+        set_override(None, None)
+
+    def test_commit_write_completes_and_applies(self, monkeypatch):
+        from octapro.transport import linksim
+
+        monkeypatch.setattr(linksim, "RealClock", linksim.VirtualClock)
+        assert run_write_gain(channel=3, db=-6.0, commit=True) == 0
+        assert run_write_mute(channel=2, mute=True, commit=True) == 0
+
+    def test_guards_still_refuse(self, monkeypatch):
+        from octapro.transport import linksim
+
+        monkeypatch.setattr(linksim, "RealClock", linksim.VirtualClock)
+        assert run_write_gain(channel=0, db=-3.0, commit=True) == 1
+        assert run_write_master(db=99.0, commit=True) == 1

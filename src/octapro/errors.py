@@ -32,3 +32,7 @@ class TransportTimeout(OctaProError):
 
 class UnsupportedTransport(OctaProError):
     """The requested transport cannot run on this platform or in this context."""
+
+
+class LinkLost(OctaProError):
+    """The link is gone (BLE disconnect callback, simulated disconnect); not a timeout."""

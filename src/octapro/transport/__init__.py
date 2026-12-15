@@ -38,6 +38,10 @@ def open_transport() -> Transport:
         from octapro.transport.oshid import HidLayerTransport
 
         return HidLayerTransport(device_index=resolved.device_index)
+    if resolved.kind == "ble-sim":
+        from octapro.transport.linksim import BleSimTransport
+
+        return BleSimTransport()
     if resolved.kind == "fake":
         from octapro.transport.fake import FakeTransport
 
