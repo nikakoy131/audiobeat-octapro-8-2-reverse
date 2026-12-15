@@ -100,6 +100,48 @@ csum = (sum(pkt[4:13]) - 0x20) & 0xFF
 ```
 i.e. sum of: addr_lo + addr_hi + sub + data_bytes[0..4], minus 32, mod 256.
 
+### Length field (observed 2026-12; offline, `tests/test_protocol_length_field.py`)
+
+Bytes `[2:4]` of every OUT packet are a little-endian length: `u16 + 4` equals the meaningful
+packet length (checksum byte included, zero padding excluded). The "CMD byte" is therefore the
+low byte of that length. Every builder in `protocol/packet.py` agrees:
+
+| CMD (`[2]`) | meaningful length | notes |
+|---|---|---|
+| `0x04` | 8 | no checksum; byte `[8]` of a USB report is a stale leftover |
+| `0x05` | 9 | session open, READ_BLOCK, channel flags, source, sensitivity, delay unit |
+| `0x08` | 12 | float writes, preset save/recall |
+| `0x0a` | 14 | WRITE_DSP, checksum at `[13]` |
+| `0x1c` | 32 | link / bridge group table |
+| `0x20` | 36 | routing row |
+| `0x2c` | 48 | all-gain vector |
+
+The same field in a response gives the BLE frame length (`u16 + 4`, see BLE.md "Response
+framing"). Over BLE the packet is sent at exactly this length, not padded to 256 bytes.
+
+### Channel-block trailer checksum (BLE frame layout)
+
+A channel READ_BLOCK response carries a checksum in its last meaningful byte:
+`frame[245] == (sum(frame[2:245]) - 0x12) & 0xFF` (frame = the BLE response, 246 bytes, no
+status word; the USB `InPacket` equivalent is shifted by the 2-byte status word). Evidence: all
+ten channel blocks in the shipped fixture (`src/octapro/transport/fake_device.json`, loaded by
+`transport.amp_state.load_fixture`) and the paired request/response replay table
+(`scripts/build_replay_table.py`) satisfy it; `AmpState` recomputes it after every write, and
+`ble_frame.channel_trailer_ok` checks it. A reassembled block that fails the check (a duplicated
+or lost notification chunk) is discarded and read again. Cross-reference: BLE.md "Desktop app".
+BLE drops the two trailing zero bytes of a block, so a BLE block is 2 bytes shorter than the USB
+one; the engine pads them back before parsing.
+
+### Write semantics over BLE
+
+A write (anything except READ_BLOCK and the CMD 0x04 queries at `0x00b0`) is answered only by
+short ACK frames (`ee bb`, `ee 55`, `be 70 1d 00`, `be 70 22`), never by an `e0 a2` echo. The
+vendor app (and, per the owner's field-tested Android app, the desktop design) therefore treats a
+write as complete on the GATT write acknowledgement. Unverified on hardware by this repository:
+the only evidence is that Android app's behaviour; a read-back (READ_BLOCK) is the way to confirm
+a write took effect. Earlier text in this repo that implies `octaproctl --transport ble write`
+returned a verified reply is historical (see BLE.md).
+
 ---
 
 ## Command Types

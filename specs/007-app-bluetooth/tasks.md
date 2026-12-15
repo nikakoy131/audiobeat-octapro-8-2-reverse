@@ -117,7 +117,7 @@ the app gate green). Phases 2-3 depend on Phase 1; Phase 4 can run after T008; P
       the final value last; no `disconnected` at 10 s; `disconnect_at` -> `disconnected` within
       30 s + one heartbeat interval; stale frames counted, never decoded; USB(fake) without a
       profile produces the same packets as before (compare with the golden read sequence).
-- [ ] T010 (protocol docs) PROTOCOL.md: length-field observation (with the builder table),
+- [x] T010 (protocol docs) PROTOCOL.md: length-field observation (with the builder table),
       channel-block trailer checksum (fixture + replay table evidence, BLE.md cross-reference),
       BLE write semantics (writes get only ACK frames; complete on the GATT acknowledgement);
       docs/findings/BLE.md: correct the sentences implying `octaproctl --transport ble write ...`

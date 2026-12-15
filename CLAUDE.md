@@ -49,7 +49,10 @@ src/octapro/
                        bridge.set, preset.save/recall/export/import, sensitivity.set,
                        noise_gate.measure/set_threshold/set_enabled, eq.reset {ch}|{all})
     serialize.py       decoded blocks -> JSON shapes
-    poller.py          keepalive thread + `event.knob`, 3 timeouts -> disconnect
+    poller.py          thread-free heartbeat + `event.knob` (USB: a515 keepalive; BLE: master
+                       READ_BLOCK); driven by the scheduler (api 2)
+    scheduler.py       priority job scheduler (P0 writes .. P3 heartbeat), cancel, fail_all
+    linkhealth.py      RTT classes, link level, adaptive timeouts, loss rules, LinkLog
   protocol/response.py reference EQ response curve (RBJ peaking + the original app's HP/LP drawing model), golden-file source
   transport/
     __init__.py        open_transport() factory — USB/BLE/HID selection via config.resolve_transport()
@@ -63,7 +66,9 @@ src/octapro/
                         transact = SET_REPORT+GET_REPORT pair (lock-protected), keepalive thread
     ble.py               BleTransport (bleak, lazy import): AE00 GATT bridge, asyncio
                         loop on a background thread, transact() reassembles AE02 notifications
-    ble_frame.py         pure (no bleak) BLE response reassembly/normalization helpers
+    ble_frame.py         pure (no bleak) BLE helpers: sans-io Reassembler, expected_reply (read vs
+                        write), channel trailer check, synthetic ACK
+    linksim.py           link simulator: LinkProfile, VirtualClock, LatencyTransport, `ble-sim`
   commands/
     info.py            handshake + firmware banner
     read.py            read channel(s), decoded table output
@@ -297,7 +302,9 @@ persisted in a per-user JSON config (`octapro.config`) — see README.md
 "Transports". BLE is ~50× slower per transaction than USB (READ_BLOCK ≈
 0.3–0.55 s vs ≈ 7 ms; see docs/findings/BLE.md "Timing"), so the keepalive
 interval is per-transport (`KeepaliveMixin.keepalive_interval_s`: USB 0.45 s,
-BLE 1.0 s) and the BLE response timeout is 5 s. Optionally still open: CMD
+BLE 1.0 s) for the CLI, and the CLI BLE response timeout is 5 s. The engine (api 2) instead uses
+a master-read heartbeat, 80 ms GATT pacing, adaptive 8..20 s timeouts, and completes BLE writes on
+the GATT acknowledgement (docs/findings/BLE.md "Desktop app"; unverified on hardware). Optionally still open: CMD
 `0x90` car-preset table, `01 fe` media/U-disk namespace, BLE MTU negotiation.
 
 ## Analysis Tools (installed on this machine)
