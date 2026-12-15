@@ -43,11 +43,25 @@ class BleUnavailable(OctaProError):
 
 
 class AdapterOff(OctaProError):
-    """No Bluetooth adapter, or it is switched off."""
+    """No Bluetooth adapter, or it is switched off.
+
+    `reason`: powered_off | no_adapter | no_central | unknown (None when not known).
+    """
+
+    def __init__(self, message: str = "", reason: str | None = None) -> None:
+        super().__init__(message)
+        self.reason = reason
 
 
 class PermissionDenied(OctaProError):
-    """The OS denied Bluetooth access."""
+    """The OS denied Bluetooth access.
+
+    `reason`: denied | restricted | unknown (None when not known).
+    """
+
+    def __init__(self, message: str = "", reason: str | None = None) -> None:
+        super().__init__(message)
+        self.reason = reason
 
 
 class UsbLibraryMissing(OctaProError):

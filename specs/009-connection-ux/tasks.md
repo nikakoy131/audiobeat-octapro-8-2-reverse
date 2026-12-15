@@ -16,7 +16,7 @@ Phase 4 needs 1-3; Phase 5 needs 4; Phase 6 last. Every task leaves all gates gr
 
 ## Phase 1: Engine (Python)
 
-- [ ] T001 (ble errors) Reason-first Bluetooth error mapping (FR-020). Tests first in
+- [x] T001 (ble errors) Reason-first Bluetooth error mapping (FR-020). Tests first in
       `tests/test_ble_transport.py`: a stub `BleakBluetoothNotAvailableError` carrying each
       `BleakBluetoothNotAvailableReason` (stub enum in the test's fake bleak module) maps to the
       contracts/engine-api.md table (`DENIED_BY_USER` -> `PermissionDenied` reason `denied`, ...,
