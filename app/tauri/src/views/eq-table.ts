@@ -53,7 +53,9 @@ export function mountEqTable(ctx: Ctx): View {
       const b = s.channels[s.selected_ch - 1].eq.find((x) => x.band === band);
       const sel = s.selected_band === band;
       for (const e of [num, q.el, gain.el, freq.el]) e.classList.toggle("sel", sel);
-      if (b) {
+      if (s.loaded[s.selected_ch - 1] === false) {
+        for (const x of [q, gain, freq]) x.set("--");
+      } else if (b) {
         q.set(fmtOneDecimal(b.q));
         gain.set(fmtOneDecimal(b.gain_db));
         const ft = fmtEqFreq(b.freq_hz);

@@ -2,7 +2,8 @@
 // connection manager to the shell, and (when asked) writes metrics and the layout dump.
 import "./theme.css";
 import { Connection } from "./connection";
-import { appConfig, call, layoutDump, onEvent, writeCoalesced, writeDrop, writeFlush } from "./engine";
+import { appConfig, call, cancelTags, layoutDump, onEvent, writeCoalesced, writeDropUser, writeFlush, writeResume } from "./engine";
+import type { AppConfig } from "./engine";
 import { el } from "./dom";
 import { pickOpen, pickSave } from "./files";
 import { collectDump } from "./layout-dump";
@@ -13,6 +14,8 @@ import { Writer } from "./writer";
 import { mountCar } from "./views/car";
 import type { Ctx, View } from "./views/ctx";
 import { mountDialogs } from "./views/dialogs/host";
+import { mountLinkStatus } from "./views/link-status";
+import { mountPending } from "./views/pending";
 import { mountEqGraph } from "./views/eq-graph";
 import { mountEqSliders } from "./views/eq-sliders";
 import { mountEqTable } from "./views/eq-table";
@@ -37,16 +40,40 @@ function build(): HTMLElement {
 async function start(): Promise<void> {
   const root = build();
   const store = new Store();
-  const cfg = await appConfig().catch(() => ({ transport: "usb" } as { transport: string; version?: string }));
+  // the shell starts the engine on a thread: wait for it before reading the saved settings
+  let cfg: AppConfig = { transport: "usb" };
   const conn = new Connection({
-    call: (m, p) => call(m, p), drop: writeDrop, dispatch: store.dispatch, getState: () => store.state,
-    transport: () => cfg.transport,
+    call: (m, p, tag) => call(m, p, tag), cancel: cancelTags, resume: writeResume, dropUser: writeDropUser,
+    dispatch: store.dispatch, getState: () => store.state, transport: () => cfg.transport,
   });
   const writer = new Writer(
-    { call: (m, p) => call(m, p), coalesced: writeCoalesced, flush: writeFlush, pickSave, pickOpen },
-    store.dispatch, (text) => store.dispatch({ type: "status", text }),
+    { call: (m, p) => call(m, p), coalesced: writeCoalesced, flush: writeFlush, reload: (withMaster) => conn.reload(withMaster), pickSave, pickOpen },
+    store.dispatch, (text) => store.dispatch({ type: "status", text }), { getState: () => store.state },
   );
-  const ctx: Ctx = { dispatch: store.dispatch, toggleConnection: () => void conn.userToggle(), root };
+  const ctx: Ctx = {
+    dispatch: store.dispatch, toggleConnection: () => void conn.userToggle(), root,
+    api: {
+      call: (m, p) => call(m, p ?? {}),
+      connectTo: async (t) => {
+        await conn.connectTo(t);
+        cfg = { ...cfg, transport: t.transport };
+      },
+      disconnect: () => conn.userDisconnect(),
+      copy: async (text) => {
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          document.body.append(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+        }
+      },
+      kind: (tick) => (tick === "ble" ? (cfg.transport === "ble-sim" ? "ble-sim" : "ble") : (cfg.transport === "ble" || cfg.transport === "ble-sim" ? "usb" : cfg.transport)),
+    },
+  };
   // the matrix replaces the EQ graph, table, sliders and filter panels while the Route view shows
   const eqSide: Element[] = ["eq_panel", "hpf_panel", "lpf_panel"]
     .map((id) => root.querySelector(`[data-layout="${id}"]`)).filter((e): e is Element => e !== null);
@@ -58,9 +85,9 @@ async function start(): Promise<void> {
   };
   const eqViews = [mountEqGraph, mountEqTable, mountEqSliders, mountXover].map(collect);
   const views: View[] = [
-    mountTopbar(ctx), ...eqViews, mountRouteMatrix(ctx),
+    mountTopbar(ctx), mountLinkStatus(ctx), ...eqViews, mountRouteMatrix(ctx),
     mountMainStrip(ctx), mountStrips(ctx), mountLinkRow(ctx), mountCar(ctx),
-    mountDialogs(ctx),
+    mountDialogs(ctx), mountPending(ctx),
     { update: (s) => eqSide.forEach((e) => e.classList.toggle("hidden-view", s.view === "route")) },
   ];
   let dumpTimer: ReturnType<typeof setTimeout> | null = null;
@@ -85,14 +112,17 @@ async function start(): Promise<void> {
   store.subscribe((after, a, before) => {
     render(after);
     void writer.handle(a, before, after);
+    // a channel selected before its bulk read arrived is read at once
+    if (a.type === "select_ch") void conn.ensureLoaded(a.ch);
   });
-  if (cfg.version) store.dispatch({ type: "app_info", app_version: cfg.version });
   await onEvent((e) => void conn.onEvent(e));
   // The shell starts the engine on a thread: ask until it answers, then check the API version.
   for (;;) {
     try {
       const hello = await call<{ api_version: number; engine_version: string; platform: string }>("engine.hello");
       await conn.onEvent({ kind: "hello", hello });
+      cfg = await appConfig().catch(() => cfg);
+      if (cfg.version) store.dispatch({ type: "app_info", app_version: cfg.version });
       break;
     } catch {
       await new Promise((r) => setTimeout(r, 300));

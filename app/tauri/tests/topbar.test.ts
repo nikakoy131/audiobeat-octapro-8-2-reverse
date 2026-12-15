@@ -45,3 +45,14 @@ describe("top bar", () => {
     expect(m.sent.at(-1)).toEqual({ type: "set_high_source", source: "usb_disk" });
   });
 });
+
+describe("top bar over Bluetooth (feature 007)", () => {
+  it("the device selector shows BT instead of USB1", () => {
+    const m = mount(mountTopbar);
+    m.store.dispatch({ type: "transport", name: "ble" });
+    m.store.dispatch({ type: "connection", state: "connected", device_count: 1 });
+    expect(val(m, "device")).toBe("BT");
+    m.store.dispatch({ type: "transport", name: "usb" });
+    expect(val(m, "device")).toBe("USB1");
+  });
+});

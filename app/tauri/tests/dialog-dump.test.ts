@@ -22,6 +22,8 @@ const DIALOGS: Array<[DialogKind, string[], string[]]> = [
   ["save", ["dlg_save", "ps_m1", "ps_m6", "ps_export"], ["ps_active"]],
   ["load", ["dlg_load", "ps_m1", "ps_m6", "ps_import"], ["ps_active"]],
   ["eq_reset", ["dlg_eq_reset", "rst_all", "rst_current", "rst_cancel"], []],
+  ["connection", ["dlg_connection", "dlg_connection_title", "dlg_connection_close", "conn_usb", "conn_ble", "conn_scan", "conn_row_1", "conn_row_6",
+    "conn_connect", "conn_disconnect", "conn_forget", "conn_copy_log", "conn_msg"], ["conn_msg"]],
 ];
 
 describe("dialog elements in the layout dump", () => {

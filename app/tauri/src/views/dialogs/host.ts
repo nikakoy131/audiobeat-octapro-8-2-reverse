@@ -4,6 +4,7 @@ import { el } from "../../dom";
 import type { DialogKind, MixerState } from "../../types";
 import type { Ctx, View } from "../ctx";
 import { buildBridge } from "./bridge";
+import { buildConnection } from "./connection";
 import { buildEqReset } from "./eq-reset";
 import { buildNoiseGate } from "./noise-gate";
 import { buildOptionMenu } from "./option-menu";
@@ -20,6 +21,7 @@ export type DialogBuilder = (ctx: Ctx) => DialogView;
 
 const BUILDERS: Partial<Record<DialogKind, DialogBuilder>> = {
   bridge: buildBridge,
+  connection: buildConnection,
   eq_reset: buildEqReset,
   option_menu: buildOptionMenu,
   sensitivity: buildSensitivity,

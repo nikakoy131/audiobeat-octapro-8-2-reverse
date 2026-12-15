@@ -1,6 +1,7 @@
 // Top bar: logo, status, connection button, device and source selectors, inactive buttons.
 import { el } from "../dom";
 import { element } from "../layout";
+import { isBluetooth } from "../link";
 import type { HighSource, LowSource, MixerState } from "../types";
 import { logo } from "./assets";
 import type { Ctx, View } from "./ctx";
@@ -56,7 +57,10 @@ export function mountTopbar(ctx: Ctx): View {
       connect.classList.toggle("connected", on);
       connect.classList.toggle("disconnected", !on);
       status.textContent = s.status_text;
-      device.setItems(Array.from({ length: Math.max(1, s.device_count) }, (_, i) => ({ value: String(i), label: `USB${i + 1}` })));
+      // over Bluetooth there is exactly one device and it is not a USB port
+      const bt = isBluetooth(s.transport);
+      device.setItems(bt ? [{ value: "0", label: "BT" }]
+        : Array.from({ length: Math.max(1, s.device_count) }, (_, i) => ({ value: String(i), label: `USB${i + 1}` })));
       device.setValue(String(s.device_index));
       menuOpen = s.dialog?.kind === "option_menu";
       optionBtn.classList.toggle("lit", menuOpen);

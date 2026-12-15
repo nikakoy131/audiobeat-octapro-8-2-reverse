@@ -59,11 +59,14 @@ export function mountStrips(ctx: Ctx): View {
       chBtn.classList.toggle("on", s.selected_ch === n);
       spk.setEnabled(on && !isLinked(s, n)); // speaker types of linked channels are locked
       spk.setValue(SPEAKER_NAMES[c.speaker_type - 1] ?? "ff");
-      knob.style.top = `${faderDbToY(c.gain_db) - fr.y - 4}px`;
+      // a channel that is not read yet: `--`, fader at the bottom, drawn at half strength
+      const ld = s.loaded[n - 1] !== false;
+      for (const e of [fader, mute, spk.el, gain.el, phase, solo]) e.classList.toggle("unloaded", !ld);
+      knob.style.top = `${faderDbToY(ld ? c.gain_db : GAIN_MIN) - fr.y - 4}px`;
       mute.innerHTML = c.muted ? speakerMuted() : speaker();
       solo.classList.toggle("on", s.solo === n);
-      gain.set(fmtGain(c.gain_db));
-      phase.textContent = fmtPhase(c.phase_inverted);
+      gain.set(ld ? fmtGain(c.gain_db) : "--");
+      phase.textContent = ld ? fmtPhase(c.phase_inverted) : "--";
       phase.classList.toggle("blue", c.phase_inverted);
     });
   }

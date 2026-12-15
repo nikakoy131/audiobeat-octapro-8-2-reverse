@@ -1,7 +1,7 @@
 // Mounts the views on a fresh root with a real Store, for the DOM tests.
 import { Store } from "../src/store";
 import type { Action } from "../src/store";
-import type { Ctx, View } from "../src/views/ctx";
+import type { ConnApi, Ctx, View } from "../src/views/ctx";
 import { apply, loaded } from "./helpers";
 
 export interface Mounted {
@@ -12,6 +12,10 @@ export interface Mounted {
 }
 
 export function mount(...makers: Array<(ctx: Ctx) => View>): Mounted {
+  return mountApi(undefined, ...makers);
+}
+
+export function mountApi(api: ConnApi | undefined, ...makers: Array<(ctx: Ctx) => View>): Mounted {
   document.body.innerHTML = "";
   const root = document.createElement("div");
   document.body.appendChild(root);
@@ -23,6 +27,7 @@ export function mount(...makers: Array<(ctx: Ctx) => View>): Mounted {
       m.store.dispatch(a);
     },
     toggleConnection: () => { m.toggled++; },
+    api,
   };
   const views = makers.map((f) => f(ctx));
   const render = (): void => views.forEach((v) => v.update(m.store.state));
