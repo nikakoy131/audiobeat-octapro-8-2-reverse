@@ -485,3 +485,53 @@ describe("stale values after a lost link (FR-029)", () => {
     expect(s.channels[2].gain_db).toBe(before);
   });
 });
+
+describe("connection UX state (feature 009)", () => {
+  const err = { code: -32002, name: "DEVICE_NOT_FOUND", reason: null, detail: "none", at: 5 };
+  it("defaults", () => {
+    const s = initialState();
+    expect(s.usb_devices).toEqual({ count: null, missing: false });
+    expect(s.conn_log).toEqual([]);
+    expect(s.platform).toBeNull();
+    expect(s.conn_error).toBeNull();
+    expect(s.conn_quiet).toBe(false);
+    expect(s.conn_blocked).toBe(false);
+    expect(s.ble_device).toBeNull();
+  });
+  it("conn_error is set by its action and cleared on connect success", () => {
+    let s = reduce(initialState(), { type: "conn_error", error: err });
+    expect(s.conn_error).toEqual(err);
+    s = reduce(s, { type: "conn_quiet", quiet: true });
+    expect(s.conn_quiet).toBe(true);
+    s = reduce(s, { type: "connection", state: "connected" });
+    expect(s.conn_error).toBeNull();
+    expect(s.conn_quiet).toBe(false);
+  });
+  it("simple setters", () => {
+    let s = reduce(initialState(), { type: "usb_devices", count: 2, missing: false });
+    s = reduce(s, { type: "ble_device", device: { name: "AB OctaPro BLE", address: "00:00:5E:00:53:01" } });
+    s = reduce(s, { type: "platform", name: "linux" });
+    s = reduce(s, { type: "conn_blocked", blocked: true });
+    expect(s).toMatchObject({ usb_devices: { count: 2, missing: false }, platform: "linux", conn_blocked: true });
+    expect(s.ble_device?.name).toBe("AB OctaPro BLE");
+  });
+  it("conn_log keeps the last 50 lines", () => {
+    let s = initialState();
+    for (let i = 0; i < 60; i++) s = reduce(s, { type: "conn_log", line: { at: i, kind: "usb", name: "X", detail: String(i) } });
+    expect(s.conn_log).toHaveLength(50);
+    expect(s.conn_log[0].detail).toBe("10");
+    expect(s.conn_log[49].detail).toBe("59");
+  });
+  it("open_dialog connection with auto_scan ticks Bluetooth and starts a scan", () => {
+    const s = reduce(initialState(), { type: "open_dialog", kind: "connection", auto_scan: true });
+    expect(s.dialog).toMatchObject({ kind: "connection", transport: "ble", auto_scan: true, show_all: false, scanned: false });
+    const plain = reduce(initialState(), { type: "open_dialog", kind: "connection" });
+    expect(plain.dialog).toMatchObject({ auto_scan: false });
+  });
+  it("dialog_update of show_all keeps the selection", () => {
+    let s = reduce(initialState(), { type: "open_dialog", kind: "connection" });
+    s = reduce(s, { type: "dialog_update", patch: { selected: 2 } });
+    s = reduce(s, { type: "dialog_update", patch: { show_all: true } });
+    expect(s.dialog).toMatchObject({ show_all: true, selected: 2 });
+  });
+});

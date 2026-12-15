@@ -101,7 +101,7 @@ Phase 4 needs 1-3; Phase 5 needs 4; Phase 6 last. Every task leaves all gates gr
 
 ## Phase 4: Wiring (TypeScript)
 
-- [ ] T008 (store) New state and actions (plan.md "State"). Tests first in
+- [x] T008 (store) New state and actions (plan.md "State"). Tests first in
       `app/tauri/tests/store.test.ts`: defaults (`usb_devices.count === null`, `conn_log` empty,
       `platform` null); `conn_error` set/cleared on connect success; `conn_log` keeps the last
       50; `open_dialog {kind: "connection", auto_scan: true}` opens with Bluetooth ticked,

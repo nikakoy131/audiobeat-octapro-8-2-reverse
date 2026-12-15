@@ -8,7 +8,7 @@ import { isBluetooth } from "./link";
 import { routeName } from "./route";
 import { SPEAKER_FILTERS, SPEAKER_NAMES } from "./types";
 import type {
-  ChannelState, ChannelView, Connection, Crossover, DelayUnit, DialogKind, DialogState, HighSource,
+  BleDevice, ChannelState, ChannelView, Connection, ConnError, ConnLogLine, Crossover, DelayUnit, DialogKind, DialogState, HighSource,
   LinkStats, LowSource, MasterState, MixerState, SensitivityName, SpeakerName,
 } from "./types";
 
@@ -47,7 +47,15 @@ export type Action =
   | { type: "toggle_route_view" }
   | { type: "select_route_cell"; sel: { ch: number; col: number } | null }
   | { type: "set_route"; ch: number; col: number; pct: number }
-  | { type: "open_dialog"; kind: DialogKind }
+  | { type: "open_dialog"; kind: DialogKind; auto_scan?: boolean }
+  // feature 009: connection UX
+  | { type: "conn_error"; error: ConnError | null }
+  | { type: "conn_quiet"; quiet: boolean }
+  | { type: "conn_blocked"; blocked: boolean }
+  | { type: "usb_devices"; count: number | null; missing: boolean }
+  | { type: "ble_device"; device: BleDevice | null }
+  | { type: "platform"; name: string | null }
+  | { type: "conn_log"; line: ConnLogLine }
   | { type: "close_dialog" }
   | { type: "dialog_update"; patch: Record<string, unknown> }
   | { type: "set_sensitivity"; level: SensitivityName }
@@ -104,6 +112,8 @@ export function initialState(): MixerState {
     engine_version: "", app_version: "",
     transport: null, reconnecting: null, link: null, link_at: null, pending: {}, pending_count: 0,
     loaded: Array.from({ length: 10 }, () => false),
+    conn_error: null, conn_quiet: false, conn_blocked: false, usb_devices: { count: null, missing: false },
+    ble_device: null, platform: null, conn_log: [],
   };
 }
 
@@ -127,15 +137,16 @@ const view = (c: ChannelState): ChannelView => ({
 
 const fmtGate = (db: number): string => db.toFixed(1);
 
-function newDialog(s: MixerState, kind: DialogKind): DialogState {
+function newDialog(s: MixerState, kind: DialogKind, autoScan = false): DialogState {
   switch (kind) {
     case "option_menu": return { kind, sub: null };
     case "noise_gate": return { kind, text: fmtGate(s.master.noise_gate_db), message: null };
     case "bridge": return { kind, pending: s.session.bridged };
     case "save": case "load": return { kind, message: null, busy: false };
     case "connection":
-      return { kind, transport: isBluetooth(s.transport) ? "ble" : "usb", devices: [], selected: null,
-        scanning: false, busy: false, message: null, remembered: null };
+      return { kind, transport: autoScan || isBluetooth(s.transport) ? "ble" : "usb", devices: [], selected: null,
+        scanning: false, busy: false, message: null, remembered: null,
+        show_all: false, scanned: false, scan_started: null, scroll: 0, auto_scan: autoScan, error: null };
     default: return { kind } as DialogState;
   }
 }
@@ -287,6 +298,8 @@ export function reduce(s: MixerState, a: Action): MixerState {
     case "connection":
       return {
         ...s, connection: a.state, reconnecting: a.state === "connected" ? null : s.reconnecting,
+        conn_error: a.state === "connected" ? null : s.conn_error,
+        conn_quiet: a.state === "connected" ? false : s.conn_quiet,
         // values read before a drop are not current any more: marked unloaded until re-read
         loaded: (a.state === "connected" && s.connection !== "connected")
           || (a.state === "disconnected" && s.connection === "connected") ? ALL_LOADED(false) : s.loaded,
@@ -338,7 +351,14 @@ export function reduce(s: MixerState, a: Action): MixerState {
       return { ...s, master, dialog };
     }
     case "toggle_route_view": return { ...s, view: s.view === "eq" ? "route" : "eq", route_sel: null };
-    case "open_dialog": return { ...s, dialog: newDialog(s, a.kind) };
+    case "open_dialog": return { ...s, dialog: newDialog(s, a.kind, a.auto_scan === true) };
+    case "conn_error": return { ...s, conn_error: a.error };
+    case "conn_quiet": return { ...s, conn_quiet: a.quiet };
+    case "conn_blocked": return { ...s, conn_blocked: a.blocked };
+    case "usb_devices": return { ...s, usb_devices: { count: a.count, missing: a.missing } };
+    case "ble_device": return { ...s, ble_device: a.device };
+    case "platform": return { ...s, platform: a.name };
+    case "conn_log": return { ...s, conn_log: [...s.conn_log, a.line].slice(-50) };
     case "close_dialog": return { ...s, dialog: null };
     case "dialog_update": return s.dialog ? { ...s, dialog: { ...s.dialog, ...a.patch } as DialogState } : s;
     case "progress": {

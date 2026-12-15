@@ -2,39 +2,13 @@
 // status text and device-menu entry of the connection controls lives here as pure functions; the
 // views only render their output. All user-visible strings of that contract are in this file.
 import { isBluetooth } from "./link";
-import type { ConnStats } from "./types";
+import type { BleDevice, ConnError, ConnStats, MixerState, UsbDevices } from "./types";
 
-/** The part of `MixerState` these tables read (so this module does not import the store). */
-export interface ConnInput {
-  connection: "disconnected" | "connecting" | "connected";
-  user_disconnected: boolean;
-  reconnecting: number | null;
-  transport: string | null;
-  device_index: number;
-  conn_error: ConnError | null;
-  conn_quiet: boolean;
-  conn_blocked: boolean;
-  usb_devices: UsbDevices;
-  ble_device: BleDevice | null;
-}
-
-export interface ConnError {
-  code: number;
-  name: string;
-  reason: string | null;
-  detail: string;
-  at: number;
-}
-
-export interface UsbDevices {
-  count: number | null; // null = not asked yet or the engine cannot tell
-  missing: boolean; // the USB library could not be loaded (-32014)
-}
-
-export interface BleDevice {
-  name: string;
-  address: string;
-}
+/** The part of `MixerState` these tables read. */
+export type ConnInput = Pick<MixerState,
+  "connection" | "user_disconnected" | "reconnecting" | "transport" | "device_index" | "conn_error" | "conn_quiet"
+  | "conn_blocked" | "usb_devices" | "ble_device">;
+export type { BleDevice, ConnError, UsbDevices };
 
 /** Engine error codes (contracts/engine-api.md). */
 export const CODE = {
