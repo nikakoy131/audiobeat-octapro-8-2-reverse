@@ -96,4 +96,10 @@ describe("link indicator view", () => {
     expect(d.link).toEqual({ visible: true, text: "Bluetooth: slow link 2.3 s", level: "slow" });
     expect(d.values.link).toBe("Bluetooth: slow link 2.3 s");
   });
+  it("the layout dump lists the controls marked unloaded", () => {
+    const root = document.createElement("div");
+    root.innerHTML = '<div data-layout="fader_1" class="unloaded"></div><div data-layout="fader_2"></div>';
+    const d = collectDump(root as never, {}, 1);
+    expect(d.unloaded).toEqual(["fader_1"]);
+  });
 });

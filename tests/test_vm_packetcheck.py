@@ -325,3 +325,66 @@ def test_files_expectation_checks_size_and_parse(tmp_path):
     assert not packetcheck.analyse(_log([]), bad, run_dir=tmp_path)["expectations"][0]["ok"]
     gone = {"files": [{"name": "nope.dat", "size": 1}]}
     assert not packetcheck.analyse(_log([]), gone, run_dir=tmp_path)["expectations"][0]["ok"]
+
+
+# --- feature 007: coalescing bound, replay after reconnect, session opens ---------------------
+
+OPEN = P.build_session_open()
+
+
+def _reads(first=0, last=10):
+    return [P.build_read_channel(c) for c in range(first, last + 1)]
+
+
+def _seq(pkts):
+    return _timed([(i * 100, p) for i, p in enumerate(pkts)])
+
+
+def test_max_writes_bounds_the_count_and_checks_the_last_value():
+    spec = {"max_writes": [
+        {"cmd": "0x08", "selector": "0x03", "ch": 2, "max": 3, "last_db": -12.0}]}
+    g = [P.build_channel_gain(2, v) for v in (-30.0, -20.0, -12.0)]
+    ok = packetcheck.analyse(_seq(g), spec)
+    assert ok["expectations"][0]["ok"], ok["expectations"]
+    too_many = packetcheck.analyse(_seq(g + [P.build_channel_gain(2, -12.0)]), spec)
+    assert not too_many["expectations"][0]["ok"]
+    wrong_last = packetcheck.analyse(_seq(g[::-1]), spec)
+    wl = wrong_last["expectations"][0]
+    assert not wl["ok"] and "last" in wl["detail"]
+    other_ch = packetcheck.analyse(_seq([P.build_channel_gain(3, -1.0)] * 9), spec)
+    assert not other_ch["expectations"][0]["ok"]  # no write for CH2 at all: last_db unmet
+
+
+def test_session_opens_counts_the_open_packets():
+    log = _seq([OPEN, *_reads(), OPEN, *_reads()])
+    assert packetcheck.analyse(log, {"session_opens": {"min": 2}})["expectations"][0]["ok"]
+    assert not packetcheck.analyse(log, {"session_opens": {"min": 3}})["expectations"][0]["ok"]
+    assert not packetcheck.analyse(log, {"session_opens": {"max": 1}})["expectations"][0]["ok"]
+
+
+def test_reads_after_open_requires_a_full_reread_after_every_open():
+    full = [OPEN, *_reads(), OPEN, *_reads()]
+    spec = {"reads_after_open": {"channels": list(range(11))}}
+    assert packetcheck.analyse(_seq(full), spec)["expectations"][0]["ok"]
+    short = [OPEN, *_reads(), OPEN, *_reads(0, 4), OPEN, *_reads()]
+    res = packetcheck.analyse(_seq(short), spec)["expectations"][0]
+    assert not res["ok"] and "open 2" in res["detail"]
+    # the last open may be cut off by the end of the scenario when asked for
+    cut = [OPEN, *_reads(), OPEN, *_reads(0, 4)]
+    assert not packetcheck.analyse(_seq(cut), spec)["expectations"][0]["ok"]
+    lenient = {"reads_after_open": {"channels": list(range(11)), "skip_last": True}}
+    assert packetcheck.analyse(_seq(cut), lenient)["expectations"][0]["ok"]
+
+
+def test_replayed_write_comes_after_a_reconnect_and_its_rereads():
+    g = P.build_channel_gain(1, -10.0)
+    spec = {"replayed": [{"cmd": "0x08", "selector": "0x03", "ch": 1, "db": -10.0}]}
+    good = [OPEN, *_reads(), P.build_channel_gain(1, -5.0), OPEN, *_reads(), g]
+    assert packetcheck.analyse(_seq(good), spec)["expectations"][0]["ok"]
+    never = [OPEN, *_reads(), P.build_channel_gain(1, -5.0), OPEN, *_reads()]
+    assert not packetcheck.analyse(_seq(never), spec)["expectations"][0]["ok"]
+    before_reads = [OPEN, *_reads(), OPEN, g, *_reads()]
+    res = packetcheck.analyse(_seq(before_reads), spec)["expectations"][0]
+    assert not res["ok"]  # replay must wait for the progressive re-read
+    first_session = [OPEN, *_reads(), g]
+    assert not packetcheck.analyse(_seq(first_session), spec)["expectations"][0]["ok"]

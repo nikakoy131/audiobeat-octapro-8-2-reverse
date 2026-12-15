@@ -55,3 +55,15 @@ def test_epoch_to_ms_of_day_applies_the_utc_offset():
     ts = 1_796_904_000_250  # 2026-12-10 12:00:00.250 UTC
     assert mc.epoch_to_ms_of_day(ts, utc_offset_s=0) == 12 * 3600 * 1000 + 250
     assert mc.epoch_to_ms_of_day(ts, utc_offset_s=3600) == 13 * 3600 * 1000 + 250
+
+
+def test_input_to_display_is_the_wait_for_the_first_display_after_each_input():
+    # inputs at 100/400/900 ms, displays at 120/150/430/1500 ms
+    d = mc.input_to_display_ms([100, 400, 900], [120, 150, 430, 1500])
+    assert d == [20, 30, 600]
+    assert mc.input_to_display_ms([100], []) == []
+    assert mc.input_to_display_ms([], [1]) == []
+
+
+def test_input_to_display_ignores_inputs_after_the_last_display():
+    assert mc.input_to_display_ms([10, 5000], [20]) == [10]

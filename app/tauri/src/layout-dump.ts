@@ -12,6 +12,8 @@ export interface LayoutDump {
   link?: { visible: boolean; text: string; level: string };
   pending?: string[];
   failed?: string[];
+  /** Controls dimmed because their values were not read since the last reconnect (FR-029). */
+  unloaded?: string[];
 }
 
 export interface DumpItem {
@@ -54,6 +56,7 @@ export function collectDump(root: RootLike, extra: Record<string, Rect>, dpr: nu
   const items: DumpItem[] = [];
   const pending: string[] = [];
   const failed: string[] = [];
+  const unloaded: string[] = [];
   let link: LayoutDump["link"];
   const nodes = root.querySelectorAll("[data-layout]");
   for (let i = 0; i < nodes.length; i++) {
@@ -66,11 +69,13 @@ export function collectDump(root: RootLike, extra: Record<string, Rect>, dpr: nu
     items.push(item);
     if (el.classList?.contains("pending")) pending.push(id);
     if (el.classList?.contains("failed")) failed.push(id);
+    if (el.classList?.contains("unloaded")) unloaded.push(id);
     if (id === "link") link = { visible: el.style?.display !== "none", text: el.textContent ?? "", level: el.getAttribute("data-level") ?? "" };
   }
   const dump = buildDump(items, extra, { w: origin.width, h: origin.height }, dpr);
   dump.pending = pending;
   dump.failed = failed;
+  dump.unloaded = unloaded;
   if (link) dump.link = link;
   return dump;
 }

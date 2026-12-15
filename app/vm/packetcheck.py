@@ -18,6 +18,13 @@ JSON understands:
   total, or in any ``window_ms`` window when given (rate limit of coalesced drags)
 * ``read_blocks``: {channels: [..], min_rounds}: every listed channel (0 = master) is read at least
   ``min_rounds`` times (READ_BLOCK, CMD 0x05 byte[6] 0x04, byte[7] = channel)
+* ``max_writes``: [{cmd, selector, ch, max, last_db?}]: at most ``max`` writes of that float
+  parameter on that channel (coalescing bound of a drag); the last one carries ``last_db``
+* ``session_opens``: {min?, max?}: number of session-open packets (one per connect)
+* ``reads_after_open``: {channels, skip_last?}: after every session-open (the last one only
+  unless ``skip_last``) every listed channel was read before the next open (progressive re-read)
+* ``replayed``: [{cmd, selector, ch, db?}]: such a write appears after a reconnect (a session-open
+  other than the first) and after that connect's full re-read of channels 0..10
 * ``no_writes``: true: no packet other than reads, the session-open packet and CMD 0x04 register
   traffic (keepalive, firmware banner) appears
 """
@@ -212,6 +219,76 @@ def _exp_read_blocks(pkts: list[bytes], e: dict) -> dict:
             "detail": ("too few reads: " + ", ".join(short)) if short else "every channel read"}
 
 
+def _is_open(p: bytes) -> bool:
+    return p[2] == 0x05 and (p[6] | (p[7] << 8)) == 0x1103
+
+
+def _read_ch(p: bytes) -> int | None:
+    if p[2] == 0x05 and _addr(p) == 0x00B0 and p[6] == 0x04:
+        return p[7]
+    return None
+
+
+def _float_write(p: bytes, e: dict) -> bool:
+    return (p[2] == _num(e["cmd"]) and _addr(p) == 0x00B7 + e["ch"] * 0x100
+            and p[6] == _num(e["selector"]))
+
+
+def _exp_max_writes(pkts: list[bytes], e: dict) -> dict:
+    name = f"max_writes {e['cmd']} sel {e['selector']} ch{e['ch']}"
+    hits = [p for p in pkts if _float_write(p, e)]
+    errs = []
+    if len(hits) > e["max"]:
+        errs.append(f"{len(hits)} writes, max {e['max']}")
+    if "last_db" in e:
+        if not hits:
+            errs.append("no write")
+        else:
+            last = struct.unpack_from("<f", hits[-1], 7)[0]
+            if abs(last - e["last_db"]) > 0.06:
+                errs.append(f"last {last:.2f} != {e['last_db']}")
+    return {"name": name, "ok": not errs, "detail": "; ".join(errs) or f"{len(hits)} write(s)"}
+
+
+def _exp_session_opens(pkts: list[bytes], e: dict) -> dict:
+    n = sum(1 for p in pkts if _is_open(p))
+    ok = n >= e.get("min", 0) and n <= e.get("max", 1 << 30)
+    return {"name": "session_opens", "ok": ok, "detail": f"{n} session-open packet(s)"}
+
+
+def _exp_reads_after_open(pkts: list[bytes], e: dict) -> dict:
+    opens = [i for i, p in enumerate(pkts) if _is_open(p)]
+    ends = [*opens[1:], len(pkts)]
+    spans = list(zip(opens, ends, strict=True))
+    if e.get("skip_last"):
+        spans = spans[:-1]
+    bad = []
+    for n, (a, b) in enumerate(spans, start=1):
+        got = {c for c in (_read_ch(p) for p in pkts[a:b]) if c is not None}
+        missing = [c for c in e["channels"] if c not in got]
+        if missing:
+            bad.append(f"open {n}: missing {missing}")
+    return {"name": "reads_after_open", "ok": bool(spans) and not bad,
+            "detail": "; ".join(bad) or f"{len(spans)} connect(s) fully re-read"}
+
+
+def _exp_replayed(pkts: list[bytes], e: dict) -> dict:
+    name = f"replayed {e['cmd']} sel {e['selector']} ch{e['ch']}"
+    opens = [i for i, p in enumerate(pkts) if _is_open(p)]
+    for o in opens[1:]:
+        seen: set[int] = set()
+        for p in pkts[o + 1:]:
+            c = _read_ch(p)
+            if c is not None:
+                seen.add(c)
+            if (_float_write(p, e) and set(range(11)) <= seen
+                    and ("db" not in e or abs(struct.unpack_from("<f", p, 7)[0] - e["db"]) <= 0.06)):
+                return {"name": name, "ok": True, "detail": "replayed after the re-read"}
+            if _is_open(p):
+                break
+    return {"name": name, "ok": False, "detail": "no matching write after a reconnect's re-read"}
+
+
 def _exp_file(f: dict, run_dir: Path | None) -> dict:
     """A file the app wrote (copied back into the run folder): size and, for a .dat, its parse."""
     name = f"file {f['name']}"
@@ -267,6 +344,14 @@ def analyse(text: str, expect: dict[str, Any], run_dir: Path | None = None) -> d
         exps.append(_exp_count_cmd(entries, c))
     if expect.get("read_blocks"):
         exps.append(_exp_read_blocks(pkts, expect["read_blocks"]))
+    for m in expect.get("max_writes", []):
+        exps.append(_exp_max_writes(pkts, m))
+    if expect.get("session_opens"):
+        exps.append(_exp_session_opens(pkts, expect["session_opens"]))
+    if expect.get("reads_after_open"):
+        exps.append(_exp_reads_after_open(pkts, expect["reads_after_open"]))
+    for r in expect.get("replayed", []):
+        exps.append(_exp_replayed(pkts, r))
     for f in expect.get("files", []):
         exps.append(_exp_file(f, run_dir))
     if expect.get("no_writes"):

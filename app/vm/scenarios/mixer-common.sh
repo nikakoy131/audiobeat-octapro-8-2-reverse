@@ -13,7 +13,9 @@ xy() { python3 "$GEOM" "$@"; }
 
 # launch_app [extra env...] : start the app, wait for the window and the green button
 launch_app() {
+  # feature 007: OCTAPRO_LINK_SIM (a link profile) is passed through to the engine
   env OCTAPRO_TRANSPORT=${OCTAPRO_TRANSPORT:-hid} OCTAPRO_ENGINE="$ENGINE" OCTAPRO_LAYOUT_DUMP="$DUMP" \
+    ${OCTAPRO_LINK_SIM:+OCTAPRO_LINK_SIM="$OCTAPRO_LINK_SIM"} \
     WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 "$@" "$APPBIN" >"$RUN/app.log" 2>&1 &
   APP=$!
   wid=$(wait_window '^OctaPro' 20) || { note "FAIL: no window"; return 1; }
@@ -171,4 +173,44 @@ open_timed() {
   DISPLAY=${DISPLAY:-:99} xdotool click 1
   ms=$(T0=$T0 wait_visible "$3" 5) || { note "FAIL: $1: $3 never appeared"; return 1; }
   record_time "$1: click to dump" "$ms" "${OPEN_LIMIT_MS:-300}"
+}
+
+# --- feature 007: link indicator ------------------------------------------------------------
+
+# link_field <field> : print link.<field> (text | level | visible) from the current layout dump
+link_field() {
+  python3 - "$DUMP" "$1" 2>/dev/null <<'PY'
+import json, sys
+print(json.load(open(sys.argv[1])).get("link", {}).get(sys.argv[2], ""))
+PY
+}
+
+# wait_link <regex> <timeout-s> : poll the dump until link.text matches; prints the text
+wait_link() {
+  local end=$((SECONDS + ${2:-10})) t
+  while [ $SECONDS -le $end ]; do
+    t=$(link_field text)
+    if [[ "$t" =~ $1 ]]; then echo "$t"; return 0; fi
+    sleep 0.2
+  done
+  return 1
+}
+
+# link_level_is <level> : the indicator's level (good|slow|very_slow|stalled) is <level> now
+link_level_is() { [ "$(link_field level)" = "$1" ]; }
+
+# dump_pending : the number of controls marked pending in the current dump
+dump_pending() {
+  python3 - "$DUMP" 2>/dev/null <<'PY'
+import json, sys
+print(len(json.load(open(sys.argv[1])).get("pending", [])))
+PY
+}
+
+# dump_unloaded : the number of channel strips marked unloaded (dimmed) in the current dump
+dump_unloaded() {
+  python3 - "$DUMP" 2>/dev/null <<'PY'
+import json, sys
+print(len(json.load(open(sys.argv[1])).get("unloaded", [])))
+PY
 }
