@@ -199,3 +199,11 @@ describe("connection dialog", () => {
     expect(q(m, "conn_row_1").textContent).toBe("");
   });
 });
+
+describe("errorSentence (feature 008)", () => {
+  it("explains a missing USB library", async () => {
+    const { errorSentence } = await import("../src/views/dialogs/connection");
+    expect(errorSentence({ code: -32014, message: "USB_LIBRARY_MISSING" })).toMatch(/^USB library missing/);
+    expect(errorSentence({ code: -32002, message: "DEVICE_NOT_FOUND" })).toMatch(/^Amplifier not found/);
+  });
+});
