@@ -122,7 +122,7 @@ Phase 4 needs 1-3; Phase 5 needs 4; Phase 6 last. Every task leaves all gates gr
       `connectTo` passes `device_index`. If 008 is already merged, replace its error-text
       mapping in `connection.ts` with `statusFor` (rows 1-2 identical by construction). Files:
       `app/tauri/src/connection.ts`.
-- [ ] T010 (dropdown) `DropdownItem.disabled/title/action`, `onOpen`, `minListW` (FR-009).
+- [x] T010 (dropdown) `DropdownItem.disabled/title/action`, `onOpen`, `minListW` (FR-009).
       Tests first in `app/tauri/tests/dropdown.test.ts`: disabled item click keeps the list
       open and does not pick; closed-combo Up/Down skips disabled and action items; open-list
       Enter on a disabled item does nothing; `onOpen` fires once per open; list min width

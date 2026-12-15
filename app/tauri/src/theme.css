@@ -37,6 +37,8 @@ html, body { margin: 0; width: 1200px; height: 700px; overflow: hidden; backgrou
   color: #fff; border: 1px solid #aeaeae; padding: 1px; box-shadow: inset 0 0 0 1px #0451d1; z-index: 40; }
 .dd .dd-item { height: 24px; line-height: 24px; padding: 0 6px; white-space: nowrap; cursor: pointer; }
 .dd .dd-item:hover { background: #00a3f7; color: #fff; }
+.dd .dd-item.disabled { opacity: 0.5; cursor: default; }
+.dd .dd-item.disabled:hover { background: transparent; color: inherit; }
 .box { position: absolute; background: var(--data); border: 1px solid #6a6a6a; color: #fff; text-align: center;
   font: inherit; padding: 0; outline: none; }
 .box.sel { background: #0d3b66; border-color: var(--select); }
