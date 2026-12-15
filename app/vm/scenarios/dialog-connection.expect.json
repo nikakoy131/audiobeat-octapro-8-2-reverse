@@ -4,7 +4,7 @@
     {"dump": "dump-scanned.json", "id": "conn_msg", "pattern": "^Found 2 amplifiers, 1 other device nearby$"},
     {"dump": "dump-showall.json", "id": "conn_row_3", "pattern": "^Other device"},
     {"dump": "dump-showall.json", "section": "classes", "id": "conn_row_3", "pattern": "other"},
-    {"dump": "dump-rescanned.json", "id": "conn_row_2", "pattern": "last used"},
+    {"dump": "dump-rescanned.json", "id": "conn_row_1", "pattern": "last used"},
     {"dump": "dump-connected.json", "id": "conn_msg", "pattern": "^Connected to AB OctaPro BLE$"},
     {"dump": "dump-copied.json", "id": "conn_msg", "pattern": "^Log copied \\([0-9]+ lines\\)$"},
     {"dump": "dump-copied.json", "id": "conn_stats", "pattern": "^Drops 0  Reconnects 0  Avg -  Longest -$"}

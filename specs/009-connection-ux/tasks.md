@@ -181,7 +181,7 @@ Phase 4 needs 1-3; Phase 5 needs 4; Phase 6 last. Every task leaves all gates gr
 - [x] T017 (VM combo connect) `conn-connect-from-combo.{sh,expect.json}` per plan.md table incl.
       the relaunch without `OCTAPRO_TRANSPORT` (saved Bluetooth amp, bounded start policy) and
       the guest config check (documentation address only). Run and review.
-- [ ] T018 (VM full run) `app/vm/run-all.sh`: every scenario passes (existing `mixer-*`,
+- [x] T018 (VM full run) `app/vm/run-all.sh`: every scenario passes (existing `mixer-*`,
       `dialog-*`, `link-*`, `route-*`, `engine-linux`, `smoke-cli` and the eight new ones);
       fidelity scenarios still within tolerance (the `connect` label change is a recorded
       deliberate difference; update `app/vm/fidelity.py` masks only if a check compares the
@@ -189,7 +189,7 @@ Phase 4 needs 1-3; Phase 5 needs 4; Phase 6 last. Every task leaves all gates gr
 
 ## Phase 6: Docs and delivery
 
-- [ ] T019 (docs) `app/README.md` "Connecting" section (button states, device box, Bluetooth
+- [x] T019 (docs) `app/README.md` "Connecting" section (button states, device box, Bluetooth
       scan, Show all, per-OS permission steps, Terminal-launch and ad-hoc re-prompt notes, the
       unverified list); `specs/007-app-bluetooth/contracts/link-ui.md` note "rows `Option menu
       entry`, Connection dialog messages and the counters line superseded by
