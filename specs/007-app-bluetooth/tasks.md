@@ -76,7 +76,7 @@ the app gate green). Phases 2-3 depend on Phase 1; Phase 4 can run after T008; P
       EWMA) cap 15 s); loss: BLE needs 2 failures in a row and 30 s without a valid reply, a
       single timeout never loses; USB 3-timeouts rule unchanged; `LinkLog` keeps 300 lines and
       shortens addresses.
-- [ ] T006 (scheduler) `src/octapro/engine/scheduler.py` (FR-004). Tests first in
+- [x] T006 (scheduler) `src/octapro/engine/scheduler.py` (FR-004). Tests first in
       `tests/test_engine_scheduler.py` using `step(now)`: P0 overtakes queued P2 reads; FIFO
       within a priority; a read submitted after a write runs after it; `cancel` answers
       `CANCELLED` only for queued jobs; `fail_all` empties the queue with `NOT_CONNECTED`;
