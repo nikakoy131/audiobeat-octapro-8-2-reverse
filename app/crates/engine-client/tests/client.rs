@@ -131,28 +131,237 @@ fn shutdown_kills_a_stuck_engine_after_two_seconds() {
     ));
 }
 
-#[test]
-fn coalesced_write_sends_first_and_flushes_last_value() {
-    let (c, _rx) = EngineClient::spawn(cfg()).unwrap();
-    for i in 0..20 {
-        let p = json!({"ch": 1, "band": 12, "freq_hz": 1000.0, "gain_db": f64::from(i) * 0.1,
-            "q": 1.0});
-        c.write_coalesced("eq.set_band", "eq:1:12", p);
+fn gain(i: i32) -> serde_json::Value {
+    json!({"ch": 2, "db": f64::from(i) * 0.1})
+}
+
+/// Collect events until `pred` matches one or the time is up.
+fn wait_for(rx: &Receiver<Event>, secs: u64, pred: impl Fn(&Event) -> bool) -> Vec<Event> {
+    let end = Instant::now() + Duration::from_secs(secs);
+    let mut seen = Vec::new();
+    while let Some(left) = end.checked_duration_since(Instant::now()) {
+        match rx.recv_timeout(left) {
+            Ok(e) => {
+                let hit = pred(&e);
+                seen.push(e);
+                if hit {
+                    break;
+                }
+            }
+            Err(_) => break,
+        }
     }
-    let r = c.flush("eq:1:12").unwrap().expect("pending value");
-    assert!((r["applied"]["gain_db"].as_f64().unwrap() - 1.9).abs() < 1e-9);
-    assert!(c.flush("eq:1:12").unwrap().is_none());
+    seen
+}
+
+fn is_state(e: &Event, key: &str, state: &str) -> bool {
+    matches!(e, Event::WriteState { key: k, state: s, .. } if k == key && s == state)
+}
+
+#[test]
+fn a_slow_engine_never_sees_more_than_one_write_in_flight_per_key() {
+    let (c, rx) = EngineClient::spawn(cfg().arg("--latency-ms").arg("120")).unwrap();
+    for i in 0..100 {
+        c.write_coalesced("channel.set_gain", "gain:2", gain(i));
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let seen = wait_for(&rx, 10, |e| is_state(e, "gain:2", "applied"));
+    assert!(
+        seen.iter().any(|e| is_state(e, "gain:2", "applied")),
+        "{seen:?}"
+    );
+    let stats = c.call("test.stats", json!({})).unwrap();
+    assert_eq!(stats["max_outstanding"]["channel.set_gain:2"], 1);
+    // the final value is the last one the engine saw
+    assert_eq!(stats["last"]["channel.set_gain:2"]["db"], 9.9);
+    let n = stats["received"]["channel.set_gain:2"].as_u64().unwrap();
+    assert!(n <= 4, "100 values at 120 ms latency sent {n} writes");
     c.shutdown();
 }
 
 #[test]
-fn drop_pending_discards_the_held_value() {
-    let (c, _rx) = EngineClient::spawn(cfg()).unwrap();
-    for i in 0..5 {
-        c.write_coalesced("master.set_volume", "master", json!({"db": f64::from(i)}));
+fn write_state_goes_pending_then_applied_with_a_count() {
+    let (c, rx) = EngineClient::spawn(cfg().arg("--latency-ms").arg("50")).unwrap();
+    c.write_coalesced("channel.set_gain", "gain:2", gain(1));
+    c.write_coalesced("master.set_volume", "master", json!({"db": -3.0}));
+    let seen = wait_for(&rx, 5, |e| is_state(e, "master", "applied"));
+    let states: Vec<(String, String, usize)> = seen
+        .iter()
+        .filter_map(|e| match e {
+            Event::WriteState {
+                key,
+                state,
+                pending_count,
+                ..
+            } => Some((key.clone(), state.clone(), *pending_count)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(states[0], ("gain:2".into(), "pending".into(), 1));
+    assert_eq!(states[1], ("master".into(), "pending".into(), 2));
+    assert!(states.iter().any(|s| s.1 == "applied"));
+    c.shutdown();
+}
+
+#[test]
+fn retryable_failure_is_retried_and_applies() {
+    let (c, rx) = EngineClient::spawn(cfg().arg("--drop-every").arg("2")).unwrap();
+    c.write_coalesced("channel.set_gain", "gain:1", json!({"ch": 1, "db": -1.0}));
+    wait_for(&rx, 5, |e| is_state(e, "gain:1", "applied"));
+    // the 2nd write request is answered TIMEOUT, the client re-sends it
+    c.write_coalesced("channel.set_gain", "gain:2", json!({"ch": 2, "db": -2.0}));
+    let seen = wait_for(&rx, 5, |e| is_state(e, "gain:2", "applied"));
+    assert!(
+        seen.iter().any(|e| is_state(e, "gain:2", "applied")),
+        "{seen:?}"
+    );
+    let stats = c.call("test.stats", json!({})).unwrap();
+    assert_eq!(stats["received"]["channel.set_gain:2"], 2);
+    c.shutdown();
+}
+
+#[test]
+fn link_loss_keeps_the_value_and_resume_replays_it() {
+    let (c, rx) = EngineClient::spawn(cfg().arg("--latency-ms").arg("300")).unwrap();
+    c.write_coalesced("channel.set_gain", "gain:2", gain(5));
+    c.call("test.disconnect", json!({})).unwrap();
+    let seen = wait_for(&rx, 5, |e| is_state(e, "gain:2", "waiting"));
+    assert!(
+        seen.iter().any(|e| is_state(e, "gain:2", "waiting")),
+        "{seen:?}"
+    );
+    assert_eq!(c.pending_count(), 1);
+    c.write_resume();
+    let seen = wait_for(&rx, 5, |e| is_state(e, "gain:2", "applied"));
+    assert!(
+        seen.iter().any(|e| is_state(e, "gain:2", "applied")),
+        "{seen:?}"
+    );
+    assert_eq!(c.pending_count(), 0);
+    c.shutdown();
+}
+
+#[test]
+fn user_drop_reports_dropped_and_forgets() {
+    let (c, rx) = EngineClient::spawn(cfg().arg("--latency-ms").arg("300")).unwrap();
+    c.write_coalesced("master.set_volume", "master", json!({"db": -4.0}));
+    c.write_drop();
+    let seen = wait_for(&rx, 3, |e| is_state(e, "master", "dropped"));
+    assert!(
+        seen.iter().any(|e| is_state(e, "master", "dropped")),
+        "{seen:?}"
+    );
+    assert_eq!(c.pending_count(), 0);
+    c.shutdown();
+}
+
+#[test]
+fn device_reads_have_no_per_request_timeout_but_local_methods_do() {
+    // local methods keep the (shortened) 300 ms class; a 800 ms read must not time out
+    let mut config = cfg().arg("--latency-ms").arg("800");
+    config.request_timeout = Duration::from_millis(300);
+    let (c, _rx) = EngineClient::spawn(config).unwrap();
+    let r = c.call("channel.read", json!({"ch": 4})).unwrap();
+    assert_eq!(r["ch"], 4);
+    c.shutdown();
+}
+
+#[test]
+fn a_read_queued_behind_many_writes_does_not_time_out() {
+    let mut config = cfg().arg("--latency-ms").arg("100");
+    config.request_timeout = Duration::from_millis(300);
+    let (c, _rx) = EngineClient::spawn(config).unwrap();
+    for ch in 1..=12 {
+        c.write_coalesced(
+            "channel.set_gain",
+            &format!("gain:{ch}"),
+            json!({"ch": ch, "db": -1.0}),
+        );
     }
-    c.drop_pending();
-    assert!(c.flush("master").unwrap().is_none());
+    // answered after about 1.3 s, far past the 300 ms local class
+    let r = c.call("channel.read", json!({"ch": 3})).unwrap();
+    assert_eq!(r["ch"], 3);
+    c.shutdown();
+}
+
+#[test]
+fn connect_and_scan_use_their_own_timeout_classes() {
+    let mut config = cfg().arg("--latency-ms").arg("600");
+    config.request_timeout = Duration::from_millis(200);
+    config.connect_timeout = Duration::from_millis(300);
+    let (c, _rx) = EngineClient::spawn(config).unwrap();
+    // device.connect: 300 ms class, the engine needs 600 ms
+    assert!(matches!(
+        c.call("device.connect", json!({"transport": "ble"})),
+        Err(Error::Timeout(_))
+    ));
+    c.shutdown();
+}
+
+#[test]
+fn a_silent_engine_is_detected_by_the_watchdog_and_restarted() {
+    let mut config = cfg();
+    config.silence_timeout = Duration::from_millis(600);
+    let (c, rx) = EngineClient::spawn(config).unwrap();
+    let t0 = Instant::now();
+    let err = c.call("test.silent", json!({})).unwrap_err();
+    assert!(matches!(err, Error::EngineExited), "{err:?}");
+    assert!(t0.elapsed() < Duration::from_secs(5));
+    let ev = wait_for(&rx, 5, |e| matches!(e, Event::Restarted));
+    assert!(
+        ev.iter()
+            .any(|e| matches!(e, Event::EngineExited { restarting: true })),
+        "{ev:?}"
+    );
+    assert!(ev.iter().any(|e| matches!(e, Event::Restarted)));
+    assert_eq!(c.call("test.echo", json!(1)).unwrap(), json!(1));
+    c.shutdown();
+}
+
+#[test]
+fn a_slow_but_chatty_engine_never_trips_the_watchdog() {
+    let mut config = cfg()
+        .arg("--latency-ms")
+        .arg("1500")
+        .arg("--chatty-ms")
+        .arg("100");
+    config.silence_timeout = Duration::from_millis(500);
+    let (c, rx) = EngineClient::spawn(config).unwrap();
+    let r = c.call("channel.read", json!({"ch": 1})).unwrap();
+    assert_eq!(r["ch"], 1);
+    let seen: Vec<Event> = rx.try_iter().collect();
+    assert!(
+        !seen.iter().any(|e| matches!(e, Event::EngineExited { .. })),
+        "{seen:?}"
+    );
+    assert!(seen
+        .iter()
+        .any(|e| matches!(e, Event::Link(l) if l.level == "slow")));
+    c.shutdown();
+}
+
+#[test]
+fn link_events_and_typed_stats_log_and_cancel() {
+    let (c, rx) = EngineClient::spawn(cfg()).unwrap();
+    c.call("test.link", json!({})).unwrap();
+    let ev = wait_for(&rx, 3, |e| matches!(e, Event::Link(_)));
+    match ev.last().unwrap() {
+        Event::Link(l) => {
+            assert_eq!(l.level, "very_slow");
+            assert_eq!(l.rtt_ms, Some(3000.0));
+            assert_eq!(l.op.samples, 4);
+            assert!(l.mtu_low && l.simulated);
+            assert_eq!(l.queue_depth, 2);
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(c.link_stats().unwrap().level, "good");
+    assert_eq!(
+        c.link_log(300).unwrap(),
+        vec!["a".to_string(), "b".to_string()]
+    );
+    assert_eq!(c.cancel(&[7, 8]).unwrap(), vec![7, 8]);
+    assert!(c.cancel_tags(&["nothing".to_string()]).unwrap().is_empty());
     c.shutdown();
 }
 
