@@ -58,3 +58,15 @@ def test_dangerous_cases_are_logged(shim_mod):
     s = make(shim_mod, stateless=False)
     s._apply_state(bytes(P.build_write_dsp(P.channel_addr(0), 0x08, 1.0, 0x80, 0x0A)))
     assert any("STATE" in line and "forced" in line for line in s.logs)
+
+
+def test_served_blocks_keep_a_valid_trailer(shim_mod):
+    from octapro.transport.ble_frame import channel_trailer_ok, usb_response_to_frame
+
+    s = make(shim_mod, stateless=False)
+    for wr in (P.build_channel_gain(3, -9.0), P.build_mute(5, True), P.build_hpf(2, 90.0, 24, 1)):
+        s._apply_write_effects(bytes(wr))
+        s._apply_state(bytes(wr))
+    for ch in range(1, 11):
+        resp, matched = s._lookup(bytes(P.build_read_channel(ch)))
+        assert matched and channel_trailer_ok(usb_response_to_frame(resp))

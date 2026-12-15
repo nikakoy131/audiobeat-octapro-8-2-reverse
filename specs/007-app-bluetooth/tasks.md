@@ -31,7 +31,7 @@ the app gate green). Phases 2-3 depend on Phase 1; Phase 4 can run after T008; P
       `docs/replay_table.json`; if any real block fails, stop and downgrade (research R1: warning
       only) and record it in research.md. Then implement `Reassembler`, `expected_reply()`,
       `channel_trailer_ok()` in `src/octapro/transport/ble_frame.py` (existing helpers kept).
-- [ ] T002 (amp state) `AmpState` recomputes the channel-block trailer after every write it
+- [x] T002 (amp state) `AmpState` recomputes the channel-block trailer after every write it
       applies (fake and uhid shim stay consistent with the real device). Tests first in
       `tests/test_amp_state.py` (after gain, EQ, mute, routing writes `channel_trailer_ok` is
       true) and `tests/test_uhid_shim_state.py` (shim served block still passes). Files:

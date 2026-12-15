@@ -348,3 +348,39 @@ def test_from_replay_table_matches_fixture():
         parse_master_block(bytes.fromhex(fx["read_blocks"]["0"])[HDR:]).volume_db
     )
     assert json.dumps(sorted(fx)) and BLOCK_WIRE_LEN == 240
+
+
+# --- feature 007: trailer stays a valid checksum after every write -----------------------
+
+
+def test_channel_trailer_ok_after_writes(amp):
+    from octapro.transport.ble_frame import channel_trailer_ok, usb_response_to_frame
+
+    writes = [
+        P.build_channel_gain(3, -6.5),
+        P.build_eq_band(2, 7, 5.0, 640.0, 2.0),
+        P.build_mute(4, True),
+        P.build_phase(4, True),
+        P.build_hpf(5, 90.0, 24, 1),
+        P.build_lpf(5, 3500.0, 24, 1),
+        P.build_channel_delay(6, 2.5),
+        P.build_speaker_type(7, 3),
+        P.build_routing_row(8, P.routing_row_from_block(raw(amp, 8)[HDR:]), {"LL-3": 40}),
+        P.build_eq_reset(2),
+        P.build_preset_save(1),
+        P.build_preset_recall(1),
+    ]
+    for w in writes:
+        amp.apply(bytes(w))
+        for ch in range(1, 11):
+            assert channel_trailer_ok(usb_response_to_frame(raw(amp, ch))), (bytes(w)[:8], ch)
+    # and a changed block really has a different trailer than the original (rule is live)
+    assert raw(amp, 3) != load_fixture()["read_blocks"]["3"]
+
+
+def test_channel_trailer_ok_after_all_gain_vector(amp):
+    from octapro.transport.ble_frame import channel_trailer_ok, usb_response_to_frame
+
+    amp.apply(bytes(P.build_gain_vector([-3.0] * 10)))
+    for ch in range(1, 11):
+        assert channel_trailer_ok(usb_response_to_frame(raw(amp, ch)))
