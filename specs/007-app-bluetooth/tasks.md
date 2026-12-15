@@ -65,7 +65,7 @@ the app gate green). Phases 2-3 depend on Phase 1; Phase 4 can run after T008; P
       mtu 23 warns; reconnect does not double notifications, each exception class maps
       correctly, address shown in logs only as the last 2 octets. `pyproject.toml`: `ble =
       ["bleak>=3.1,<4"]`.
-- [ ] T005 (health) `src/octapro/engine/linkhealth.py` (FR-005, FR-007, FR-008, FR-009). Tests
+- [x] T005 (health) `src/octapro/engine/linkhealth.py` (FR-005, FR-007, FR-008, FR-009). Tests
       first in `tests/test_engine_linkhealth.py`, table-driven: EWMA/p95/max over 64 samples for
       op and block classes; op boundaries 599/600/1999/2000 ms and block 1199/1200/3999/4000 ms;
       level = worse class and `rtt_ms`/`level_class` follow it; hysteresis (falls only after 3
