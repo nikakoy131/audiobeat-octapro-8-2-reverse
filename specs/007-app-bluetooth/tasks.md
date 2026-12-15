@@ -250,7 +250,7 @@ the app gate green). Phases 2-3 depend on Phase 1; Phase 4 can run after T008; P
       `app/vm/run-all.sh` (all old and new scenarios) on the VM; review every 007 screenshot
       (indicator text and colour per level, pending counts, dialog, no real address); store the
       run summary for the PR; stop the VM afterwards.
-- [ ] T026 (version) App version 0.2.0 (FR-028, research R10): `tauri.conf.json`,
+- [x] T026 (version) App version 0.2.0 (FR-028, research R10): `tauri.conf.json`,
       `app/tauri/package.json` + lock, `app/Cargo.toml` + `Cargo.lock`. Test first:
       `tests/test_app_version.py` expects `0.2.0`. No tag.
 - [ ] T027 (review) Full gates (ruff, mypy, pytest, `app/vm/check.sh`); public-repo review of
