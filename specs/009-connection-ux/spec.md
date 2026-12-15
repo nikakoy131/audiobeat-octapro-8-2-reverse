@@ -1,6 +1,6 @@
 # Feature 009: Connection UX
 
-Status: review (VM runs final1, final2). Amended 2026-12-15 with the owner's macOS field report (research R8b). Branch `009-connection-ux` (from master 6a77709). Depends on feature 008
+Status: merged (PR #26), released in app-v0.2.2-alpha.1. Amended 2026-12-15 with the owner's macOS field report (research R8b). Branch `009-connection-ux` (from master 6a77709). Depends on feature 008
 (`USB_LIBRARY_MISSING` -32014, bundled libusb); rebase on it before merge (plan.md "Merge with
 008").
 
