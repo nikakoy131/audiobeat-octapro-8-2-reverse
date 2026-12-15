@@ -27,6 +27,14 @@ fn event_json(e: &Event) -> Value {
             "transport": c.transport, "reason": c.reason}),
         Event::Knob(k) => json!({"kind": "knob", "knob": k}),
         Event::Log(l) => json!({"kind": "log", "level": l.level, "message": l.message}),
+        Event::Link(l) => json!({"kind": "link", "link": l}),
+        Event::WriteState {
+            key,
+            state,
+            pending_count,
+            error,
+        } => json!({"kind": "write_state", "key": key, "state": state,
+            "pending_count": pending_count, "error": error}),
         Event::Other { method, params } => json!({"kind": "other", "method": method,
             "params": params}),
         Event::Diag(line) => json!({"kind": "diag", "line": line}),
@@ -56,47 +64,116 @@ fn client(state: &tauri::State<'_, Shell>) -> Result<EngineClient, String> {
         .ok_or_else(|| json!({"code": -1, "message": "engine not started"}).to_string())
 }
 
+/// Run a blocking client call on the blocking pool so the main thread (and the window) never
+/// waits for the amp (FR-016).
+async fn blocking<T, F>(f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, Error> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| json!({"code": -1, "message": e.to_string()}).to_string())?
+        .map_err(|e| err_json(&e))
+}
+
+/// `tag` lets the UI cancel the request while it is queued (`engine_cancel`).
 #[tauri::command]
-fn engine_call(
+async fn engine_call(
     state: tauri::State<'_, Shell>,
     method: String,
     params: Value,
+    tag: Option<String>,
 ) -> Result<Value, String> {
     let c = client(&state)?;
-    c.call(&method, params).map_err(|e| err_json(&e))
+    blocking(move || match tag {
+        Some(t) => c.call_tagged(&t, &method, params),
+        None => c.call(&method, params),
+    })
+    .await
 }
 
-/// Rate-limited keyed write (`eq:<ch>:<band>`, `gain:<ch>`, `master`, `delay:<ch>`, `hpf:<ch>`,
-/// `lpf:<ch>`): latest value wins, at most one send per 33 ms per key.
+/// Cancel queued requests registered under `tags`; returns the cancelled engine ids.
 #[tauri::command]
-fn write_coalesced(
+async fn engine_cancel(
+    state: tauri::State<'_, Shell>,
+    tags: Vec<String>,
+) -> Result<Vec<u64>, String> {
+    let c = client(&state)?;
+    blocking(move || c.cancel_tags(&tags)).await
+}
+
+/// Reply-driven keyed write (`eq:<ch>:<band>`, `gain:<ch>`, `master`, `mute:<ch>`, ...): one in
+/// flight per key, the newest value is held and sent on the reply; progress arrives as
+/// `write_state` events.
+#[tauri::command]
+async fn write_coalesced(
     state: tauri::State<'_, Shell>,
     method: String,
     key: String,
     params: Value,
 ) -> Result<(), String> {
-    client(&state)?.write_coalesced(&method, &key, params);
-    Ok(())
+    let c = client(&state)?;
+    blocking(move || {
+        c.write_coalesced(&method, &key, params);
+        Ok(())
+    })
+    .await
 }
 
-/// Send the held final value of `key` now (pointer-up, Enter, focus-out) and return the reply.
+/// Send the held final value of `key` now (pointer-up, Enter, focus-out); does not wait.
 #[tauri::command]
-fn write_flush(state: tauri::State<'_, Shell>, key: String) -> Result<Option<Value>, String> {
-    client(&state)?.flush(&key).map_err(|e| err_json(&e))
+async fn write_flush(state: tauri::State<'_, Shell>, key: String) -> Result<Option<Value>, String> {
+    let c = client(&state)?;
+    blocking(move || c.flush(&key)).await
 }
 
-/// Forget every held write (device lost).
+/// After a reconnect and its reads: send each waiting write once.
 #[tauri::command]
-fn write_drop(state: tauri::State<'_, Shell>) -> Result<(), String> {
-    client(&state)?.drop_pending();
-    Ok(())
+async fn write_resume(state: tauri::State<'_, Shell>) -> Result<(), String> {
+    let c = client(&state)?;
+    blocking(move || {
+        c.write_resume();
+        Ok(())
+    })
+    .await
 }
 
-/// Start-up settings from the environment (`OCTAPRO_TRANSPORT`, default usb).
+/// Forget every pending and waiting write (user disconnect only).
 #[tauri::command]
-fn app_config() -> Value {
-    json!({"transport": std::env::var("OCTAPRO_TRANSPORT").unwrap_or_else(|_| "usb".into()),
-           "version": env!("CARGO_PKG_VERSION")})
+async fn write_drop_user(state: tauri::State<'_, Shell>) -> Result<(), String> {
+    let c = client(&state)?;
+    blocking(move || {
+        c.write_drop();
+        Ok(())
+    })
+    .await
+}
+
+/// Start-up settings: `settings.get` of the engine (per-user config), `OCTAPRO_TRANSPORT`
+/// overrides the transport. Falls back to the environment while the engine is not up yet.
+#[tauri::command]
+async fn app_config(state: tauri::State<'_, Shell>) -> Result<Value, String> {
+    let client = state.client.lock().unwrap().clone();
+    let settings = match client {
+        Some(c) => blocking(move || c.call("settings.get", json!({})))
+            .await
+            .unwrap_or(Value::Null),
+        None => Value::Null,
+    };
+    Ok(config_json(
+        &settings,
+        std::env::var("OCTAPRO_TRANSPORT").ok().as_deref(),
+    ))
+}
+
+fn config_json(settings: &Value, env_transport: Option<&str>) -> Value {
+    let transport = env_transport
+        .map(str::to_string)
+        .or_else(|| settings["transport"].as_str().map(str::to_string))
+        .unwrap_or_else(|| "usb".into());
+    json!({"transport": transport, "version": env!("CARGO_PKG_VERSION"),
+           "ble": settings.get("ble").cloned().unwrap_or(Value::Null)})
 }
 
 /// Write the layout dump (window-relative element rectangles and displayed values) to the file
@@ -161,18 +238,11 @@ fn start_engine(app: tauri::AppHandle) {
     let hello = client.hello();
     let _ = app.emit("engine-event", json!({"kind": "hello", "hello": hello}));
 
-    // Event forwarder; held writes are dropped when the device goes away (never replayed).
+    // Event forwarder. Held writes are kept on loss (the client turns them into `waiting` and
+    // the UI resumes them after the reconnect reads); only a user disconnect drops them.
     let a = app.clone();
     thread::spawn(move || {
         for ev in rx {
-            let lost = match &ev {
-                Event::Connection(c) => c.state == "disconnected",
-                Event::EngineExited { .. } => true,
-                _ => false,
-            };
-            if lost {
-                client.drop_pending();
-            }
             let _ = a.emit("engine-event", event_json(&ev));
         }
     });
@@ -187,9 +257,11 @@ fn main() {
         .manage(Shell::default())
         .invoke_handler(tauri::generate_handler![
             engine_call,
+            engine_cancel,
             write_coalesced,
             write_flush,
-            write_drop,
+            write_resume,
+            write_drop_user,
             app_config,
             layout_dump,
             metrics_line
@@ -213,4 +285,31 @@ fn main() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn config_env_overrides_the_saved_transport() {
+        let saved = json!({"transport": "ble", "ble": {"address": null, "name": "AB OctaPro BLE"}});
+        assert_eq!(config_json(&saved, None)["transport"], "ble");
+        assert_eq!(config_json(&saved, Some("hid"))["transport"], "hid");
+        assert_eq!(config_json(&Value::Null, None)["transport"], "usb");
+        assert_eq!(config_json(&saved, None)["ble"]["name"], "AB OctaPro BLE");
+    }
+
+    #[test]
+    fn link_and_write_state_events_are_forwarded() {
+        let e = Event::WriteState {
+            key: "gain:2".into(),
+            state: "pending".into(),
+            pending_count: 3,
+            error: None,
+        };
+        let v = event_json(&e);
+        assert_eq!(v["kind"], "write_state");
+        assert_eq!(v["pending_count"], 3);
+    }
 }
