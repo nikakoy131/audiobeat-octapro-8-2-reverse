@@ -97,7 +97,7 @@ describe("connection manager (research C7)", () => {
   });
   it("hello with a wrong API version stops with a status text", async () => {
     const { conn, store, calls } = setup();
-    await conn.onEvent({ kind: "hello", hello: { api_version: 2, engine_version: "x", platform: "linux" } });
+    await conn.onEvent({ kind: "hello", hello: { api_version: 1, engine_version: "x", platform: "linux" } });
     expect(store.state.status_text).toContain("engine API mismatch");
     await conn.attempt();
     expect(calls).toEqual([]);
@@ -111,7 +111,7 @@ describe("connection manager (research C7)", () => {
   });
   it("stores the engine version from hello and forwards progress events", async () => {
     const { conn, store } = setup();
-    await conn.onEvent({ kind: "hello", hello: { api_version: 1, engine_version: "9.9", platform: "linux" } });
+    await conn.onEvent({ kind: "hello", hello: { api_version: 2, engine_version: "9.9", platform: "linux" } });
     expect(store.state.engine_version).toBe("9.9");
     store.dispatch({ type: "connection", state: "connected" });
     store.dispatch({ type: "open_dialog", kind: "load" });

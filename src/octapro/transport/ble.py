@@ -345,7 +345,6 @@ class BleTransport(KeepaliveMixin):
             raise LinkLost("BLE link lost")
         self._pacer.before_op()
         self._pacer.start_op()
-        self._emit(f"> {short.hex()}")
         try:
             frame: bytes | None = self._run_coro(self._op(short, exp, timeout))
         except TransportTimeout as e:
@@ -362,8 +361,6 @@ class BleTransport(KeepaliveMixin):
             raise map_bleak_error(e, self._address) from e
         finally:
             self._pacer.after_op()
-        if frame is not None:
-            self._emit(f"< {frame[:16].hex()}… ({len(frame)} B)")
         return frame
 
     async def _op(self, short: bytes, exp: ExpectedReply, timeout: float) -> bytes | None:

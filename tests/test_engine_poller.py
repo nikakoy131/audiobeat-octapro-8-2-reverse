@@ -39,11 +39,11 @@ class Script:
         return item
 
 
-def make(items, topics=("knob", "connection")):
+def make(items, topics=("knob", "connection"), mode="keepalive"):
     events: list[tuple[str, dict]] = []
     lost: list[str] = []
     s = Script(items)
-    p = Poller(s, lambda m, prm: events.append((m, prm)), 0.45, lambda: set(topics), lost.append)
+    p = Poller(s, lambda m, prm: events.append((m, prm)), lambda: set(topics), mode)
     return p, s, events, lost
 
 
@@ -86,28 +86,30 @@ def test_reset_forces_reemit():
     assert len([e for e in events if e[0] == "event.knob"]) == 2
 
 
-def test_three_timeouts_in_a_row_report_lost():
-    p, _, _, lost = make([TransportTimeout("t")])
+def test_failures_are_logged_not_raised():
+    p, _, events, _ = make([TransportTimeout("t"), OSError("boom")])
     p.tick()
     p.tick()
-    assert lost == []
+    assert events == []  # loss decisions belong to the engine's transaction wrapper
+
+
+def test_master_mode_reads_master_block_and_uses_the_source_hint():
+    from octapro.protocol.packet import build_read_channel
+    from octapro.transport.fake import FakeTransport
+
+    fake = FakeTransport()
+    fake.open()
+    events: list[tuple[str, dict]] = []
+    p = Poller(lambda pkt: fake.transact(pkt), lambda m, prm: events.append((m, prm)),
+               lambda: {"knob"}, "master", lambda: 2)
+    assert p.packet() == bytes(build_read_channel(0))
     p.tick()
-    assert lost == ["timeout"]
-
-
-def test_success_resets_timeout_counter():
-    p, _, _, lost = make([TransportTimeout("t"), TransportTimeout("t"), keepalive_reply(-1.0),
-                          TransportTimeout("t"), TransportTimeout("t")])
-    for _ in range(5):
-        p.tick()
-    assert lost == []
-
-
-def test_other_transport_error_is_not_a_timeout():
-    p, _, _, lost = make([OSError("boom")])
-    for _ in range(5):
-        p.tick()
-    assert lost == []  # logged, not counted as timeout
+    p.tick()
+    assert len(events) == 1  # unchanged volume: one event
+    prm = events[0][1]
+    assert prm["source"] == 2 and prm["source_name"] == "optical"
+    assert fake.sent[-1][2] == 0x05  # a READ_BLOCK, never the a515 keepalive
+    assert not any(pkt[2] == 0x04 and pkt[6:8] == b"\x15\xa5" for pkt in fake.sent)
 
 
 # --- integrated with the engine ------------------------------------------------------------

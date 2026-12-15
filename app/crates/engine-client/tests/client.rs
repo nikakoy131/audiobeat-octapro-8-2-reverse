@@ -24,7 +24,7 @@ fn drain(rx: &Receiver<Event>, want: usize) -> Vec<Event> {
 #[test]
 fn hello_and_echo() {
     let (c, _rx) = EngineClient::spawn(cfg()).unwrap();
-    assert_eq!(c.hello().api_version, 1);
+    assert_eq!(c.hello().api_version, 2);
     let r = c.call("test.echo", json!({"a": 1})).unwrap();
     assert_eq!(r, json!({"a": 1}));
     c.shutdown();
@@ -32,11 +32,11 @@ fn hello_and_echo() {
 
 #[test]
 fn api_version_mismatch_is_refused() {
-    let err = EngineClient::spawn(cfg().env("FAKE_API", "2"))
+    let err = EngineClient::spawn(cfg().env("FAKE_API", "1"))
         .err()
         .unwrap();
     match err {
-        Error::ApiMismatch { expected, got } => assert_eq!((expected, got), (1, 2)),
+        Error::ApiMismatch { expected, got } => assert_eq!((expected, got), (2, 1)),
         other => panic!("unexpected {other:?}"),
     }
 }

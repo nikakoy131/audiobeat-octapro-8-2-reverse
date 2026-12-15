@@ -141,14 +141,14 @@ mod tests {
             extracted: Some(true),
             extract_ms: Some(12),
             hello_ms: Some(150),
-            api_version: Some(1),
+            api_version: Some(2),
             engine_version: Some("0.1.1".into()),
             error: None,
         };
         let v = report_json(&r);
         assert_eq!(v["engine_source"], "embedded");
         assert_eq!(v["extracted"], true);
-        assert_eq!(v["api_version"], 1);
+        assert_eq!(v["api_version"], 2);
         assert!(v["error"].is_null());
     }
 }

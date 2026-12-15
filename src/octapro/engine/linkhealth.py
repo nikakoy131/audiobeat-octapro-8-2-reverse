@@ -166,6 +166,10 @@ class LinkHealth:
             if ms > self._stall_threshold_ms(cls):
                 self._stalled_latch = True
 
+    def abort(self) -> None:
+        """Forget the in-flight transaction without counting it (a non-timeout failure)."""
+        self._in_flight = None
+
     def _stall_threshold_ms(self, cls: str) -> float:
         ewma = self._stats(cls).ewma_ms or 0.0
         return max(STALL_MIN_MS, STALL_FACTOR * ewma)

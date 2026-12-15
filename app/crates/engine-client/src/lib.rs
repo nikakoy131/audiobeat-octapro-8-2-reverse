@@ -1,4 +1,4 @@
-//! Client for the octapro engine sidecar (contracts/engine-api.md, api_version 1).
+//! Client for the octapro engine sidecar (contracts/engine-api.md, api_version 2).
 //!
 //! Spawns the engine, speaks JSON-RPC over its stdin/stdout, pairs replies with request ids
 //! while events interleave, applies per-request timeouts, restarts the engine once if it dies,
@@ -25,7 +25,7 @@ use serde_json::{json, Value};
 pub use process::{default_engine_path, resolve_engine_path};
 pub use types::*;
 
-pub const API_VERSION: u64 = 1;
+pub const API_VERSION: u64 = 2;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

@@ -87,7 +87,7 @@ export class Connection {
     switch (e.kind) {
       case "hello":
         this.d.dispatch({ type: "engine_info", engine_version: e.hello.engine_version });
-        if (e.hello.api_version !== 1) {
+        if (e.hello.api_version !== 2) {
           this.blocked = true;
           this.d.dispatch({ type: "status", text: `engine API mismatch (${e.hello.api_version})` });
         }

@@ -27,12 +27,31 @@ TMP = "<TMP>"  # placeholder for a per-test temporary folder in golden files tha
 
 
 def run_engine(requests: list[str]) -> list[str]:
-    proc = subprocess.run(
+    """Send one request at a time and wait for its reply (api 2 replies may come out of order,
+    so a sequential client keeps the transcript deterministic). Asynchronous `event.knob` lines
+    can land before or after the next reply; they are moved to the end of the transcript."""
+    proc = subprocess.Popen(
         [sys.executable, "-m", "octapro.engine"],
-        input="".join(r + "\n" for r in requests),
-        capture_output=True, text=True, timeout=30, check=True,
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
     )
-    return [normalise(x) for x in proc.stdout.splitlines()]
+    assert proc.stdin is not None and proc.stdout is not None
+    lines: list[str] = []
+    for r in requests:
+        proc.stdin.write(r + "\n")
+        proc.stdin.flush()
+        while True:
+            line = proc.stdout.readline()
+            if not line:
+                break
+            lines.append(line.rstrip("\n"))
+            if "id" in json.loads(line):
+                break
+    proc.stdin.close()
+    lines.extend(x for x in proc.stdout.read().splitlines())
+    proc.wait(timeout=30)
+    knob = [x for x in lines if json.loads(x).get("method") == "event.knob"]
+    rest = [x for x in lines if json.loads(x).get("method") != "event.knob"]
+    return [normalise(x) for x in rest + knob]
 
 
 def split(path: Path) -> tuple[list[str], list[str]]:

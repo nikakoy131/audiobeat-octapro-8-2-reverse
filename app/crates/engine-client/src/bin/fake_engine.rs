@@ -1,7 +1,7 @@
 //! Scripted stand-in for the octapro engine, used only by this crate's integration tests.
 //!
 //! Speaks the line protocol of contracts/engine-api.md. Env knobs:
-//! `FAKE_API` (api_version in hello, default 1), `FAKE_IGNORE_SHUTDOWN=1` (keeps running after
+//! `FAKE_API` (api_version in hello, default 2), `FAKE_IGNORE_SHUTDOWN=1` (keeps running after
 //! `engine.shutdown`). Test methods: `test.echo` (returns params), `test.silent` (no reply),
 //! `test.events` (emits two events before replying), `test.noise` (writes a non-JSON line
 //! first), `test.exit` (exits at once), `test.log_set_band` (records `eq.set_band` calls).
@@ -19,7 +19,7 @@ fn main() {
     let api: u64 = std::env::var("FAKE_API")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(1);
+        .unwrap_or(2);
     let ignore_shutdown = std::env::var("FAKE_IGNORE_SHUTDOWN").is_ok();
     let stdin = std::io::stdin();
     for line in stdin.lock().lines() {

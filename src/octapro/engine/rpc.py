@@ -1,7 +1,8 @@
 """JSON-RPC 2.0 framing for the engine: one compact JSON object per line.
 
-Rules (contracts/engine-api.md "Framing rules"): requests are handled strictly in order and
-get exactly one reply; events carry no id; a line that is not JSON gets -32700 with id null;
+Rules (contracts/engine-api.md "Framing rules"): every request gets exactly one reply (engine-local
+requests at once, device requests from the device worker, so replies may come out of order: pair
+them by id); events carry no id; a line that is not JSON gets -32700 with id null;
 a JSON value that is not a valid request gets -32600; lines over 64 KiB are discarded with
 -32600; EOF means shutdown.
 """
@@ -123,6 +124,9 @@ def serve(inp: TextIO, writer: MessageWriter, engine: Engine, max_line: int = MA
     while True:
         line = inp.readline(max_line + 1)
         if line == "":
+            drain = getattr(engine, "drain", None)
+            if drain is not None:
+                drain()  # answer everything already queued before exiting
             return  # EOF = shutdown
         if len(line) > max_line and not line.endswith("\n"):
             while line and not line.endswith("\n"):  # discard the rest of the long line
@@ -143,11 +147,21 @@ def serve(inp: TextIO, writer: MessageWriter, engine: Engine, max_line: int = MA
             rid = (e.data or {}).get("id")
             writer.send_error(rid, RpcError(INVALID_REQUEST))
             continue
-        try:
-            result = engine.call(method, params)
-        except RpcError as e:
-            writer.send_error(req_id, e)
+        dispatch = getattr(engine, "dispatch", None)
+        if dispatch is not None:  # api 2: replies come from the device worker, any order
+            def done(result: Any, err: RpcError | None, rid: int = req_id) -> None:
+                if err is not None:
+                    writer.send_error(rid, err)
+                else:
+                    writer.send_reply(rid, result)
+
+            dispatch(req_id, method, params, done)
         else:
-            writer.send_reply(req_id, result)
+            try:
+                result = engine.call(method, params)
+            except RpcError as e:
+                writer.send_error(req_id, e)
+            else:
+                writer.send_reply(req_id, result)
         if engine.stop_requested:
             return

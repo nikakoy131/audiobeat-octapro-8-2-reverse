@@ -84,7 +84,7 @@ the app gate green). Phases 2-3 depend on Phase 1; Phase 4 can run after T008; P
       traffic; over BLE the heartbeat job is a master READ_BLOCK, over USB the a515 keepalive;
       queue depth stays bounded in a simulated drag (one P0 job per key at a time is the
       client's job; the scheduler creates no jobs itself beyond the heartbeat).
-- [ ] T007 (engine wiring) api 2 (FR-003, FR-004, FR-005): `src/octapro/engine/__init__.py`
+- [x] T007 (engine wiring) api 2 (FR-003, FR-004, FR-005): `src/octapro/engine/__init__.py`
       (`API_VERSION = 2`), `rpc.py` (engine-local vs device dispatch, replies from the worker, new
       error codes -32010..-32013), `methods.py` (scheduler + linkhealth around `_xact`,
       `link.stats`, `link.log`, `event.link` topic `link`, `requests.cancel`, `channel.read
