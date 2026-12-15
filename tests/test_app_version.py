@@ -6,7 +6,7 @@ import tomllib
 from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1] / "app"
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 
 
 def _lock_version(crate: str) -> str:
