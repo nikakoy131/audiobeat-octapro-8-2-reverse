@@ -1,85 +1,228 @@
-// Connection manager (research.md C7): auto-connect, retry every 2 s unless the user
-// disconnected, subscribe + master.read + channel.read_all after every connect.
+// Connection manager (research.md C7, feature 007 R5/R6): auto-connect, retry with a per-transport
+// backoff unless the user disconnected, progressive read after every connect (master, then the ten
+// channels with bulk priority, each shown on arrival), replay of waiting writes after the reads.
+import { isBluetooth } from "./link";
 import type { EngineEvent } from "./engine";
 import type { Action } from "./store";
 import type { ChannelState, MasterState, MixerState } from "./types";
 
+/** BLE retry delays in seconds; the last one repeats. USB / hid / fake retry every `retryMs`. */
+export const BLE_BACKOFF_S = [1, 2, 4, 8, 15];
+
 export interface ConnectionDeps {
-  call: (method: string, params: Record<string, unknown>) => Promise<unknown>;
-  drop: () => Promise<void>; // forget held coalesced writes
+  /** `tag` registers the request for `cancel` while it is queued. */
+  call: (method: string, params: Record<string, unknown>, tag?: string) => Promise<unknown>;
+  cancel: (tags: string[]) => Promise<void>;
+  resume: () => Promise<void>; // send the waiting writes once
+  dropUser: () => Promise<void>; // user disconnect: forget pending and waiting writes
   dispatch: (a: Action) => void;
   getState: () => MixerState;
   transport: () => string;
+  now?: () => number;
   retryMs?: number;
 }
+
+export interface ConnectTarget {
+  transport: string;
+  address?: string;
+}
+
+const errMsg = (e: unknown): string =>
+  e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : String(e);
 
 export class Connection {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private busy = false;
   private blocked = false; // engine API mismatch
+  private attempts = 0; // consecutive failed or lost attempts since the last success
+  private readTags = new Set<string>();
+  private readGen = 0;
+  private override: ConnectTarget | null = null;
 
   constructor(private readonly d: ConnectionDeps) {}
 
+  private now(): number {
+    return (this.d.now ?? Date.now)();
+  }
+
+  private activeTransport(): string {
+    return this.override?.transport ?? this.d.transport();
+  }
+
+  /** Retry delay before attempt number `n` (1-based) on `transport`. */
+  backoffMs(transport: string, n: number): number {
+    if (!isBluetooth(transport)) return this.d.retryMs ?? 2000;
+    return BLE_BACKOFF_S[Math.min(n, BLE_BACKOFF_S.length) - 1] * 1000;
+  }
+
   private schedule(): void {
     if (this.timer || this.blocked) return;
+    this.attempts += 1;
+    this.d.dispatch({ type: "reconnecting", attempt: this.attempts });
     this.timer = setTimeout(() => {
       this.timer = null;
       void this.attempt();
-    }, this.d.retryMs ?? 2000);
+    }, this.backoffMs(this.activeTransport(), this.attempts));
   }
 
-  private cancel(): void {
+  private cancelTimer(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+  }
+
+  private async cancelReads(): Promise<void> {
+    this.readGen += 1;
+    const tags = [...this.readTags];
+    this.readTags.clear();
+    if (tags.length) await this.d.cancel(tags).catch(() => undefined);
+  }
+
+  /** Connect and read; throws on failure. `target` overrides the configured transport/device. */
+  private async open(target?: ConnectTarget): Promise<void> {
+    const s = this.d.getState();
+    const t = target ?? this.override ?? { transport: this.d.transport() };
+    this.d.dispatch({ type: "transport", name: t.transport });
+    this.d.dispatch({ type: "connection", state: "connecting" });
+    const params: Record<string, unknown> = { transport: t.transport, device_index: s.device_index };
+    if (t.address) params.address = t.address;
+    const r = (await this.d.call("device.connect", params)) as {
+      firmware: string | null; device_count: number | null;
+    };
+    this.d.dispatch({ type: "connection", state: "connected", firmware: r.firmware, device_count: r.device_count ?? 1 });
+    this.d.dispatch({ type: "link_seen", at: this.now() });
+    this.d.dispatch({ type: "status", text: "" });
+    await this.d.call("events.subscribe", { topics: ["knob", "connection", "progress", "link"] });
+    await this.readAll();
+  }
+
+  /** Master, then channels 1..10 (bulk, queued at once, each shown on arrival). */
+  private async readAll(): Promise<void> {
+    const gen = ++this.readGen;
+    this.d.dispatch({ type: "load_begin" });
+    const master = (await this.d.call("master.read", {})) as MasterState;
+    this.d.dispatch({ type: "master_loaded", master });
+    let done = 0;
+    const status = (): void => this.d.dispatch({ type: "status", text: done < 10 ? `Reading channels ${done}/10` : "" });
+    status();
+    const reads = Array.from({ length: 10 }, (_, i) => {
+      const tag = `read:${i + 1}`;
+      this.readTags.add(tag);
+      return this.d.call("channel.read", { ch: i + 1, priority: "bulk" }, tag).then((state) => {
+        this.readTags.delete(tag);
+        if (gen !== this.readGen) return;
+        this.d.dispatch({ type: "channel_loaded", state: state as ChannelState });
+        done += 1;
+        status();
+      });
+    });
+    try {
+      await Promise.all(reads);
+    } catch (e) {
+      await this.cancelReads();
+      throw e;
+    }
+    if (gen === this.readGen) {
+      this.attempts = 0;
+      this.d.dispatch({ type: "reconnecting", attempt: null });
+      await this.d.resume();
+    }
+  }
+
+  /** Read a channel the user selected before its bulk read arrived (normal priority). */
+  async ensureLoaded(ch: number): Promise<void> {
+    const s = this.d.getState();
+    if (s.connection !== "connected" || s.loaded[ch - 1] || this.readTags.has(`sel:${ch}`)) return;
+    const tag = `sel:${ch}`;
+    this.readTags.add(tag);
+    try {
+      const state = (await this.d.call("channel.read", { ch }, tag)) as ChannelState;
+      this.d.dispatch({ type: "channel_loaded", state });
+    } catch {
+      /* lost or cancelled: the reconnect reads it again */
+    } finally {
+      this.readTags.delete(tag);
+    }
+  }
+
+  /** Re-read after recall / import: the same progressive path. */
+  async reload(withMaster: boolean): Promise<void> {
+    if (withMaster) {
+      await this.readAll();
+      return;
+    }
+    const gen = ++this.readGen;
+    this.d.dispatch({ type: "load_begin" });
+    await Promise.all(Array.from({ length: 10 }, (_, i) =>
+      this.d.call("channel.read", { ch: i + 1, priority: "bulk" }, `read:${i + 1}`).then((state) => {
+        if (gen === this.readGen) this.d.dispatch({ type: "channel_loaded", state: state as ChannelState });
+      })));
   }
 
   async attempt(): Promise<void> {
     const s = this.d.getState();
     if (this.busy || this.blocked || s.connection !== "disconnected" || s.user_disconnected) return;
     this.busy = true;
-    this.cancel();
-    this.d.dispatch({ type: "connection", state: "connecting" });
+    this.cancelTimer();
     try {
-      const r = (await this.d.call("device.connect", { transport: this.d.transport(), device_index: s.device_index })) as {
-        firmware: string | null; device_count: number | null;
-      };
-      this.d.dispatch({ type: "connection", state: "connected", firmware: r.firmware, device_count: r.device_count ?? 1 });
-      this.d.dispatch({ type: "status", text: "" });
-      await this.d.call("events.subscribe", { topics: ["knob", "connection", "progress"] });
-      const master = (await this.d.call("master.read", {})) as MasterState;
-      const all = (await this.d.call("channel.read_all", {})) as { channels: ChannelState[] };
-      this.d.dispatch({ type: "loaded", master, channels: all.channels });
+      await this.open();
     } catch (e) {
-      const msg = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : String(e);
       this.d.dispatch({ type: "connection", state: "disconnected" });
-      this.d.dispatch({ type: "status", text: msg });
-      await this.d.drop();
+      this.d.dispatch({ type: "status", text: errMsg(e) });
       this.schedule();
     } finally {
       this.busy = false;
     }
   }
 
+  /** The dialog's Connect: no automatic retry, errors go back to the caller. */
+  async connectTo(target: ConnectTarget): Promise<void> {
+    if (this.busy) throw { code: -32008, message: "BUSY" };
+    this.busy = true;
+    this.cancelTimer();
+    try {
+      if (this.d.getState().connection === "connected") await this.d.call("device.disconnect", {}).catch(() => undefined);
+      await this.cancelReads();
+      this.d.dispatch({ type: "user_connect" });
+      this.override = target;
+      this.attempts = 0;
+      this.d.dispatch({ type: "reconnecting", attempt: null });
+      await this.open(target);
+    } catch (e) {
+      this.d.dispatch({ type: "connection", state: "disconnected" });
+      throw e;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** The dialog's Disconnect (and the top button while connected). */
+  async userDisconnect(): Promise<void> {
+    this.cancelTimer();
+    await this.cancelReads();
+    try {
+      await this.d.call("device.disconnect", {});
+    } catch {
+      /* the engine is gone anyway */
+    }
+    this.d.dispatch({ type: "reconnecting", attempt: null });
+    this.d.dispatch({ type: "user_disconnect" });
+    await this.d.dropUser();
+  }
+
   async userToggle(): Promise<void> {
     const s = this.d.getState();
     if (s.connection === "connected") {
-      this.cancel();
-      try {
-        await this.d.call("device.disconnect", {});
-      } catch {
-        /* the engine is gone anyway */
-      }
-      this.d.dispatch({ type: "user_disconnect" });
-      await this.d.drop();
+      await this.userDisconnect();
     } else if (s.connection === "disconnected") {
       this.d.dispatch({ type: "user_connect" });
+      this.attempts = 0;
       await this.attempt();
     }
   }
 
   private async lost(): Promise<void> {
+    await this.cancelReads();
     this.d.dispatch({ type: "connection", state: "disconnected" });
-    await this.d.drop();
     if (!this.d.getState().user_disconnected) this.schedule();
   }
 
@@ -95,6 +238,12 @@ export class Connection {
       case "connection":
         if (e.state === "disconnected" && this.d.getState().connection === "connected") await this.lost();
         break;
+      case "link":
+        this.d.dispatch({ type: "link", stats: e.link, at: this.now() });
+        break;
+      case "write_state":
+        this.d.dispatch({ type: "write_state", key: e.key, state: e.state, pending_count: e.pending_count, error: e.error });
+        break;
       case "knob":
         this.d.dispatch({ type: "knob", volume_db: e.knob.volume_db, source_name: e.knob.source_name });
         break;
@@ -102,7 +251,8 @@ export class Connection {
         await this.lost();
         break;
       case "restarted":
-        this.cancel();
+        this.cancelTimer();
+        this.attempts = 0;
         await this.attempt();
         break;
       case "fatal":

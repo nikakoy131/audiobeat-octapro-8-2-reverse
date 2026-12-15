@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { reduce } from "../src/store";
 import type { Action } from "../src/store";
-import { plan, Writer } from "../src/writer";
+import { keyLabel, plan, reasonText, scopeOf, Writer } from "../src/writer";
+import { Store } from "../src/store";
 import { apply, loaded, makeChannel } from "./helpers";
 
 function planFor(a: Action, s = loaded()) {
@@ -26,29 +27,29 @@ describe("action -> engine call", () => {
       { method: "xover.set_lpf", params: { ch: 3, freq_hz: 3500, slope_db_oct: 24, type: "bessel" }, key: "lpf:3" }]);
   });
   it("flags and enums go directly", () => {
-    expect(planFor({ type: "toggle_mute", ch: 3 })).toEqual([{ method: "channel.set_mute", params: { ch: 3, on: true } }]);
-    expect(planFor({ type: "toggle_phase", ch: 6 })).toEqual([{ method: "channel.set_phase", params: { ch: 6, inverted: true } }]);
+    expect(planFor({ type: "toggle_mute", ch: 3 })).toEqual([{ method: "channel.set_mute", params: { ch: 3, on: true }, key: "mute:3" }]);
+    expect(planFor({ type: "toggle_phase", ch: 6 })).toEqual([{ method: "channel.set_phase", params: { ch: 6, inverted: true }, key: "phase:6" }]);
     expect(planFor({ type: "set_speaker", ch: 5, speaker: "mhf" })).toEqual([
-      { method: "channel.set_speaker_type", params: { ch: 5, type: "mhf" } }]);
-    expect(planFor({ type: "toggle_master_mute" })).toEqual([{ method: "master.set_mute", params: { on: true } }]);
-    expect(planFor({ type: "toggle_pass", ch: 1 })).toEqual([{ method: "eq.set_bypass", params: { ch: 1, on: true } }]);
-    expect(planFor({ type: "set_low_source", source: "optical" })).toEqual([{ method: "source.set_low", params: { source: "optical" } }]);
-    expect(planFor({ type: "set_high_source", source: "usb_disk" })).toEqual([{ method: "source.set_high", params: { source: "usb_disk" } }]);
-    expect(planFor({ type: "set_delay_unit", unit: "cm" })).toEqual([{ method: "delay.set_unit", params: { unit: "cm" } }]);
+      { method: "channel.set_speaker_type", params: { ch: 5, type: "mhf" }, key: "spk:5" }]);
+    expect(planFor({ type: "toggle_master_mute" })).toEqual([{ method: "master.set_mute", params: { on: true }, key: "master_mute" }]);
+    expect(planFor({ type: "toggle_pass", ch: 1 })).toEqual([{ method: "eq.set_bypass", params: { ch: 1, on: true }, key: "pass:1" }]);
+    expect(planFor({ type: "set_low_source", source: "optical" })).toEqual([{ method: "source.set_low", params: { source: "optical" }, key: "src_low" }]);
+    expect(planFor({ type: "set_high_source", source: "usb_disk" })).toEqual([{ method: "source.set_high", params: { source: "usb_disk" }, key: "src_high" }]);
+    expect(planFor({ type: "set_delay_unit", unit: "cm" })).toEqual([{ method: "delay.set_unit", params: { unit: "cm" }, key: "delay_unit" }]);
   });
   it("solo sends one channel.solo with the new state", () => {
     const on = loaded();
-    expect(planFor({ type: "toggle_solo", ch: 3 }, on)).toEqual([{ method: "channel.solo", params: { ch: 3, on: true } }]);
+    expect(planFor({ type: "toggle_solo", ch: 3 }, on)).toEqual([{ method: "channel.solo", params: { ch: 3, on: true }, key: "solo" }]);
     const s = reduce(on, { type: "toggle_solo", ch: 3 });
-    expect(planFor({ type: "toggle_solo", ch: 3 }, s)).toEqual([{ method: "channel.solo", params: { ch: 3, on: false } }]);
+    expect(planFor({ type: "toggle_solo", ch: 3 }, s)).toEqual([{ method: "channel.solo", params: { ch: 3, on: false }, key: "solo" }]);
   });
   it("link tick: pass copy first, then the table; untick: table only", () => {
     let s = apply(loaded(), { type: "toggle_pass", ch: 1 });
     expect(planFor({ type: "toggle_link", ch: 2 }, s)).toEqual([
-      { method: "eq.set_bypass", params: { ch: 2, on: true } },
-      { method: "link.set", params: { groups: [[1, 2]], leaders: [1] } }]);
+      { method: "eq.set_bypass", params: { ch: 2, on: true }, key: "pass:2" },
+      { method: "link.set", params: { groups: [[1, 2]], leaders: [1] }, key: "link" }]);
     s = apply(s, { type: "toggle_link", ch: 2 });
-    expect(planFor({ type: "toggle_link", ch: 2 }, s)).toEqual([{ method: "link.set", params: { groups: [], leaders: [] } }]);
+    expect(planFor({ type: "toggle_link", ch: 2 }, s)).toEqual([{ method: "link.set", params: { groups: [], leaders: [] }, key: "link" }]);
   });
   it("selection and ignored input plan nothing", () => {
     expect(planFor({ type: "select_ch", ch: 4 })).toEqual([]);
@@ -100,14 +101,14 @@ describe("Writer", () => {
     const s = loaded();
     const a: Action = { type: "toggle_link", ch: 2 };
     await w.handle(a, s, reduce(s, a));
-    expect(log).toEqual(['call link.set {"groups":[[1,2]],"leaders":[1]}']); // pass states already equal
+    expect(log).toEqual(['coalesced link.set link {"groups":[[1,2]],"leaders":[1]}']); // pass states already equal
   });
   it("reports engine errors without throwing", async () => {
     const errors: string[] = [];
     const io = { call: async () => { throw { code: -32004, message: "OUT_OF_RANGE" }; }, coalesced: async () => undefined, flush: async () => null };
     const w = new Writer(io, () => undefined, (m) => errors.push(m));
     const s = loaded();
-    const a: Action = { type: "toggle_mute", ch: 1 };
+    const a: Action = { type: "preset_save", slot: 1 };
     await w.handle(a, s, reduce(s, a));
     expect(errors[0]).toContain("OUT_OF_RANGE");
   });
@@ -126,22 +127,22 @@ describe("dialog actions -> engine calls (feature 003)", () => {
 
   it("set_route sends the clamped crosspoint", async () => {
     expect((await run({ type: "set_route", ch: 3, col: 3, pct: 140 })).log).toEqual([
-      'call routing.set {"ch":3,"changes":{"HL-3":100}}']);
+      'coalesced routing.set route:3:HL-3 {"ch":3,"changes":{"HL-3":100}}']);
     const s = apply(loaded(), { type: "set_low_source", source: "low_level" });
     expect((await run({ type: "set_route", ch: 9, col: 1, pct: 25 }, s)).log).toEqual([
-      'call routing.set {"ch":9,"changes":{"LL-1":25}}']);
+      'coalesced routing.set route:9:LL-1 {"ch":9,"changes":{"LL-1":25}}']);
     expect((await run({ type: "set_route", ch: 2, col: 8, pct: 0 })).log).toEqual([
-      'call routing.set {"ch":2,"changes":{"BT-R":0}}']);
+      'coalesced routing.set route:2:BT-R {"ch":2,"changes":{"BT-R":0}}']);
   });
   it("sensitivity and noise gate", async () => {
-    expect((await run({ type: "set_sensitivity", level: "36v" })).log).toEqual(['call sensitivity.set {"level":"36v"}']);
+    expect((await run({ type: "set_sensitivity", level: "36v" })).log).toEqual(['coalesced sensitivity.set sens {"level":"36v"}']);
     const get = await run({ type: "noise_gate_get" });
     expect(get.log).toEqual(["call noise_gate.measure {}", "call master.read {}"]);
     expect(get.got[0]).toMatchObject({ type: "master_loaded" });
     const s = apply(loaded(), { type: "open_dialog", kind: "noise_gate" });
-    expect((await run({ type: "noise_gate_set", text: "-80" }, s)).log).toEqual(['call noise_gate.set_threshold {"db":-80}']);
+    expect((await run({ type: "noise_gate_set", text: "-80" }, s)).log).toEqual(['coalesced noise_gate.set_threshold gate_db {"db":-80}']);
     expect((await run({ type: "noise_gate_set", text: "zzz" }, s)).log).toEqual([]);
-    expect((await run({ type: "toggle_gate" })).log).toEqual(['call noise_gate.set_enabled {"on":false}']);
+    expect((await run({ type: "toggle_gate" })).log).toEqual(['coalesced noise_gate.set_enabled gate_on {"on":false}']);
   });
   it("bridge_ok calls bridge.set only when the box changed", async () => {
     let s = apply(loaded(), { type: "open_dialog", kind: "bridge" }, { type: "dialog_update", patch: { pending: true } });
@@ -235,7 +236,7 @@ describe("feature 004 plans", () => {
     let s = apply(loaded(), { type: "toggle_link", ch: 2 }, { type: "select_ch", ch: 4 }, { type: "toggle_link", ch: 5 });
     const a: Action = { type: "toggle_link", ch: 1 };
     const p = plan(a, s, reduce(s, a));
-    expect(p.at(-1)).toEqual({ method: "link.set", params: { groups: [[1, 4, 5]], leaders: [4] } });
+    expect(p.at(-1)).toEqual({ method: "link.set", params: { groups: [[1, 4, 5]], leaders: [4] }, key: "link" });
     s = reduce(s, a);
     expect(s.groups).toEqual([[1, 4, 5]]);
   });
@@ -243,5 +244,191 @@ describe("feature 004 plans", () => {
     const s = apply(loaded(), { type: "toggle_pass", ch: 1 });
     expect(planFor({ type: "toggle_link", ch: 2 }, s).map((p) => p.method)).toEqual(["eq.set_bypass", "link.set"]);
     expect(planFor({ type: "toggle_link", ch: 2 }).map((p) => p.method)).toEqual(["link.set"]);
+  });
+});
+
+// ---- feature 007: keys, failed rollback, BLE verify, overlay, dropped ---------------------------
+
+describe("every absolute write is keyed (FR-017)", () => {
+  const keyed: Array<[Action, string]> = [
+    [{ type: "set_gain", ch: 2, db: -3 }, "gain:2"], [{ type: "toggle_mute", ch: 4 }, "mute:4"],
+    [{ type: "toggle_solo", ch: 4 }, "solo"], [{ type: "toggle_phase", ch: 5 }, "phase:5"],
+    [{ type: "set_speaker", ch: 6, speaker: "hf" }, "spk:6"], [{ type: "set_master", db: -2 }, "master"],
+    [{ type: "toggle_master_mute" }, "master_mute"],
+    [{ type: "set_band", ch: 1, band: 3, freq_hz: 50, gain_db: 1, q: 1 }, "eq:1:3"],
+    [{ type: "toggle_pass", ch: 7 }, "pass:7"], [{ type: "set_hpf", ch: 1, change: { slope_db_oct: 12 } }, "hpf:1"],
+    [{ type: "set_lpf", ch: 1, change: { slope_db_oct: 12 } }, "lpf:1"],
+    [{ type: "set_low_source", source: "optical" }, "src_low"], [{ type: "set_high_source", source: "usb_disk" }, "src_high"],
+    [{ type: "set_delay", ch: 3, ms: 1 }, "delay:3"], [{ type: "set_delay_unit", unit: "cm" }, "delay_unit"],
+    [{ type: "toggle_link", ch: 2 }, "link"], [{ type: "set_route", ch: 3, col: 3, pct: 5 }, "route:3:HL-3"],
+    [{ type: "set_sensitivity", level: "20v" }, "sens"],
+    [{ type: "toggle_gate" }, "gate_on"],
+  ];
+  it.each(keyed)("%j uses key %s", (a, key) => {
+    expect(planFor(a).map((p) => p.key)).toContain(key);
+  });
+  it("operations stay direct calls", () => {
+    for (const a of [{ type: "preset_save", slot: 1 }, { type: "preset_recall", slot: 1 }, { type: "eq_reset", scope: "all" },
+      { type: "noise_gate_get" }] as Action[]) {
+      for (const p of planFor(a)) expect(p.key).toBeUndefined();
+    }
+  });
+  it("noise gate threshold is keyed", () => {
+    const s = apply(loaded(), { type: "open_dialog", kind: "noise_gate" });
+    const a: Action = { type: "noise_gate_set", text: "-80" };
+    expect(plan(a, s, reduce(s, a)).map((p) => p.key)).toEqual(["gate_db"]);
+  });
+  it("labels, scopes and reasons", () => {
+    expect(keyLabel("gain:2")).toBe("CH2 gain");
+    expect(keyLabel("eq:1:12")).toBe("CH1 EQ band 12");
+    expect(keyLabel("master")).toBe("master volume");
+    expect(keyLabel("mute:3")).toBe("CH3 mute");
+    expect(scopeOf("eq:1:12")).toBe(1);
+    expect(scopeOf("master")).toBe("master");
+    expect(scopeOf("link")).toBeNull();
+    expect(reasonText("TIMEOUT")).toBe("timeout");
+    expect(reasonText("NOT_CONNECTED")).toBe("no connection");
+    expect(reasonText("OUT_OF_RANGE")).toBe("out of range");
+    expect(reasonText("weird")).toBe("error");
+  });
+});
+
+function rig(over: Record<string, unknown> = {}, transport = "ble") {
+  const store = new Store(apply(loaded(), { type: "transport", name: transport }));
+  const { io, log } = fakeIo(over);
+  const w = new Writer(io, store.dispatch, (m) => store.dispatch({ type: "status", text: m }), { getState: () => store.state });
+  store.subscribe((after, a, before) => void w.handle(a, before, after));
+  const ws = (key: string, state: string, error: string | null = null) =>
+    store.dispatch({ type: "write_state", key, state, pending_count: state === "pending" ? 1 : 0, error });
+  return { store, log, ws, w };
+}
+
+describe("failed write: one rollback read and the status text", () => {
+  it("re-reads the channel exactly once", async () => {
+    vi.useFakeTimers();
+    const { store, log, ws } = rig({ "channel.read": () => makeChannel(2, { gain_db: -9 }) });
+    ws("gain:2", "pending");
+    ws("gain:2", "failed", "TIMEOUT");
+    await vi.advanceTimersByTimeAsync(10);
+    expect(log.filter((l) => l.startsWith("call channel.read "))).toEqual(['call channel.read {"ch":2}']);
+    expect(store.state.status_text).toBe("Not applied: CH2 gain (timeout)");
+    expect(store.state.channels[1].gain_db).toBe(-9);
+    expect(store.state.pending["gain:2"]).toBe("failed");
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(store.state.pending["gain:2"]).toBeUndefined(); // failed style lasts 2 s
+    vi.useRealTimers();
+  });
+  it("master keys re-read the master", async () => {
+    vi.useFakeTimers();
+    const { log, ws } = rig();
+    ws("master", "failed", "OUT_OF_RANGE");
+    await vi.advanceTimersByTimeAsync(10);
+    expect(log).toContain("call master.read {}");
+    vi.useRealTimers();
+  });
+});
+
+describe("dropped writes are announced once", () => {
+  it("counts them in one message", async () => {
+    vi.useFakeTimers();
+    const { store, ws } = rig();
+    ws("gain:1", "dropped");
+    ws("gain:2", "dropped");
+    await vi.advanceTimersByTimeAsync(100);
+    expect(store.state.status_text).toBe("2 changes discarded (link was down for more than 60 s)");
+    vi.useRealTimers();
+  });
+});
+
+describe("BLE verify read-back (FR-018a)", () => {
+  const edit = (store: Store, db: number) => store.dispatch({ type: "set_gain", ch: 2, db });
+
+  it("one channel.read per channel, 1 s after its keys are all applied", async () => {
+    vi.useFakeTimers();
+    const { store, log, ws } = rig({ "channel.read": () => makeChannel(2, { gain_db: -20 }) });
+    edit(store, -20);
+    ws("gain:2", "pending");
+    store.dispatch({ type: "set_band", ch: 2, band: 3, freq_hz: 50, gain_db: 1, q: 1 });
+    ws("eq:2:3", "pending");
+    ws("gain:2", "applied");
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(log.filter((l) => l.startsWith("call channel.read"))).toEqual([]); // eq key still pending
+    ws("eq:2:3", "applied");
+    await vi.advanceTimersByTimeAsync(900);
+    expect(log.filter((l) => l.startsWith("call channel.read"))).toEqual([]);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(log.filter((l) => l.startsWith("call channel.read"))).toEqual(['call channel.read {"ch":2}']);
+    vi.useRealTimers();
+  });
+  it("a burst of edits on one channel gives one verify read", async () => {
+    vi.useFakeTimers();
+    const { store, log, ws } = rig({ "channel.read": () => makeChannel(2, { gain_db: -20 }) });
+    for (let i = 0; i < 5; i++) {
+      edit(store, -10 - i);
+      ws("gain:2", "pending");
+      ws("gain:2", "applied");
+      await vi.advanceTimersByTimeAsync(300);
+    }
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(log.filter((l) => l.startsWith("call channel.read"))).toHaveLength(1);
+    vi.useRealTimers();
+  });
+  it("none over USB", async () => {
+    vi.useFakeTimers();
+    const { store, log, ws } = rig({}, "usb");
+    edit(store, -20);
+    ws("gain:2", "pending");
+    ws("gain:2", "applied");
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(log.filter((l) => l.startsWith("call channel.read"))).toEqual([]);
+    vi.useRealTimers();
+  });
+  it("a mismatch takes the amp's value and says so", async () => {
+    vi.useFakeTimers();
+    const { store, ws } = rig({ "channel.read": () => makeChannel(2, { gain_db: -7 }) });
+    edit(store, -20);
+    ws("gain:2", "pending");
+    ws("gain:2", "applied");
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(store.state.channels[1].gain_db).toBe(-7);
+    expect(store.state.status_text).toBe("Amp shows CH2 gain -7.0 dB");
+    expect(store.state.pending["gain:2"]).toBeUndefined(); // no failed style
+    vi.useRealTimers();
+  });
+  it("a field edited again meanwhile keeps its displayed value", async () => {
+    vi.useFakeTimers();
+    let n = 0;
+    const { store, ws } = rig({ "channel.read": () => { if (n++ === 0) edit(store, -30); return makeChannel(2, { gain_db: -7 }); } });
+    edit(store, -20);
+    ws("gain:2", "pending");
+    ws("gain:2", "applied");
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(store.state.channels[1].gain_db).toBe(-30);
+    vi.useRealTimers();
+  });
+  it("matching values change nothing", async () => {
+    vi.useFakeTimers();
+    const { store, ws } = rig({ "channel.read": () => makeChannel(2, { gain_db: -20.04 }) });
+    edit(store, -20);
+    ws("gain:2", "pending");
+    ws("gain:2", "applied");
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(store.state.channels[1].gain_db).toBe(-20);
+    expect(store.state.status_text).toBe("");
+    vi.useRealTimers();
+  });
+});
+
+describe("waiting values overlay freshly read channels", () => {
+  it("a waiting gain edit survives a channel read", async () => {
+    const { store, ws } = rig();
+    store.dispatch({ type: "set_gain", ch: 2, db: -25 });
+    ws("gain:2", "pending");
+    ws("gain:2", "waiting");
+    store.dispatch({ type: "channel_loaded", state: makeChannel(2, { gain_db: -7 }) });
+    expect(store.state.channels[1].gain_db).toBe(-25);
+    ws("gain:2", "applied");
+    store.dispatch({ type: "channel_loaded", state: makeChannel(2, { gain_db: -7 }) });
+    expect(store.state.channels[1].gain_db).toBe(-7);
   });
 });

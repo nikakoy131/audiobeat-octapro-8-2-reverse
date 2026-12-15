@@ -402,3 +402,66 @@ describe("dialogs, route view and session state (feature 003)", () => {
     expect(loaded().channels[2].routing?.levels["HL-3"]).toBe(100);
   });
 });
+
+describe("feature 007: link, pending writes and progressive loading", () => {
+  it("write_state tracks pending / waiting / failed keys and drops applied ones", () => {
+    let s = loaded();
+    s = reduce(s, { type: "write_state", key: "gain:2", state: "pending", pending_count: 1 });
+    s = reduce(s, { type: "write_state", key: "master", state: "waiting", pending_count: 2 });
+    expect(s.pending).toEqual({ "gain:2": "pending", master: "waiting" });
+    expect(s.pending_count).toBe(2);
+    s = reduce(s, { type: "write_state", key: "gain:2", state: "failed", pending_count: 1, error: "TIMEOUT" });
+    expect(s.pending["gain:2"]).toBe("failed");
+    s = reduce(s, { type: "write_clear", key: "gain:2" });
+    s = reduce(s, { type: "write_state", key: "master", state: "applied", pending_count: 0 });
+    expect(s.pending).toEqual({});
+    expect(s.pending_count).toBe(0);
+  });
+  it("write_clear only clears failed keys", () => {
+    let s = reduce(loaded(), { type: "write_state", key: "gain:2", state: "pending", pending_count: 1 });
+    s = reduce(s, { type: "write_clear", key: "gain:2" });
+    expect(s.pending["gain:2"]).toBe("pending");
+  });
+  it("edits on a channel that is not read yet are ignored", () => {
+    let s = reduce(loaded(), { type: "load_begin" });
+    expect(s.loaded.every((l) => !l)).toBe(true);
+    const before = s;
+    for (const a of [{ type: "set_gain", ch: 3, db: -1 }, { type: "toggle_mute", ch: 3 }, { type: "toggle_pass", ch: 3 },
+      { type: "set_band", ch: 3, band: 1, freq_hz: 20, gain_db: 1, q: 1 }, { type: "set_route", ch: 3, col: 3, pct: 4 }] as const) {
+      expect(reduce(s, a)).toBe(before);
+    }
+    s = reduce(s, { type: "channel_loaded", state: makeChannel(3) });
+    expect(s.loaded[2]).toBe(true);
+    expect(reduce(s, { type: "set_gain", ch: 3, db: -1 }).channels[2].gain_db).toBe(-1);
+    expect(reduce(s, { type: "set_gain", ch: 4, db: -1 })).toBe(s);
+  });
+  it("the master and the link row are not blocked while channels load", () => {
+    const s = reduce(loaded(), { type: "load_begin" });
+    expect(reduce(s, { type: "set_master", db: -3 }).master.volume_db).toBe(-3);
+  });
+  it("loaded, refreshed and a new connect set the loaded flags", () => {
+    let s = loaded();
+    expect(s.loaded.every(Boolean)).toBe(true);
+    s = reduce(s, { type: "connection", state: "disconnected" });
+    s = reduce(s, { type: "connection", state: "connected" });
+    expect(s.loaded.some(Boolean)).toBe(false);
+    s = reduce(s, { type: "refreshed", channels: Array.from({ length: 10 }, (_, i) => makeChannel(i + 1)) });
+    expect(s.loaded.every(Boolean)).toBe(true);
+  });
+  it("link stats, reconnecting and transport are stored; reapply replays edits", () => {
+    let s = loaded();
+    s = reduce(s, { type: "transport", name: "ble" });
+    s = reduce(s, { type: "reconnecting", attempt: 3 });
+    expect(s).toMatchObject({ transport: "ble", reconnecting: 3 });
+    s = reduce(s, { type: "connection", state: "connected" });
+    expect(s.reconnecting).toBeNull();
+    s = reduce(s, { type: "reapply", actions: [{ type: "set_gain", ch: 2, db: -12 }] });
+    expect(s.channels[1].gain_db).toBe(-12);
+  });
+  it("amp values patch a channel or the master without a write", () => {
+    let s = reduce(loaded(), { type: "amp_channel", ch: 2, patch: { gain_db: -3 } });
+    expect(s.channels[1].gain_db).toBe(-3);
+    s = reduce(s, { type: "amp_master", patch: { volume_db: -9 } });
+    expect(s.master.volume_db).toBe(-9);
+  });
+});

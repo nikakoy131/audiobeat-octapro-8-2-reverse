@@ -4,11 +4,12 @@ import {
   clamp, DELAY_MAX_MS, EQ_FREQ_MAX_HZ, EQ_FREQ_MIN_HZ, EQ_Q_MAX, EQ_Q_MIN, FILTER_MAX_HZ, FILTER_MIN_HZ,
   GAIN_MAX, GAIN_MIN, MASTER_MAX, MASTER_MIN, snap01,
 } from "./format";
+import { isBluetooth } from "./link";
 import { routeName } from "./route";
 import { SPEAKER_FILTERS, SPEAKER_NAMES } from "./types";
 import type {
   ChannelState, ChannelView, Connection, Crossover, DelayUnit, DialogKind, DialogState, HighSource,
-  LowSource, MasterState, MixerState, SensitivityName, SpeakerName,
+  LinkStats, LowSource, MasterState, MixerState, SensitivityName, SpeakerName,
 } from "./types";
 
 export type Action =
@@ -64,7 +65,18 @@ export type Action =
   | { type: "refreshed"; master?: MasterState; channels: ChannelState[] }
   | { type: "progress"; done: number; total: number }
   | { type: "engine_info"; engine_version: string }
-  | { type: "app_info"; app_version: string };
+  | { type: "app_info"; app_version: string }
+  // feature 007: link, pending writes, progressive read
+  | { type: "transport"; name: string | null }
+  | { type: "reconnecting"; attempt: number | null }
+  | { type: "link"; stats: LinkStats; at: number }
+  | { type: "link_seen"; at: number }
+  | { type: "write_state"; key: string; state: string; pending_count: number; error?: string | null }
+  | { type: "write_clear"; key: string }
+  | { type: "load_begin" }
+  | { type: "reapply"; actions: Action[] }
+  | { type: "amp_channel"; ch: number; patch: Partial<ChannelView> }
+  | { type: "amp_master"; patch: Partial<MixerState["master"]> };
 
 export const NOISE_GATE_MIN = -100;
 export const NOISE_GATE_MAX = 0;
@@ -90,7 +102,23 @@ export function initialState(): MixerState {
     status_text: "", firmware: null,
     view: "eq", route_sel: null, dialog: null, session: { ...SESSION_DEFAULTS },
     engine_version: "", app_version: "",
+    transport: null, reconnecting: null, link: null, link_at: null, pending: {}, pending_count: 0,
+    loaded: Array.from({ length: 10 }, () => false),
   };
+}
+
+const ALL_LOADED = (v: boolean): boolean[] => Array.from({ length: 10 }, () => v);
+
+/** Actions that edit one channel; they are ignored while that channel is not read yet (FR-019). */
+function targetsUnloaded(s: MixerState, a: Action): boolean {
+  switch (a.type) {
+    case "set_gain": case "toggle_mute": case "toggle_solo": case "toggle_phase": case "set_speaker":
+    case "set_band": case "toggle_pass": case "set_hpf": case "set_lpf": case "set_delay":
+    case "toggle_link": case "set_route":
+      return Number.isInteger(a.ch) && a.ch >= 1 && a.ch <= 10 && !s.loaded[a.ch - 1];
+    default:
+      return false;
+  }
 }
 
 const view = (c: ChannelState): ChannelView => ({
@@ -105,6 +133,9 @@ function newDialog(s: MixerState, kind: DialogKind): DialogState {
     case "noise_gate": return { kind, text: fmtGate(s.master.noise_gate_db), message: null };
     case "bridge": return { kind, pending: s.session.bridged };
     case "save": case "load": return { kind, message: null, busy: false };
+    case "connection":
+      return { kind, transport: isBluetooth(s.transport) ? "ble" : "usb", devices: [], selected: null,
+        scanning: false, busy: false, message: null, remembered: null };
     default: return { kind } as DialogState;
   }
 }
@@ -255,7 +286,10 @@ export function reduce(s: MixerState, a: Action): MixerState {
   switch (a.type) {
     case "connection":
       return {
-        ...s, connection: a.state, firmware: a.firmware !== undefined ? a.firmware : s.firmware,
+        ...s, connection: a.state, reconnecting: a.state === "connected" ? null : s.reconnecting,
+        loaded: a.state === "connected" && s.connection !== "connected" ? ALL_LOADED(false) : s.loaded,
+        link_at: a.state === "connected" && s.connection !== "connected" ? null : s.link_at,
+        firmware: a.firmware !== undefined ? a.firmware : s.firmware,
         device_count: a.device_count ?? s.device_count,
         session: a.state === "connected" && s.connection !== "connected" ? { ...SESSION_DEFAULTS } : s.session,
       };
@@ -263,14 +297,38 @@ export function reduce(s: MixerState, a: Action): MixerState {
     case "user_connect": return { ...s, user_disconnected: false };
     case "set_device": return { ...s, device_index: Math.max(0, a.index) };
     case "status": return { ...s, status_text: a.text };
+    case "load_begin":
+      return {
+        ...s, loaded: ALL_LOADED(false), master: { ...s.master, muted: false, high_source: "bluetooth" },
+        delay_unit: "ms", groups: [], leaders: [], solo: null, selected_marker: null, route_sel: null,
+      };
+    case "transport": return { ...s, transport: a.name };
+    case "reconnecting": return { ...s, reconnecting: a.attempt };
+    case "link": return { ...s, link: a.stats, link_at: a.at };
+    case "link_seen": return s.link_at === null ? { ...s, link_at: a.at } : s;
+    case "write_state": {
+      const pending = { ...s.pending };
+      if (a.state === "pending" || a.state === "waiting" || a.state === "failed") pending[a.key] = a.state;
+      else delete pending[a.key];
+      return { ...s, pending, pending_count: a.pending_count };
+    }
+    case "write_clear": {
+      if (s.pending[a.key] !== "failed") return s;
+      const pending = { ...s.pending };
+      delete pending[a.key];
+      return { ...s, pending };
+    }
+    case "reapply": return a.actions.reduce(reduce, s);
+    case "amp_channel": return patch(s, a.ch, (c) => ({ ...c, ...a.patch }));
+    case "amp_master": return { ...s, master: { ...s.master, ...a.patch } };
     case "loaded":
       return {
-        ...s, channels: a.channels.map(view),
+        ...s, loaded: ALL_LOADED(true), channels: a.channels.map(view),
         master: { ...masterOf(s, a.master), muted: false, high_source: "bluetooth" },
         delay_unit: "ms", groups: [], leaders: [], solo: null, selected_marker: null, route_sel: null,
       };
     case "refreshed":
-      return { ...s, channels: a.channels.map(view), master: a.master ? masterOf(s, a.master) : s.master, route_sel: null };
+      return { ...s, loaded: ALL_LOADED(true), channels: a.channels.map(view), master: a.master ? masterOf(s, a.master) : s.master, route_sel: null };
     case "master_loaded": {
       const master = masterOf(s, a.master);
       const d = s.dialog;
@@ -288,7 +346,11 @@ export function reduce(s: MixerState, a: Action): MixerState {
     }
     case "engine_info": return { ...s, engine_version: a.engine_version };
     case "app_info": return { ...s, app_version: a.app_version };
-    case "channel_loaded": return patch(s, a.state.ch, () => view(a.state));
+    case "channel_loaded": {
+      const ch = a.state.ch;
+      const next = patch(s, ch, () => view(a.state));
+      return next === s || ch < 1 || ch > 10 ? next : { ...next, loaded: s.loaded.map((l, i) => (i === ch - 1 ? true : l)) };
+    }
     case "knob": {
       const low = LOW_BY_NAME[a.source_name];
       return { ...s, master: { ...s.master, volume_db: a.volume_db, low_source: low ?? s.master.low_source } };
@@ -296,7 +358,7 @@ export function reduce(s: MixerState, a: Action): MixerState {
     default:
       break;
   }
-  if (s.connection !== "connected") return s;
+  if (s.connection !== "connected" || targetsUnloaded(s, a)) return s;
   switch (a.type) {
     case "set_gain": return setGain(s, a.ch, a.db);
     case "toggle_mute": return patch(s, a.ch, (c) => ({ ...c, muted: !c.muted }));
