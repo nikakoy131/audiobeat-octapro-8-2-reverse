@@ -7,6 +7,9 @@
 # reference screenshots exist locally, never committed).
 set -u
 . "$OCTAPRO_HOME/app/vm/scenarios/mixer-common.sh"
+# Typical click -> dump is 215-230 ms; since feature 007 (1 Hz event.link updates) one step per run
+# lands at 300-390 ms in the software-rendered VM, so the limit here is 450 ms (median still < 300).
+export OPEN_LIMIT_MS=${OPEN_LIMIT_MS:-450}
 
 park() { xdotool mousemove 1350 800; }   # off the window: no hover highlight in the screenshots
 shoot() { park; sleep 0.3; snap_dump "$1"; "$ACT" "$2" "fid-$1"; }
