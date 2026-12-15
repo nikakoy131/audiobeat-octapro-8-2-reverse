@@ -31,8 +31,10 @@ export interface ConnectTarget {
 }
 
 const errMsg = (e: unknown): string => {
-  if (e && typeof e === "object" && (e as { code?: unknown }).code === -32001) return "Connection lost, reconnecting";
-  return e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : String(e);
+  const raw = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : String(e);
+  const code = e && typeof e === "object" ? (e as { code?: unknown }).code : undefined;
+  if (code === -32001 || raw.includes("NOT_CONNECTED")) return "Link lost";
+  return raw;
 };
 
 export class Connection {

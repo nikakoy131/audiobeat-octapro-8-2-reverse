@@ -213,7 +213,21 @@ describe("connection manager (research C7, feature 007)", () => {
       const p = conn.attempt();
       await vi.advanceTimersByTimeAsync(1600);
       await p;
-      expect(store.state.status_text).toBe("Connection lost, reconnecting");
+      expect(store.state.status_text).toBe("Link lost");
+      store.dispatch({ type: "user_disconnect" });
+      vi.useRealTimers();
+    });
+    it("a plain-string NOT_CONNECTED error is shown as the same sentence", async () => {
+      const { conn, store, call } = setup({ transport: "ble", latency: 1000 });
+      const orig = call.getMockImplementation()!;
+      call.mockImplementation(async (m, p, t) => {
+        if (m === "channel.read") throw "NOT_CONNECTED";
+        return orig(m, p, t);
+      });
+      const p = conn.attempt();
+      await vi.advanceTimersByTimeAsync(1600);
+      await p;
+      expect(store.state.status_text).toBe("Link lost");
       store.dispatch({ type: "user_disconnect" });
       vi.useRealTimers();
     });

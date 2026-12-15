@@ -318,6 +318,15 @@ describe("failed write: one rollback read and the status text", () => {
     expect(store.state.pending["gain:2"]).toBeUndefined(); // failed style lasts 2 s
     vi.useRealTimers();
   });
+  it("a rollback read that hits a lost link shows a sentence, not NOT_CONNECTED", async () => {
+    vi.useFakeTimers();
+    const { store, ws } = rig({ "channel.read": () => { throw { code: -32001, message: "NOT_CONNECTED" }; } });
+    ws("gain:2", "pending");
+    ws("gain:2", "failed", "NOT_CONNECTED");
+    await vi.advanceTimersByTimeAsync(10);
+    expect(store.state.status_text).toBe("Link lost");
+    vi.useRealTimers();
+  });
   it("master keys re-read the master", async () => {
     vi.useFakeTimers();
     const { log, ws } = rig();

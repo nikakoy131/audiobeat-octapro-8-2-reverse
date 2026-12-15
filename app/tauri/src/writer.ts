@@ -110,8 +110,8 @@ export interface WriterIo {
 }
 
 function errText(e: unknown): string {
-  if (e && typeof e === "object" && "message" in e) return String((e as { message: unknown }).message);
-  return String(e);
+  const raw = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : String(e);
+  return raw.includes("NOT_CONNECTED") ? "Link lost" : raw;
 }
 
 /** Text for the dialog line: the engine's own message, plus how many packets went out. */

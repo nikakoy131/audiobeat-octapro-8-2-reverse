@@ -246,14 +246,14 @@ the app gate green). Phases 2-3 depend on Phase 1; Phase 4 can run after T008; P
       `dialog-connection-noadapter.sh` with `.expect.json` (contracts/vm-harness.md); add to
       `run-all.sh`. Test first: `tests/test_vm_expected_dialogs.py` (or a new
       `test_vm_link_scenarios.py`) validating the expect files.
-- [ ] T025 (vm run) Host build (`app/vm/build.sh engine` then `tauri`), push artefacts, run
+- [x] T025 (vm run) Host build (`app/vm/build.sh engine` then `tauri`), push artefacts, run
       `app/vm/run-all.sh` (all old and new scenarios) on the VM; review every 007 screenshot
       (indicator text and colour per level, pending counts, dialog, no real address); store the
       run summary for the PR; stop the VM afterwards.
 - [x] T026 (version) App version 0.2.0 (FR-028, research R10): `tauri.conf.json`,
       `app/tauri/package.json` + lock, `app/Cargo.toml` + `Cargo.lock`. Test first:
       `tests/test_app_version.py` expects `0.2.0`. No tag.
-- [ ] T027 (review) Full gates (ruff, mypy, pytest, `app/vm/check.sh`); public-repo review of
+- [x] T027 (review) Full gates (ruff, mypy, pytest, `app/vm/check.sh`); public-repo review of
       the branch diff and untracked files (no real BLE/MAC address, no owner data, no vendor
       material, nothing from the private Android app, no scratch output); spec status stays
       implementing; tick tasks.
