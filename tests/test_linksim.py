@@ -384,3 +384,41 @@ class TestConnectMs:
             LinkProfile.parse("connect_ms=800"), clock)
         t.open()
         assert clock.now() >= 0.8
+
+
+class TestBleSimScan:
+    def test_default_is_list(self):
+        from octapro.transport.linksim import BleSimScan
+
+        scan = BleSimScan.parse("")
+        assert scan.mode == "list" and scan.prompt_ms == 0
+        assert scan.devices() == SIM_SCAN
+
+    @pytest.mark.parametrize(
+        "mode",
+        ["list", "crowded", "others", "empty", "adapter_off", "no_adapter",
+         "permission_denied", "restricted", "unavailable"],
+    )
+    def test_parse_every_mode(self, mode):
+        from octapro.transport.linksim import BleSimScan
+
+        assert BleSimScan.parse(mode).mode == mode
+
+    def test_parse_prompt_ms(self):
+        from octapro.transport.linksim import BleSimScan
+
+        scan = BleSimScan.parse("permission_denied,prompt_ms=12000")
+        assert (scan.mode, scan.prompt_ms) == ("permission_denied", 12000)
+
+    @pytest.mark.parametrize("text", ["bogus", "list,foo=1", "list,prompt_ms=x", "prompt_ms=-1"])
+    def test_parse_refuses(self, text):
+        from octapro.transport.linksim import BleSimScan
+
+        with pytest.raises(ValueError):
+            BleSimScan.parse(text)
+
+    def test_crowded_uses_documentation_addresses(self):
+        from octapro.transport.linksim import SIM_SCAN_CROWDED, SIM_SCAN_OTHERS
+
+        for d in SIM_SCAN_CROWDED + SIM_SCAN_OTHERS:
+            assert d["address"].startswith("00:00:5E:00:53:")

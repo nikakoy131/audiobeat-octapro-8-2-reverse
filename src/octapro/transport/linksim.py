@@ -36,7 +36,15 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, fields
 from typing import Any, Protocol
 
-from octapro.errors import LinkLost, ParseError, TransportTimeout
+from octapro.errors import (
+    AdapterOff,
+    BleUnavailable,
+    DeviceNotFound,
+    LinkLost,
+    ParseError,
+    PermissionDenied,
+    TransportTimeout,
+)
 from octapro.protocol.packet import build_session_open
 from octapro.transport.amp_state import AmpState
 from octapro.transport.ble_frame import (
@@ -62,6 +70,100 @@ SIM_SCAN: list[dict[str, Any]] = [
     {"address": "00:00:5E:00:53:02", "name": "AB OctaPro BLE", "rssi": -81, "is_octapro": True},
     {"address": "00:00:5E:00:53:10", "name": "Other device", "rssi": -70, "is_octapro": False},
 ]
+
+# `crowded` (owner field report): one amplifier, a pair of headphones, eight unnamed advertisers
+# and two duplicate advertisements (same address, weaker signal) that `sort_scan` must drop.
+SIM_SCAN_CROWDED: list[dict[str, Any]] = (
+    [
+        {"address": "00:00:5E:00:53:01", "name": "AB OctaPro BLE", "rssi": -72,
+         "is_octapro": True},
+        {"address": "00:00:5E:00:53:11", "name": "Headphones", "rssi": -51, "is_octapro": False},
+    ]
+    + [
+        {"address": f"00:00:5E:00:53:{0x20 + i:02X}", "name": "", "rssi": -53 - 5 * i,
+         "is_octapro": False}
+        for i in range(8)
+    ]
+    + [
+        {"address": "00:00:5E:00:53:20", "name": "", "rssi": -60, "is_octapro": False},
+        {"address": "00:00:5E:00:53:01", "name": "AB OctaPro BLE", "rssi": -79,
+         "is_octapro": True},
+    ]
+)
+
+SIM_SCAN_OTHERS: list[dict[str, Any]] = [
+    {"address": "00:00:5E:00:53:10", "name": "Other device", "rssi": -70, "is_octapro": False},
+    {"address": "00:00:5E:00:53:11", "name": "Headphones", "rssi": -66, "is_octapro": False},
+]
+
+SCAN_MODES = (
+    "list", "crowded", "others", "empty", "adapter_off", "no_adapter", "permission_denied",
+    "restricted", "unavailable",
+)
+
+
+@dataclass(frozen=True)
+class BleSimScan:
+    """`<mode>[,prompt_ms=N]`: what `ble.scan` / `device.connect` answer for `ble-sim` (VM and
+    tests only; engine-api.md "ble-sim scan simulation")."""
+
+    mode: str = "list"
+    prompt_ms: int = 0
+
+    @classmethod
+    def parse(cls, text: str) -> "BleSimScan":
+        mode, prompt_ms = "list", 0
+        for i, part in enumerate(p.strip() for p in (text or "").split(",")):
+            if not part:
+                continue
+            if "=" in part:
+                key, _, raw = part.partition("=")
+                if key.strip() != "prompt_ms":
+                    raise ValueError(f"unknown ble-sim scan key {key.strip()!r}")
+                try:
+                    prompt_ms = int(raw)
+                except ValueError as e:
+                    raise ValueError(f"bad prompt_ms {raw!r}") from e
+                if prompt_ms < 0:
+                    raise ValueError("prompt_ms must be >= 0")
+            elif i == 0:
+                if part not in SCAN_MODES:
+                    raise ValueError(
+                        f"unknown ble-sim scan mode {part!r} (one of {', '.join(SCAN_MODES)})"
+                    )
+                mode = part
+            else:
+                raise ValueError(f"ble-sim scan entry {part!r} is not key=value")
+        return cls(mode, prompt_ms)
+
+    def _error(self) -> Exception | None:
+        if self.mode == "adapter_off":
+            return AdapterOff("simulated: Bluetooth is off", reason="powered_off")
+        if self.mode == "no_adapter":
+            return AdapterOff("simulated: no Bluetooth adapter", reason="no_adapter")
+        if self.mode == "permission_denied":
+            return PermissionDenied("simulated: access denied", reason="denied")
+        if self.mode == "restricted":
+            return PermissionDenied("simulated: access restricted", reason="restricted")
+        if self.mode == "unavailable":
+            return BleUnavailable("simulated: Bluetooth support is not available")
+        return None
+
+    def devices(self) -> list[dict[str, Any]]:
+        """The scan answer (raw, before `sort_scan`); raises for the error modes."""
+        exc = self._error()
+        if exc is not None:
+            raise exc
+        table = {"list": SIM_SCAN, "crowded": SIM_SCAN_CROWDED, "others": SIM_SCAN_OTHERS}
+        return [dict(d) for d in table.get(self.mode, [])]
+
+    def check_connect(self) -> None:
+        """Raise what `device.connect` answers in this mode (nothing for list / crowded)."""
+        exc = self._error()
+        if exc is not None:
+            raise exc
+        if self.mode in ("others", "empty"):
+            raise DeviceNotFound(f"simulated: no OctaPro in range ({self.mode})")
 
 
 # --- clocks ---------------------------------------------------------------------------

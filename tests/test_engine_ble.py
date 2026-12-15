@@ -281,7 +281,7 @@ def test_main_link_log_file_from_the_environment(monkeypatch, tmp_path):
     seen = {}
 
     class Stub:
-        def __init__(self, writer, link_sim=None):
+        def __init__(self, writer, link_sim=None, ble_sim_scan=None):
             self.link_log = LinkLog()
             seen["engine"] = self
 

@@ -35,7 +35,7 @@ Phase 4 needs 1-3; Phase 5 needs 4; Phase 6 last. Every task leaves all gates gr
       `INVALID_PARAMS`; answered while a fake connection is up (engine-local, not queued);
       `engine.hello.methods` contains `device.list`. Update `tests/golden/engine/*.jsonl` (hello
       methods list). Files: `src/octapro/engine/methods.py`.
-- [ ] T003 (scan) Dedupe, stable sort and ble-sim scan modes (FR-021, FR-021a). Tests first in
+- [x] T003 (scan) Dedupe, stable sort and ble-sim scan modes (FR-021, FR-021a). Tests first in
       `tests/test_linksim.py` and `tests/test_engine_connection_ux.py`: `sort_scan` dedupes by
       address (strongest rssi, first non-empty name), order OctaPro > rssi desc > address, stable
       for equal input in any order; `BleSimScan.parse` accepts every mode of
