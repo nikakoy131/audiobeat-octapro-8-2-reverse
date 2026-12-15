@@ -799,7 +799,12 @@ class EngineCore:
         if ip.is_ack_short:
             raise rpc.RpcError(rpc.TRANSPORT_ERROR,
                                data={"detail": "device refused READ_BLOCK (session not open?)"})
-        return ip.data[: ip.data_len]
+        data = ip.data[: ip.data_len]
+        if ip.data_len - 2 <= len(data) < ip.data_len:
+            # BLE drops the 2 trailing zero bytes of a block (docs/findings/BLE.md); restore them
+            # so the block parsers see the same length as over USB
+            data += bytes(ip.data_len - len(data))
+        return data
 
     def _read_master(self) -> Any:
         return parse_master_block(self._read_block(0), warn=warn_unknown)

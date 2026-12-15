@@ -106,7 +106,7 @@ the app gate green). Phases 2-3 depend on Phase 1; Phase 4 can run after T008; P
       bleak is missing -> available false with the error), `tests/test_config.py` (Windows path
       via monkeypatched platform, legacy read, app section round trip, CLI `transport` untouched
       by `settings.set`), `src/octapro/engine/__main__.py` `--link-sim` parse test.
-- [ ] T009 (latency acceptance) New `tests/test_engine_latency.py`: full engine (EngineCore +
+- [x] T009 (latency acceptance) New `tests/test_engine_latency.py`: full engine (EngineCore +
       scheduler + linkhealth) on `VirtualClock` over `LatencyTransport(fake)` and `ble-sim`, at
       0.4 s, 3 s, 10 s with +-30 % jitter and 5 % drops (fixed seeds): progressive read completes
       (master + 10 channel replies, in order, each timestamped, >= 80 ms between BLE operations);
