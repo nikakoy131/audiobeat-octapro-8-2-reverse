@@ -65,7 +65,7 @@ describe("layout dump", () => {
 
 describe("layout feature 007 additions", () => {
   it("has the link indicator and the connection dialog elements", () => {
-    expect(element("link")).toEqual({ x: 210, y: 2, w: 420, h: 22 });
+    expect(element("link")).toEqual({ x: 210, y: 2, w: 700, h: 22 });
     expect(element("opt_menu").h).toBe(154);
     expect(element("opt_item_7").y).toBe(element("opt_item_6").y + 22);
     expect(element("dlg_connection")).toEqual({ x: 400, y: 200, w: 400, h: 324 });

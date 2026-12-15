@@ -35,6 +35,28 @@ pub struct RttClass {
     pub samples: u64,
 }
 
+/// The latest disconnect of `link.stats.conn` (feature 007 FR-029).
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct LastDisconnect {
+    pub cause: String,
+    pub uptime_s: f64,
+    pub rtt_ms: Option<f64>,
+    pub reconnect_s: Option<f64>,
+}
+
+/// Outage counters of `link.stats.conn` (user disconnects are not counted).
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+pub struct ConnStats {
+    #[serde(default)]
+    pub disconnects: u64,
+    #[serde(default)]
+    pub reconnects: u64,
+    pub avg_reconnect_s: Option<f64>,
+    pub longest_outage_s: Option<f64>,
+    pub uptime_s: Option<f64>,
+    pub last: Option<LastDisconnect>,
+}
+
 /// `link.stats` result and `event.link` params (contracts/engine-api.md).
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub struct LinkStats {
@@ -62,6 +84,8 @@ pub struct LinkStats {
     pub mtu_low: bool,
     #[serde(default)]
     pub simulated: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conn: Option<ConnStats>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]

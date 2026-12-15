@@ -259,3 +259,16 @@ def test_address_is_shortened_in_logs(world, caplog):
     assert "53:01" in text
     assert short_address(ADDR) == "…:53:01"
     assert short_address("6F1B2C3D-0000-1111-2222-ABCDEF012345").endswith("2345")
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        FileNotFoundError(2, "No such file or directory", "/var/run/dbus/system_bus_socket"),
+        ConnectionRefusedError(111, "Connection refused"),
+        RuntimeError("org.freedesktop.DBus.Error.ServiceUnknown: org.bluez was not provided"),
+        RuntimeError("Could not find the D-Bus system bus"),
+    ],
+)
+def test_a_host_without_bluez_is_reported_as_no_adapter(exc):
+    assert isinstance(map_bleak_error(exc), AdapterOff)

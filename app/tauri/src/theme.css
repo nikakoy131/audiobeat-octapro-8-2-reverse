@@ -154,7 +154,8 @@ input.box { font-size: 10px; }
 :root { --link-good: #c8d0d8; --link-slow: #ffd23f; --link-very-slow: #ff9a3c; --link-alert-bg: #b3261e;
   --link-alert-text: #ffffff; --pending-outline: #ffd23f; --failed-outline: #ff9a3c; }
 .link { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 22px; white-space: nowrap;
-  cursor: pointer; overflow: hidden; border-radius: 11px; padding: 0 8px; }
+  cursor: pointer; overflow: hidden; border-radius: 11px; padding: 0 8px;
+  width: fit-content !important; max-width: 700px; box-sizing: border-box; } /* the alert pill hugs its text */
 .link .link-bars { display: inline-flex; flex: none; }
 .link-good { color: var(--link-good); }
 .link-slow { color: var(--link-slow); }

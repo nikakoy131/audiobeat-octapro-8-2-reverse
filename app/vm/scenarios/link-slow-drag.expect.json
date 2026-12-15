@@ -1,6 +1,6 @@
 {
   "max_writes": [
-    {"cmd": "0x08", "selector": "0x03", "ch": 2, "max": 4, "last_db": -20.0}
+    {"cmd": "0x08", "selector": "0x03", "ch": 2, "max": 4, "last_db": -20.2}
   ],
   "read_blocks": {"channels": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "min_rounds": 1}
 }

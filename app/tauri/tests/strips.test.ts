@@ -27,6 +27,14 @@ describe("fader drags", () => {
     dragThrough(q(m, "fader_1"), [130, faderDbToY(-7)], [130, 600], [130, 690]);
     expect(val(m, "gain_box_1")).toBe("OFF");
   });
+  it("the Main column is marked unloaded while not connected (stale master value)", () => {
+    const m = mount(mountMainStrip);
+    connected(m);
+    expect(q(m, "main_fader").classList.contains("unloaded")).toBe(false);
+    m.store.dispatch({ type: "connection", state: "disconnected" });
+    expect(q(m, "main_fader").classList.contains("unloaded")).toBe(true);
+    expect(q(m, "main_box").classList.contains("unloaded")).toBe(true);
+  });
   it("the Main fader sends set_master in -60..+6", () => {
     const m = mount(mountMainStrip);
     connected(m);

@@ -157,7 +157,7 @@ def test_connection_ids_present_inside_window():
 
 def test_link_indicator_geometry_and_no_overlap_with_top_bar():
     el = L["elements"]
-    assert (el["link"]["x"], el["link"]["y"], el["link"]["w"], el["link"]["h"]) == (210, 2, 420, 22)
+    assert (el["link"]["x"], el["link"]["y"], el["link"]["w"], el["link"]["h"]) == (210, 2, 700, 22)
     for i in ("logo", "status", "route", "connect", "device", "hi_ind", "hi_label", "hi_select",
               "lo_ind", "lo_label", "lo_select", "option", "bridge", "save", "call"):
         assert not overlap(el["link"], el[i]), i

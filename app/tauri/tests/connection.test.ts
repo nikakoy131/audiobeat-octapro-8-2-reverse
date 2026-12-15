@@ -52,17 +52,17 @@ describe("connection manager (research C7, feature 007)", () => {
     expect(store.state.status_text).toBe("");
     vi.useRealTimers();
   });
-  it("shows Reading channels n/10 and dispatches each channel on arrival", async () => {
+  it("shows Reading n/10 and dispatches each channel on arrival", async () => {
     const { conn, store } = setup({ latency: 100 });
     const texts: string[] = [];
     store.subscribe((s) => { if (s.status_text && texts.at(-1) !== s.status_text) texts.push(s.status_text); });
     const p = conn.attempt();
     await vi.advanceTimersByTimeAsync(150);
     expect(store.state.loaded.some(Boolean)).toBe(false);
-    expect(texts).toContain("Reading channels 0/10");
+    expect(texts).toContain("Reading 0/10");
     await vi.advanceTimersByTimeAsync(300);
     await p;
-    expect(texts).toContain("Reading channels 10/10".replace("10/10", "9/10"));
+    expect(texts).toContain("Reading 10/10".replace("10/10", "9/10"));
     expect(store.state.status_text).toBe("");
     vi.useRealTimers();
   });

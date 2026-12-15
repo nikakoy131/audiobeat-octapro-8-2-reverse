@@ -108,7 +108,7 @@ export class Connection {
     const master = (await this.d.call("master.read", {})) as MasterState;
     this.d.dispatch({ type: "master_loaded", master });
     let done = 0;
-    const status = (): void => this.d.dispatch({ type: "status", text: done < 10 ? `Reading channels ${done}/10` : "" });
+    const status = (): void => this.d.dispatch({ type: "status", text: done < 10 ? `Reading ${done}/10` : "" });
     status();
     const reads = Array.from({ length: 10 }, (_, i) => {
       const tag = `read:${i + 1}`;

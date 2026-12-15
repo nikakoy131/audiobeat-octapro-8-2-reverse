@@ -60,7 +60,7 @@ pending`; `USB: slow link 650 ms (simulated)`.
 
 ## Initial read display
 
-- While channels are loading: status text `Reading channels n/10`; a not-yet-loaded strip shows
+- While channels are loading: status text `Reading n/10`; a not-yet-loaded strip shows
   `--` in its boxes, its fader at the bottom and is drawn at 50 % opacity; edits there are ignored.
 - The selected channel's EQ/filter panels show `--` until it is loaded.
 

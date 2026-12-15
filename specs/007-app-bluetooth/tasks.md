@@ -185,7 +185,7 @@ the app gate green). Phases 2-3 depend on Phase 1; Phase 4 can run after T008; P
       loaded states keep waiting values (overlay); `dropped` count message.
 - [x] T018 (connection) `app/tauri/src/connection.ts` (FR-019, FR-020). Tests first in
       `app/tauri/tests/connection.test.ts` with fake timers: master then channels 1..10 with
-      `priority: "bulk"`, each dispatched on arrival, "Reading channels n/10"; selecting an
+      `priority: "bulk"`, each dispatched on arrival, "Reading n/10"; selecting an
       unloaded channel reads it with normal priority; loss during the read cancels the rest
       (`requests.cancel`); BLE backoff 1/2/4/8/15/15 s, USB 2 s; attempt number shown; user
       disconnect: no retry and `write_drop_user`; `write_resume` only after the reads finished;

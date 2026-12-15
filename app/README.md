@@ -52,7 +52,7 @@ a change that fails gets a solid outline, the amp's real value is read back and 
 says `Not applied: CH2 gain (timeout)`. Over Bluetooth every edited channel is read back once after
 1 s of quiet and corrected if the amp disagrees (`Amp shows CH2 gain -7.0 dB`). After a lost link
 the last edits are replayed once it is back (within 60 s). Channels load one by one after a
-connect (`Reading channels n/10`).
+connect (`Reading n/10`).
 
 **Simulation (no hardware).** `OCTAPRO_TRANSPORT=ble-sim` runs a simulated amp with fixed fake
 devices; `OCTAPRO_LINK_SIM="latency_ms=3000,jitter_ms=900,drop=0.05,seed=1"` (or `--link-sim`)

@@ -84,19 +84,25 @@ def map_bleak_error(exc: BaseException, address: str | None = None) -> OctaProEr
     msg = str(exc)
     low = msg.lower()
     where = f" ({short_address(address)})" if address else ""
-    if "notavailable" in name or any(
-        k in low
-        for k in (
-            "no bluetooth adapter",
-            "adapter is powered off",
-            "turned off",
-            "powered off",
-            "notready",
-            "not ready",
-            "bluetooth is off",
-            "adapter not found",
-            "no adapters",
-        )
+    off_words = (
+        "no bluetooth adapter",
+        "adapter is powered off",
+        "turned off",
+        "powered off",
+        "notready",
+        "not ready",
+        "bluetooth is off",
+        "adapter not found",
+        "no adapters",
+        # Linux without BlueZ / its D-Bus socket
+        "serviceunknown",
+        "d-bus system",
+        "system_bus",
+    )
+    if (
+        isinstance(exc, FileNotFoundError | ConnectionRefusedError)
+        or "notavailable" in name
+        or any(k in low for k in off_words)
     ):
         return AdapterOff(f"Bluetooth is off or no adapter was found: {msg}")
     if any(

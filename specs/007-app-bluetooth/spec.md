@@ -181,7 +181,7 @@ master read every 3 s instead of the USB keepalive. Owner decisions D1-D7, evide
   takes the amp's value, with the status text "Amp shows <what> <value>"; fields edited again
   meanwhile keep the displayed value. No verify read over USB/hid.
 - **FR-019 Progressive initial read.** After connect: `master.read`, then `channel.read` 1..10 with
-  `priority: "bulk"`, each channel shown as soon as it arrives; the status reads "Reading channels
+  `priority: "bulk"`, each channel shown as soon as it arrives; the status reads "Reading
   n/10". A channel that is selected while not loaded is read at once with normal priority. Edits
   to a not-yet-loaded channel are ignored (as while disconnected). Waiting values (FR-014) overlay
   the read values. The refresh after recall/import uses the same path. Reads still queued when the
@@ -191,7 +191,7 @@ master read every 3 s instead of the USB keepalive. Owner decisions D1-D7, evide
   retries after a user disconnect. **Amended by FR-029:** after a lost link the first attempt is
   immediate (0 s), then 1, 2, 4, 8, 15 s (USB: 0 s, then 2 s).
 - **FR-021 Link indicator (D3).** New element `link` in the empty top row (layout.json, x 210 y 2
-  w 420 h 22). Over Bluetooth it is always visible while connecting, connected or reconnecting;
+  w 700 h 22). Over Bluetooth it is always visible while connecting, connected or reconnecting;
   over USB/hid it is hidden while `good` and appears at `slow` or worse. It shows a 0-3 bar glyph,
   the transport, the level words, the round-trip and the pending count, e.g. "Bluetooth: slow
   link 2.3 s, 4 changes pending", "Bluetooth: no reply for 12 s", "Bluetooth: reconnecting

@@ -14,6 +14,7 @@ wait_loaded 40 || note "WARN: not fully loaded"
 click "open Option menu" menu option || exit 1
 click "Connection..." dlg-open opt_item_7 || exit 1
 snap_dump dlg-open
+click "Disconnect (a scan needs the link free)" disconnected conn_disconnect || exit 1
 click "tick Bluetooth" tick-ble conn_ble || exit 1
 click "Scan" scanning conn_scan || exit 1
 for _ in $(seq 1 40); do [ "$(dump_value conn_msg)" != "" ] && break; sleep 0.5; done
@@ -30,6 +31,7 @@ note "connect message: $(dump_value conn_msg)"
 wait_loaded 40 || note "WARN: not loaded after the dialog's connect"
 click "open Option menu" menu2 option || exit 1
 click "Connection... (again)" reopen opt_item_7 || exit 1
+click "Disconnect" disconnected2 conn_disconnect || exit 1
 click "tick Bluetooth" tick-ble2 conn_ble || exit 1
 click "Scan (last used marker)" scan2 conn_scan || exit 1
 for _ in $(seq 1 40); do [ "$(dump_value conn_msg)" != "" ] && break; sleep 0.5; done

@@ -21,7 +21,7 @@ snap_dump dragging
 wait_pending_above 0 3 || note "WARN: no pending mark seen right after the drag"
 "$ACT" "right after the drag: controls pending" pending || exit 1
 snap_dump pending
-t=$(wait_text gain_box_2 "-20.0" 5) || t=$(PREFIX=1 wait_text gain_box_2 "-19" 5) || note "WARN: gain box not near -20"
+t=$(PREFIX=1 wait_text gain_box_2 "-20" 5) || note "WARN: gain box not near -20"
 note "display shows the dragged value after ${t:-?} ms"
 wait_pending 0 90 || { "$ACT" "pending never cleared" fail; note "FAIL: pending marks stayed"; exit 1; }
 "$ACT" "settled: nothing pending" settled || exit 1

@@ -380,3 +380,31 @@ fn engine_path_resolution() {
     };
     assert_eq!(p, exe_dir.join("engine").join(name));
 }
+
+#[test]
+fn link_stats_keep_the_outage_counters_of_the_engine() {
+    use engine_client::types::LinkStats;
+    let v = serde_json::json!({
+        "transport": "ble-sim", "level": "good", "level_class": "op", "rtt_ms": 300.0,
+        "in_flight_ms": null, "queue_depth": 0, "timeout_ms": 8000.0, "heartbeat_interval_ms": 3000.0,
+        "timeouts_total": 0, "stale_frames": 0, "reconnects": 2, "mtu": 185, "mtu_low": false,
+        "simulated": true,
+        "conn": {"disconnects": 3, "reconnects": 2, "avg_reconnect_s": 2.9, "longest_outage_s": 3.1,
+                 "uptime_s": 12.0,
+                 "last": {"cause": "os_disconnect", "uptime_s": 19.4, "rtt_ms": 419, "reconnect_s": 2.9}}
+    });
+    let s: LinkStats = serde_json::from_value(v.clone()).unwrap();
+    let c = s.conn.clone().expect("conn parsed");
+    assert_eq!((c.disconnects, c.reconnects), (3, 2));
+    assert_eq!(c.last.unwrap().cause, "os_disconnect");
+    // and it goes back out to the UI
+    let out = serde_json::to_value(&s).unwrap();
+    assert_eq!(out["conn"]["disconnects"], 3);
+    // an api-2 engine without the field still parses
+    let mut old = v;
+    old.as_object_mut().unwrap().remove("conn");
+    assert!(serde_json::from_value::<LinkStats>(old)
+        .unwrap()
+        .conn
+        .is_none());
+}
