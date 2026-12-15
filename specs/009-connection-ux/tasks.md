@@ -89,7 +89,7 @@ Phase 4 needs 1-3; Phase 5 needs 4; Phase 6 last. Every task leaves all gates gr
       connection-dialog.test.ts` expectations that change (`No link statistics yet` -> empty).
       Files: `app/tauri/src/connui.ts`, `app/tauri/src/views/dialogs/connection.ts` (exports
       only), tests.
-- [ ] T007 (layout) `app/shared/layout.json` (FR-023): colours `connecting` `#8a6a12`,
+- [x] T007 (layout) `app/shared/layout.json` (FR-023): colours `connecting` `#8a6a12`,
       `connecting_border` `#b08a2a`; elements `conn_show_all` (x 592 y 250 w 14 h 14),
       `conn_show_all_label` (x 614 y 248 w 60 h 18), `conn_help` (x 416 y 282 w 368 h 142), each
       with `ref` = rect and `baselines: []`; deliberate-difference records for `connect`,

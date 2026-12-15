@@ -47,7 +47,7 @@ def test_repeat_pitches():
 
 def test_deliberate_differences_have_reasons():
     d = L["deliberate_differences"]
-    assert 0 < len(d) <= 20
+    assert 0 < len(d) <= 26
     for e in d:
         assert e["reason"].strip() and e["id"] in L["elements"]
 
@@ -123,7 +123,8 @@ def test_route_flags_and_new_deliberate_differences():
 CONN_IDS = (["link", "opt_item_7", "dlg_connection", "dlg_connection_title",
              "dlg_connection_close", "conn_usb", "conn_ble", "conn_scan", "conn_connect",
              "conn_disconnect", "conn_forget", "conn_copy_log", "conn_stats", "conn_msg"]
-            + [f"conn_row_{i}" for i in range(1, 7)])
+            + [f"conn_row_{i}" for i in range(1, 7)]
+            + ["conn_show_all", "conn_show_all_label", "conn_help"])
 LINK_COLORS = ("link_good link_slow link_very_slow link_alert_bg link_alert_text "
                "pending_outline failed_outline").split()
 
@@ -180,7 +181,8 @@ def test_connection_dialog_frame_and_children_inside_it():
         c = el[i]
         assert dlg["x"] <= c["x"] and c["x"] + c["w"] <= dlg["x"] + dlg["w"], i
         assert dlg["y"] <= c["y"] and c["y"] + c["h"] <= dlg["y"] + dlg["h"], i
-    kids = [el[i] for i in CONN_IDS[5:]]
+    # conn_help deliberately overlays the row area (shown only when there are no rows)
+    kids = [el[i] for i in CONN_IDS[5:] if i != "conn_help"]
     for n, a in enumerate(kids):
         for b in kids[n + 1:]:
             assert not overlap(a, b), (a, b)
@@ -200,3 +202,19 @@ def test_link_colours_and_contrast():
 def test_connection_additions_are_deliberate_differences():
     ids = {d["id"] for d in L["deliberate_differences"]}
     assert {"link", "opt_item_7", "opt_menu", "dlg_connection"} <= ids
+
+
+def test_connection_ux_layout_additions():
+    """Feature 009 (FR-023): amber connecting colour, Show all box and the help block."""
+    c, el = L["colors"], L["elements"]
+    assert c["connecting"] == "#8a6a12" and c["connecting_border"] == "#b08a2a"
+    assert contrast("#ffffff", c["connecting"]) >= 4.5
+    assert (el["conn_show_all"]["x"], el["conn_show_all"]["y"]) == (592, 250)
+    assert (el["conn_show_all"]["w"], el["conn_show_all"]["h"]) == (14, 14)
+    assert rect(el["conn_show_all_label"]) == (614, 248, 674, 266)
+    assert rect(el["conn_help"]) == (416, 282, 784, 424)
+    for i in ("conn_show_all", "conn_show_all_label", "conn_help"):
+        assert el[i]["ref"] == {k: el[i][k] for k in "xywh"} and el[i]["baselines"] == []
+    d = {x["id"]: x["reason"] for x in L["deliberate_differences"]}
+    for i in ("connect", "device", "conn_show_all", "conn_help"):
+        assert d[i].strip(), i
