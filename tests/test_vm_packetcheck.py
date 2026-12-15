@@ -325,3 +325,131 @@ def test_files_expectation_checks_size_and_parse(tmp_path):
     assert not packetcheck.analyse(_log([]), bad, run_dir=tmp_path)["expectations"][0]["ok"]
     gone = {"files": [{"name": "nope.dat", "size": 1}]}
     assert not packetcheck.analyse(_log([]), gone, run_dir=tmp_path)["expectations"][0]["ok"]
+
+
+# --- feature 007: coalescing bound, replay after reconnect, session opens ---------------------
+
+OPEN = P.build_session_open()
+
+
+def _reads(first=0, last=10):
+    return [P.build_read_channel(c) for c in range(first, last + 1)]
+
+
+def _seq(pkts):
+    return _timed([(i * 100, p) for i, p in enumerate(pkts)])
+
+
+def test_max_writes_bounds_the_count_and_checks_the_last_value():
+    spec = {"max_writes": [
+        {"cmd": "0x08", "selector": "0x03", "ch": 2, "max": 3, "last_db": -12.0}]}
+    g = [P.build_channel_gain(2, v) for v in (-30.0, -20.0, -12.0)]
+    ok = packetcheck.analyse(_seq(g), spec)
+    assert ok["expectations"][0]["ok"], ok["expectations"]
+    too_many = packetcheck.analyse(_seq(g + [P.build_channel_gain(2, -12.0)]), spec)
+    assert not too_many["expectations"][0]["ok"]
+    wrong_last = packetcheck.analyse(_seq(g[::-1]), spec)
+    wl = wrong_last["expectations"][0]
+    assert not wl["ok"] and "last" in wl["detail"]
+    other_ch = packetcheck.analyse(_seq([P.build_channel_gain(3, -1.0)] * 9), spec)
+    assert not other_ch["expectations"][0]["ok"]  # no write for CH2 at all: last_db unmet
+
+
+def test_session_opens_counts_the_open_packets():
+    log = _seq([OPEN, *_reads(), OPEN, *_reads()])
+    assert packetcheck.analyse(log, {"session_opens": {"min": 2}})["expectations"][0]["ok"]
+    assert not packetcheck.analyse(log, {"session_opens": {"min": 3}})["expectations"][0]["ok"]
+    assert not packetcheck.analyse(log, {"session_opens": {"max": 1}})["expectations"][0]["ok"]
+
+
+def test_reads_after_open_requires_a_full_reread_after_every_open():
+    full = [OPEN, *_reads(), OPEN, *_reads()]
+    spec = {"reads_after_open": {"channels": list(range(11))}}
+    assert packetcheck.analyse(_seq(full), spec)["expectations"][0]["ok"]
+    short = [OPEN, *_reads(), OPEN, *_reads(0, 4), OPEN, *_reads()]
+    res = packetcheck.analyse(_seq(short), spec)["expectations"][0]
+    assert not res["ok"] and "open 2" in res["detail"]
+    # the last open may be cut off by the end of the scenario when asked for
+    cut = [OPEN, *_reads(), OPEN, *_reads(0, 4)]
+    assert not packetcheck.analyse(_seq(cut), spec)["expectations"][0]["ok"]
+    lenient = {"reads_after_open": {"channels": list(range(11)), "skip_last": True}}
+    assert packetcheck.analyse(_seq(cut), lenient)["expectations"][0]["ok"]
+
+
+def test_replayed_write_comes_after_a_reconnect_and_its_rereads():
+    g = P.build_channel_gain(1, -10.0)
+    spec = {"replayed": [{"cmd": "0x08", "selector": "0x03", "ch": 1, "db": -10.0}]}
+    good = [OPEN, *_reads(), P.build_channel_gain(1, -5.0), OPEN, *_reads(), g]
+    assert packetcheck.analyse(_seq(good), spec)["expectations"][0]["ok"]
+    never = [OPEN, *_reads(), P.build_channel_gain(1, -5.0), OPEN, *_reads()]
+    assert not packetcheck.analyse(_seq(never), spec)["expectations"][0]["ok"]
+    before_reads = [OPEN, *_reads(), OPEN, g, *_reads()]
+    res = packetcheck.analyse(_seq(before_reads), spec)["expectations"][0]
+    assert not res["ok"]  # replay must wait for the progressive re-read
+    first_session = [OPEN, *_reads(), g]
+    assert not packetcheck.analyse(_seq(first_session), spec)["expectations"][0]["ok"]
+
+
+# --- engine link log as the packet source (ble-sim scenarios have no shim traffic) ------------
+
+
+def _linklog(pkts, opens_at=()):
+    lines = []
+    for i, p in enumerate(pkts):
+        if i in opens_at:
+            lines.append(f"12:00:{i:02d}.000 session open")
+            continue
+        n = int.from_bytes(p[2:4], "little") + 4
+        lines.append(f"12:00:{i:02d}.100 > {bytes(p[:n]).hex()}")
+        lines.append(f"12:00:{i:02d}.200 < e0a2…")
+    lines.insert(1, "12:00:00.500 connection connecting")
+    return "\n".join(lines) + "\n"
+
+
+def test_parse_link_log_extracts_packets_and_session_opens():
+    pkts = [OPEN, P.build_read_channel(0), P.build_read_channel(1), P.build_channel_gain(1, -10.0)]
+    ents = packetcheck.parse_link_log(_linklog(pkts, opens_at={0}))
+    got = [e["pkt"] for e in ents if e["kind"] == "packet"]
+    assert len(got) == 4 and all(len(g) == 256 for g in got)
+    assert got[1][:len(bytes(pkts[1]))] == bytes(pkts[1])
+    assert got[0][2] == 0x05 and (got[0][6] | got[0][7] << 8) == 0x1103
+    assert ents[1]["time_ms"] == 500 or ents[0]["time_ms"] is not None
+
+
+def test_link_log_source_feeds_the_same_expectations():
+    seq = [OPEN, *_reads(), P.build_channel_gain(1, -5.0),
+           OPEN, *_reads(), P.build_channel_gain(1, -10.0)]
+    opens = {0, 13}
+    text = _linklog(seq, opens_at=opens)
+    spec = {"source": "engine-link-log", "session_opens": {"min": 2},
+            "reads_after_open": {"channels": list(range(11))},
+            "replayed": [{"cmd": "0x08", "selector": "0x03", "ch": 1, "db": -10.0}]}
+    res = packetcheck.analyse(text, spec)
+    assert all(x["ok"] for x in res["expectations"]), res["expectations"]
+
+
+def test_dump_regex_checks_a_value_text_of_a_dump_file(tmp_path):
+    (tmp_path / "dump-a.json").write_text(
+        json.dumps({"values": {"conn_stats": "Drops 4  Reconnects 4"}}))
+    ok = packetcheck.exp_dump_regex(tmp_path, [
+        {"dump": "dump-a.json", "id": "conn_stats", "pattern": r"^Drops [3-9]  Reconnects [3-9]$"}])
+    assert ok["ok"], ok
+    bad = packetcheck.exp_dump_regex(tmp_path, [
+        {"dump": "dump-a.json", "id": "conn_stats", "pattern": r"^Drops 0"}])
+    assert not bad["ok"] and "conn_stats" in bad["detail"]
+    missing = packetcheck.exp_dump_regex(
+        tmp_path, [{"dump": "nope.json", "id": "x", "pattern": "."}])
+    assert not missing["ok"] and "missing" in missing["detail"]
+
+
+def test_check_packets_runs_dump_regex_and_engine_link_log_source(tmp_path):
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "engine-link.log").write_text(_linklog([OPEN, *_reads()], opens_at={0}))
+    (run / "dump-x.json").write_text(json.dumps({"values": {"conn_stats": "Drops 3"}}))
+    (run / "summary.json").write_text(json.dumps({"scenario": "x", "result": "pass"}))
+    expect = tmp_path / "e.json"
+    expect.write_text(json.dumps({
+        "source": "engine-link-log", "session_opens": {"min": 1},
+        "dump_regex": [{"dump": "dump-x.json", "id": "conn_stats", "pattern": "^Drops 3$"}]}))
+    assert check_packets.main([str(run), str(expect)]) == 0

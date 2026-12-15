@@ -10,7 +10,8 @@ obtained") and confirmed against the amp on 2026-07-12, **both directions**:
 - **Read** — session-open + `READ_BLOCK` over AE10 returned a full channel block on
   AE02 that decodes with the unchanged USB `parse_channel_block` (CH1: gain −7.0 dB,
   delay 4.406 ms, HPF 4000 Hz, LPF 20600 Hz, speaker 0x06, all 31 EQ bands intact).
-- **Write** — a self-reversing mute test (`scripts/ble_mute_test.py`): `build_mute`
+- **Write** (historical, 2026-07-12; confirmed only by the follow-up read-back, not by a reply
+  to the write itself — see "Desktop app") — a self-reversing mute test (`scripts/ble_mute_test.py`): `build_mute`
   CH1 then unmute, each taking effect immediately; the read-back block round-tripped
   exactly. Bonus: the diff located the **per-channel mute flag at channel-block byte
   29** (0 = unmuted, 1 = muted; byte 239 is a trailing block checksum that tracks it).
@@ -179,11 +180,14 @@ terminology") directly, rather than relying on the earlier USB-side inference:
   1.5s for 30s while the physical RC knob was turned. The decoded value moved
   in real time with the knob: `6.00 → 1.12 → −3.33 → −4.23 → −8.20 dB`. Direct
   live observation, not a static cross-check.
-- **Write + panel confirm** (one-off script, not kept; `octaproctl --transport ble write master` does the same): wrote CH0 to
+- **Write + panel confirm** (one-off script, not kept; `octaproctl --transport ble write master` does the same; historical: that command waited a
+full timeout for a data reply that a write never gets, unverified on hardware): wrote CH0 to
   knob step 25 (target −3.33 dB, an exact anchor in
   `octapro.protocol.knob_vol.KNOB_CALIBRATION`) via `build_write_master_volume`
   (CMD `0x08` sub `0x0c`). Readback matched the target exactly
-  (`e0 a2 08 00 b7 00 0c b8 1e 55 c0 8e` → −3.33 dB), and the user confirmed the
+  (`e0 a2 08 00 b7 00 0c b8 1e 55 c0 8e` → −3.33 dB; **note**: this 12-byte hex is
+  byte-identical to the packet that was sent, so it is the request, not a verified device reply,
+  and "readback matched" is ambiguous; a write itself gets only ACK frames), and the user confirmed the
   **RC panel display itself updated to show 25** — the write doesn't just move
   the internal register, it drives the physical display. Repeated for knob step
   35 (target +6.00 dB, the top-of-range anchor): readback matched exactly.
@@ -263,7 +267,7 @@ if `read all` ever needs to be faster.
 Consequences for the transport constants (`transport/ble.py`,
 `protocol/constants.py`):
 
-- `_RESPONSE_TIMEOUT_S = 5.0` — ~10× the worst observed round-trip, still
+- (Superseded for writes and the desktop app, see "Desktop app".) `_RESPONSE_TIMEOUT_S = 5.0` — ~10× the worst observed round-trip, still
   below a typical supervision timeout so a dead link fails fast. No
   `TransportTimeout` has ever been logged over either transport.
 - `BLE_KEEPALIVE_INTERVAL_S = 1.0` (USB keeps the app's 0.45 s). A keepalive
@@ -272,3 +276,24 @@ Consequences for the transport constants (`transport/ble.py`,
   was interleaved with ~10 keepalives. **Not yet soak-tested live** — the
   claim that the device drops a quiet session after ~1 s was never
   measured; if a long `monitor` over BLE starts refusing reads, halve this.
+
+## Desktop app (feature 007)
+
+The desktop app and engine treat BLE as a slow, lossy link instead of a slow USB. The numbers
+below come from the owner's field-tested Android app (conclusions only, no code copied); they are
+**unverified on hardware here** and exercised only by the simulated link (`--link-sim`,
+`ble-sim` transport, `tests/test_engine_latency.py`).
+
+- Writes get only ACK frames and complete on the GATT write acknowledgement; `transact()` returns
+  a synthetic ACK. The earlier claim that `BleTransport` timed out on writes because it waited
+  5 s for a data reply is a plausible hypothesis, **unverified on hardware**.
+- Reads (READ_BLOCK, CMD 0x04 queries at `0x00b0`) wait for a frame of length `u16(frame[2:4]) + 4`.
+  Stale frames (an echo, a late reply) are skipped and counted, never decoded; a block whose
+  trailer checksum fails is retried once (PROTOCOL.md "Channel-block trailer checksum").
+- Timeouts adapt: `clamp(4 x p95 + 1 s, 8 s, 20 s)`, 20 s until 5 samples exist.
+- GATT operations are paced at least 80 ms apart.
+- Heartbeat is a master READ_BLOCK every `max(3 s, 3 x block EWMA)` (cap 15 s), not the USB
+  `a515` keepalive. Loss needs 2 consecutive failures and 30 s without a valid reply.
+- Link level (good / slow / very slow / stalled) comes from the RTT EWMA per class (op 600/2000 ms,
+  block 1200/4000 ms); stalled when a request is in flight longer than `max(5 s, 2 x EWMA)`.
+- MTU below 185 raises a research-log warning; not negotiated by us.

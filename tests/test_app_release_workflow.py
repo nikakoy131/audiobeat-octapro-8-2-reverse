@@ -99,3 +99,9 @@ def test_no_signing_secrets_and_cli_release_untouched():
     for word in ("secrets.", "codesign", "signtool", "notariz"):
         assert word not in t, word
     assert "app-v" not in (ROOT / ".github" / "workflows" / "release.yml").read_text()
+
+
+def test_freeze_step_installs_the_ble_extra_before_pyinstaller():
+    t = (ROOT / ".github" / "workflows" / "app-release.yml").read_text(encoding="utf-8")
+    assert "uv sync --group freeze --extra ble" in t
+    assert t.index("uv sync --group freeze --extra ble") < t.index("uv run pyinstaller")

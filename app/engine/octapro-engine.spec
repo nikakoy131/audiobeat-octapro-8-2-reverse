@@ -3,15 +3,33 @@
 #       --workpath app/engine/build        (app/engine/build.sh does this)
 # ONEFILE=1 builds a single-file variant for size/start-up comparison only.
 import os
+import sys
+
+from PyInstaller.utils.hooks import collect_dynamic_libs, collect_submodules
 
 onefile = os.environ.get("ONEFILE") == "1"
 root = os.path.abspath(os.path.join(SPECPATH, "..", ".."))
 is_posix = os.name == "posix"
 
+# Bluetooth (feature 007): bleak picks its backend at run time, so the one of the build platform is
+# collected explicitly (a lazy import PyInstaller cannot see). Windows also needs the winrt
+# packages and their DLLs.
+binaries = []
+ble_hidden = ["octapro.transport.ble", "octapro.transport.ble_frame", "octapro.transport.linksim"]
+if sys.platform.startswith("linux"):
+    ble_hidden += collect_submodules("bleak.backends.bluezdbus") + collect_submodules("dbus_fast")
+elif sys.platform == "darwin":
+    ble_hidden += collect_submodules("bleak.backends.corebluetooth")
+    for pkg in ("CoreBluetooth", "Foundation", "libdispatch", "objc"):
+        ble_hidden += collect_submodules(pkg)
+elif sys.platform == "win32":
+    ble_hidden += collect_submodules("bleak.backends.winrt") + collect_submodules("winrt")
+    binaries += collect_dynamic_libs("winrt")
+
 a = Analysis(
     [os.path.join(SPECPATH, "entry.py")],
     pathex=[os.path.join(root, "src")],
-    binaries=[],
+    binaries=binaries,
     datas=[(os.path.join(root, "src", "octapro", "transport", "fake_device.json"),
             os.path.join("octapro", "transport"))],
     # transports are imported lazily by the engine's factory
@@ -20,8 +38,9 @@ a = Analysis(
         "octapro.transport.oshid",
         "octapro.transport.oshid_linux",
         "octapro.transport.fake",
+        *ble_hidden,
     ],
-    excludes=["bleak", "typer", "scapy", "capstone", "pefile", "pytest"],
+    excludes=["typer", "scapy", "capstone", "pefile", "pytest"],
     noarchive=False,
 )
 pyz = PYZ(a.pure)

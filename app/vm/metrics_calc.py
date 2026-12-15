@@ -60,6 +60,20 @@ def release_to_packet_ms(
     return out
 
 
+def input_to_display_ms(inputs_ms: list[float], displays_ms: list[float]) -> list[float]:
+    """Delay from each input to the first display update at or after it (same clock).
+
+    Inputs after the last display update are dropped (nothing was shown for them yet).
+    """
+    shown = sorted(displays_ms)
+    out: list[float] = []
+    for t in inputs_ms:
+        later = [d for d in shown if d >= t]
+        if later:
+            out.append(later[0] - t)
+    return out
+
+
 def eq_packet_times(shim_log: str, ch: int, band: int) -> list[int]:
     """ms-of-day of every EQ write for (ch, band) in a shim log (--ms-timestamps)."""
     sys.path.insert(0, str(Path(__file__).resolve().parent))

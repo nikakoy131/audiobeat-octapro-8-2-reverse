@@ -6,6 +6,12 @@ characteristic `AE10` with response, and reassemble `AE02` notifications into
 the response. Distilled from `scripts/ble_probe.py` (read) and
 `scripts/ble_mute_test.py` (write), both live-verified 2026-07-12.
 
+Semantics (feature 007, FR-006): a *read* (READ_BLOCK, CMD 0x04 queries) waits for the
+reassembled, validated `e0 a2` frame; a *write* completes when the GATT write-with-response is
+acknowledged and returns a synthetic USB-layout ACK. Whether the amp sends anything else for
+every write is unverified on hardware (the owner's field-tested Android app only ever saw ACK
+frames for the commands it sends); a stray frame is discarded and counted as stale.
+
 `bleak` is only imported lazily inside `open()` so importing this module (and
 running the test suite) never requires the optional `ble` extra — mirrors
 `transport/hid.py`'s lazy `pyusb` import.
@@ -15,13 +21,32 @@ import asyncio
 import contextlib
 import logging
 import threading
+from collections.abc import Callable
 from typing import Any
 
-from octapro.errors import DeviceNotFound, TransportTimeout
+from octapro.errors import (
+    AdapterOff,
+    BleUnavailable,
+    DeviceNotFound,
+    LinkLost,
+    OctaProError,
+    ParseError,
+    PermissionDenied,
+    TransportTimeout,
+)
+from octapro.logging import warn_unknown
 from octapro.protocol.constants import BLE_KEEPALIVE_INTERVAL_S
 from octapro.protocol.packet import build_session_open
 from octapro.transport.base import KeepaliveMixin
-from octapro.transport.ble_frame import expected_len, is_ack_frame, normalize_response
+from octapro.transport.ble_frame import (
+    SYNTHETIC_ACK,
+    ExpectedReply,
+    Reassembler,
+    channel_trailer_ok,
+    expected_reply,
+    normalize_response,
+)
+from octapro.transport.linksim import Pacer, RealClock, SimClock
 
 log = logging.getLogger("octapro.transport")
 
@@ -31,23 +56,70 @@ WRITE_CHAR = "0000ae10-0000-1000-8000-00805f9b34fb"
 NOTIFY_CHAR = "0000ae02-0000-1000-8000-00805f9b34fb"
 
 _CONNECT_TIMEOUT_S = 10.0
-# A 242-byte READ_BLOCK takes 0.3-0.55 s on this bridge (chunked notifications;
-# docs/findings/BLE.md "Timing"), so this is ~10x the worst observed round-trip
-# and still under a typical supervision timeout — a dead link surfaces here
-# rather than hanging until the OS notices.
-_RESPONSE_TIMEOUT_S = 5.0
-# Pause after a fire-and-forget write so the device has settled before the
-# next command (scripts/ble_probe.py uses the same delay after session-open).
+# CLI default for one GATT write acknowledgement / one reply (the desktop app's adaptive timeout
+# replaces it through `timeout_provider`). 8 s is the owner's Android app's field-tested value
+# (research R4/R12): the real amp now and then answers slowly even at close range.
+DEFAULT_TIMEOUT_S = 8.0
+# Pause after the session-open write so the device has settled before the next command
+# (scripts/ble_probe.py uses the same delay).
 _SETTLE_S = 0.4
+# Late frames of a timed-out request are given this long to arrive (and be discarded).
+_DRAIN_S = 0.3
+MTU_WARN_BELOW = 185
+
+
+def short_address(address: str) -> str:
+    """Address as shown in logs: the last two octets only (macOS UUIDs: the last 4 chars)."""
+    parts = address.split(":")
+    if len(parts) >= 2:
+        return "…:" + ":".join(parts[-2:])
+    return "…" + address[-4:]
+
+
+def map_bleak_error(exc: BaseException, address: str | None = None) -> OctaProError:
+    """Map a bleak/OS exception to one of our typed errors (class name first, then message)."""
+    if isinstance(exc, OctaProError):
+        return exc
+    name = type(exc).__name__.lower()
+    msg = str(exc)
+    low = msg.lower()
+    where = f" ({short_address(address)})" if address else ""
+    off_words = (
+        "no bluetooth adapter",
+        "adapter is powered off",
+        "turned off",
+        "powered off",
+        "notready",
+        "not ready",
+        "bluetooth is off",
+        "adapter not found",
+        "no adapters",
+        # Linux without BlueZ / its D-Bus socket
+        "serviceunknown",
+        "d-bus system",
+        "system_bus",
+    )
+    if (
+        isinstance(exc, FileNotFoundError | ConnectionRefusedError)
+        or "notavailable" in name
+        or any(k in low for k in off_words)
+    ):
+        return AdapterOff(f"Bluetooth is off or no adapter was found: {msg}")
+    if any(
+        k in low
+        for k in ("permission", "not authorized", "unauthorized", "access denied", "denied",
+                  "notpermitted", "not permitted")
+    ):
+        return PermissionDenied(f"Bluetooth access was denied: {msg}")
+    return DeviceNotFound(f"Could not connect to BLE device{where}: {msg}")
 
 
 def _import_bleak() -> Any:
     try:
         import bleak
     except ImportError as e:
-        raise ImportError(
-            "The 'bleak' package is not installed.\n"
-            "  Install the BLE extra:  uv sync --extra ble"
+        raise BleUnavailable(
+            "The 'bleak' package is not available.\n  Install the BLE extra:  uv sync --extra ble"
         ) from e
     return bleak
 
@@ -57,21 +129,59 @@ class BleTransport(KeepaliveMixin):
 
     `bleak` is async-only, so this runs its own asyncio event loop on a
     background thread; `transact()` marshals each call onto that loop and
-    blocks the caller until the reassembled response is ready, giving the
-    same synchronous `transact(payload) -> bytes` contract as `HidTransport`.
+    blocks the caller until the operation is done, giving the same synchronous
+    `transact(payload) -> bytes` contract as `HidTransport`.
     """
 
+    kind = "ble"
     keepalive_interval_s = BLE_KEEPALIVE_INTERVAL_S
 
-    def __init__(self, address: str | None = None, name: str = DEVICE_NAME) -> None:
+    def __init__(
+        self,
+        address: str | None = None,
+        name: str = DEVICE_NAME,
+        clock: SimClock | None = None,
+    ) -> None:
         super().__init__()
         self._address = address
         self._name = name
+        self._clock: SimClock = clock or RealClock()
         self._client: Any = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._loop_thread: threading.Thread | None = None
-        self._buf = bytearray()
-        self._response_ready: asyncio.Event | None = None
+        self._event: asyncio.Event | None = None
+        self._rlock = threading.Lock()  # guards the reassembler and `_frame`
+        self._frame: bytes | None = None
+        self._reasm = Reassembler(on_event=self._emit)
+        self._pacer = Pacer(self._clock)
+        self._lost = False
+        self._long_write_warned = False
+        self.retries = 0
+        # hooks, set by the engine/CLI
+        self.timeout_provider: Callable[[bytes], float] | None = None
+        self.on_lost: Callable[[str], None] | None = None
+        self.event_sink: Callable[[str], None] | None = None
+
+    # ------------------------------------------------------------------
+    # Introspection
+    # ------------------------------------------------------------------
+
+    @property
+    def mtu(self) -> int | None:
+        mtu = getattr(self._client, "mtu_size", None)
+        return int(mtu) if isinstance(mtu, int) else None
+
+    @property
+    def stale_frames(self) -> int:
+        return self._reasm.stale_frames
+
+    @property
+    def address(self) -> str | None:
+        return self._address
+
+    def _emit(self, text: str) -> None:
+        if self.event_sink is not None:
+            self.event_sink(text)
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -86,14 +196,18 @@ class BleTransport(KeepaliveMixin):
             target=loop.run_forever, daemon=True, name="octapro-ble-loop"
         )
         self._loop_thread.start()
+        self._lost = False
 
         async def _connect() -> None:
-            self._response_ready = asyncio.Event()
+            self._event = asyncio.Event()
             address = self._address
             if address is None:
-                device = await bleak.BleakScanner.find_device_by_name(
-                    self._name, timeout=_CONNECT_TIMEOUT_S
-                )
+                try:
+                    device = await bleak.BleakScanner.find_device_by_name(
+                        self._name, timeout=_CONNECT_TIMEOUT_S
+                    )
+                except Exception as e:
+                    raise map_bleak_error(e) from e
                 if device is None:
                     raise DeviceNotFound(
                         f"No BLE peripheral named {self._name!r} found. "
@@ -101,7 +215,10 @@ class BleTransport(KeepaliveMixin):
                         "or pass an explicit address."
                     )
                 address = device.address
-            client = bleak.BleakClient(address, timeout=_CONNECT_TIMEOUT_S)
+                self._address = address
+            client = bleak.BleakClient(
+                address, timeout=_CONNECT_TIMEOUT_S, disconnected_callback=self._on_disconnect
+            )
             try:
                 # bleak's `timeout` kwarg only bounds device *discovery*, not
                 # the connect attempt itself — on the BlueZ backend a
@@ -111,30 +228,39 @@ class BleTransport(KeepaliveMixin):
                 await asyncio.wait_for(client.connect(), timeout=_CONNECT_TIMEOUT_S)
             except TimeoutError as e:
                 raise DeviceNotFound(
-                    f"Timed out connecting to BLE device {address} "
+                    f"Timed out connecting to BLE device {short_address(address)} "
                     f"(no response within {_CONNECT_TIMEOUT_S:.0f}s)"
                 ) from e
             except Exception as e:
-                raise DeviceNotFound(f"Could not connect to BLE device {address}: {e}") from e
-            await client.start_notify(NOTIFY_CHAR, self._on_notify)
+                raise map_bleak_error(e, address) from e
             self._client = client
+            try:
+                await client.start_notify(NOTIFY_CHAR, self._on_notify)
+            except Exception as e:
+                with contextlib.suppress(Exception):
+                    await client.disconnect()
+                self._client = None
+                raise map_bleak_error(e, address) from e
 
-        self._run_coro(_connect())
-        log.debug("Opened BLE device %s", self._address or self._name)
-        # The device refuses READ_BLOCK with an ee55 ACK until this is sent.
-        # Session-open is answered only by a 2-byte `eebb` ACK, which
-        # `is_ack_frame` filters out — so it must be written fire-and-forget,
-        # never via transact(), which would wait for a data frame that never
-        # comes and time out. Settle delay mirrors scripts/ble_probe.py.
-        self._write_only(bytes(build_session_open()))
-        log.debug("Session open sent (ack frame is filtered, not awaited)")
+        try:
+            self._run_coro(_connect())
+        except BaseException:
+            self._shutdown_loop()
+            raise
+        log.debug("Opened BLE device %s", short_address(self._address or self._name))
+        mtu = self.mtu
+        if mtu is not None and mtu < MTU_WARN_BELOW:
+            warn_unknown(
+                "ble_mtu_low", mtu,
+                f"ATT MTU below {MTU_WARN_BELOW}; a 246-byte channel read needs many chunks",
+            )
+        # The device refuses READ_BLOCK with an ee55 ACK until this is sent. Session-open is a
+        # write: it completes on the GATT acknowledgement (no data frame to wait for).
+        self._send(bytes(build_session_open()).ljust(256, b"\x00"))
+        self._clock.sleep(_SETTLE_S)
+        log.debug("Session open sent")
 
-    def close(self) -> None:
-        self._stop_keepalive()
-        if self._client is not None and self._loop is not None:
-            with contextlib.suppress(Exception):
-                self._run_coro(self._client.disconnect())
-            self._client = None
+    def _shutdown_loop(self) -> None:
         if self._loop is not None:
             loop = self._loop
             loop.call_soon_threadsafe(loop.stop)
@@ -142,6 +268,23 @@ class BleTransport(KeepaliveMixin):
                 self._loop_thread.join(timeout=2.0)
             self._loop = None
             self._loop_thread = None
+
+    def close(self) -> None:
+        self._stop_keepalive()
+        if self._client is not None and self._loop is not None:
+            client = self._client
+
+            async def _bye() -> None:
+                with contextlib.suppress(Exception):
+                    await client.stop_notify(NOTIFY_CHAR)
+                with contextlib.suppress(Exception):
+                    await client.disconnect()
+
+            with contextlib.suppress(Exception):
+                self._run_coro(_bye())
+            self._client = None
+        if self._loop is not None:
+            self._shutdown_loop()
             log.debug("BLE device closed")
 
     def __enter__(self) -> "BleTransport":
@@ -152,63 +295,122 @@ class BleTransport(KeepaliveMixin):
         self.close()
 
     # ------------------------------------------------------------------
-    # I/O
+    # Callbacks (loop thread)
     # ------------------------------------------------------------------
 
+    def _on_disconnect(self, _client: Any) -> None:
+        if not self._lost:
+            self._lost = True
+            self._emit("disconnected (callback)")
+            if self.on_lost is not None:
+                self.on_lost("lost")
+
     def _on_notify(self, _sender: Any, data: bytearray) -> None:
-        """bleak notification callback — runs on the loop thread."""
-        frame = bytes(data)
-        if is_ack_frame(frame):
-            return
-        self._buf.extend(frame)
-        n = expected_len(bytes(self._buf))
-        if n is not None and len(self._buf) >= n and self._response_ready is not None:
-            self._response_ready.set()
+        with self._rlock:
+            frame = self._reasm.feed(bytes(data), self._clock.now())
+            if frame is not None:
+                self._frame = frame
+                if self._event is not None:
+                    self._event.set()
+
+    # ------------------------------------------------------------------
+    # I/O
+    # ------------------------------------------------------------------
 
     def _run_coro(self, coro: Any) -> Any:
         assert self._loop is not None
         future = asyncio.run_coroutine_threadsafe(coro, self._loop)
         return future.result()
 
-    def _write_only(self, payload: bytes) -> None:
-        """Write a packet to AE10 without waiting for a data response.
+    def _timeout_for(self, payload: bytes) -> float:
+        if self.timeout_provider is not None:
+            return self.timeout_provider(payload)
+        return DEFAULT_TIMEOUT_S
 
-        For commands the device answers with only a short ACK frame (which
-        `is_ack_frame` drops), so `transact()` would block until timeout.
+    @staticmethod
+    def _short(payload: bytes) -> bytes:
+        """The packet as written to AE10: unpadded, never shorter than its length field says.
+
+        (Plain `rstrip` would also cut meaningful trailing zero bytes, e.g. a 0x00 checksum.)
         """
+        need = int.from_bytes(payload[2:4], "little") + 4
         short = payload.rstrip(b"\x00")
+        return short if len(short) >= need else bytes(payload[:need])
 
-        async def _write() -> None:
-            await self._client.write_gatt_char(WRITE_CHAR, short, response=True)
-            await asyncio.sleep(_SETTLE_S)
+    def _send(self, payload: bytes) -> bytes | None:
+        """One paced operation; returns the reply frame for a read, None for a write."""
+        assert len(payload) == 256, f"payload must be 256 bytes, got {len(payload)}"
+        short = self._short(payload)
+        exp = expected_reply(payload)
+        timeout = self._timeout_for(payload)
+        mtu = self.mtu
+        if mtu is not None and len(short) > mtu - 3 and not self._long_write_warned:
+            self._long_write_warned = True
+            warn_unknown("ble_long_write", len(short), f"request longer than mtu-3 ({mtu - 3})")
+        if self._lost:
+            raise LinkLost("BLE link lost")
+        self._pacer.before_op()
+        self._pacer.start_op()
+        try:
+            frame: bytes | None = self._run_coro(self._op(short, exp, timeout))
+        except TransportTimeout as e:
+            self._emit(f"timeout: {e}")
+            self._clock.sleep(_DRAIN_S)
+            with self._rlock:
+                self._reasm.reset()
+            raise
+        except OctaProError:
+            raise
+        except Exception as e:
+            if self._lost:
+                raise LinkLost("BLE link lost") from e
+            raise map_bleak_error(e, self._address) from e
+        finally:
+            self._pacer.after_op()
+        return frame
 
-        with self._lock:
-            self._run_coro(_write())
+    async def _op(self, short: bytes, exp: ExpectedReply, timeout: float) -> bytes | None:
+        assert self._event is not None and self._client is not None
+        with self._rlock:
+            self._frame = None
+            self._reasm.start(exp, self._clock.now(), timeout)
+        self._event.clear()
+        try:
+            await asyncio.wait_for(
+                self._client.write_gatt_char(WRITE_CHAR, short, response=True), timeout=timeout
+            )
+        except TimeoutError as e:
+            raise TransportTimeout(f"GATT write not acknowledged within {timeout:.1f} s") from e
+        if exp.kind == "write":
+            return None
+        try:
+            await asyncio.wait_for(self._event.wait(), timeout=timeout)
+        except TimeoutError as e:
+            mtu = self.mtu
+            low_mtu = mtu is not None and mtu < MTU_WARN_BELOW
+            hint = f" (ATT MTU {mtu}, below {MTU_WARN_BELOW})" if low_mtu else ""
+            partial = self._reasm.partial_bytes
+            raise TransportTimeout(
+                f"No reply within {timeout:.1f} s{hint}; {partial} partial bytes buffered"
+            ) from e
+        return self._frame
 
     def transact(self, payload: bytes) -> bytes:
-        """Atomic send + recv, protected by lock (keepalive-safe).
+        """Atomic operation protected by the lock (keepalive-safe).
 
-        Accepts the same 256-byte zero-padded payload as `HidTransport` for a
-        uniform command-layer interface; internally it is stripped to the
-        short (unpadded) form BLE expects, and the response is re-packed to
-        the USB `InPacket` byte layout (see `ble_frame.normalize_response`).
+        Accepts the same 256-byte zero-padded payload as `HidTransport`. A write returns the
+        synthetic USB-layout ACK once the GATT write is acknowledged; a read returns the reply
+        re-packed to the USB `InPacket` byte layout (see `ble_frame.normalize_response`).
         """
-        assert len(payload) == 256, f"payload must be 256 bytes, got {len(payload)}"
-        short = payload.rstrip(b"\x00")
-
-        async def _write_and_wait() -> bytes:
-            assert self._response_ready is not None
-            self._buf.clear()
-            self._response_ready.clear()
-            await self._client.write_gatt_char(WRITE_CHAR, short, response=True)
-            try:
-                await asyncio.wait_for(self._response_ready.wait(), timeout=_RESPONSE_TIMEOUT_S)
-            except TimeoutError as e:
-                raise TransportTimeout(f"No response from device: {e}") from e
-            return bytes(self._buf)
-
         with self._lock:
-            ble_frame = self._run_coro(_write_and_wait())
-        if not ble_frame:
-            raise TransportTimeout("Empty response from BLE device")
-        return normalize_response(ble_frame)
+            for attempt in range(2):
+                frame = self._send(payload)
+                if frame is None:
+                    return SYNTHETIC_ACK
+                if channel_trailer_ok(frame):
+                    return normalize_response(frame)
+                if attempt == 0:
+                    self.retries += 1
+                warn_unknown("ble_bad_trailer", frame[:8].hex(), f"attempt {attempt + 1}")
+                self._emit("bad channel trailer, retrying" if attempt == 0 else "bad trailer")
+            raise ParseError("channel block trailer mismatch after retry")

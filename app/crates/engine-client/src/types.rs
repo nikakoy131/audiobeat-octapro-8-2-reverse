@@ -10,6 +10,82 @@ pub struct Hello {
     pub methods: Vec<String>,
     pub transports: Vec<String>,
     pub platform: String,
+    #[serde(default)]
+    pub ble: Option<BleInfo>,
+    #[serde(default)]
+    pub link_sim: Option<String>,
+}
+
+/// `engine.hello.ble`: whether the Bluetooth backend can be imported (never touches an adapter).
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct BleInfo {
+    pub available: bool,
+    pub backend: Option<String>,
+    pub error: Option<String>,
+}
+
+/// One RTT class of `link.stats` (`op` or `block`); numbers are null before the first sample.
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+pub struct RttClass {
+    pub last_ms: Option<f64>,
+    pub ewma_ms: Option<f64>,
+    pub p95_ms: Option<f64>,
+    pub max_ms: Option<f64>,
+    #[serde(default)]
+    pub samples: u64,
+}
+
+/// The latest disconnect of `link.stats.conn` (feature 007 FR-029).
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct LastDisconnect {
+    pub cause: String,
+    pub uptime_s: f64,
+    pub rtt_ms: Option<f64>,
+    pub reconnect_s: Option<f64>,
+}
+
+/// Outage counters of `link.stats.conn` (user disconnects are not counted).
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+pub struct ConnStats {
+    #[serde(default)]
+    pub disconnects: u64,
+    #[serde(default)]
+    pub reconnects: u64,
+    pub avg_reconnect_s: Option<f64>,
+    pub longest_outage_s: Option<f64>,
+    pub uptime_s: Option<f64>,
+    pub last: Option<LastDisconnect>,
+}
+
+/// `link.stats` result and `event.link` params (contracts/engine-api.md).
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct LinkStats {
+    pub transport: Option<String>,
+    pub level: String,
+    pub level_class: Option<String>,
+    pub rtt_ms: Option<f64>,
+    #[serde(default)]
+    pub op: RttClass,
+    #[serde(default)]
+    pub block: RttClass,
+    pub in_flight_ms: Option<f64>,
+    #[serde(default)]
+    pub queue_depth: u64,
+    pub timeout_ms: Option<f64>,
+    pub heartbeat_interval_ms: Option<f64>,
+    #[serde(default)]
+    pub timeouts_total: u64,
+    #[serde(default)]
+    pub stale_frames: u64,
+    #[serde(default)]
+    pub reconnects: u64,
+    pub mtu: Option<u64>,
+    #[serde(default)]
+    pub mtu_low: bool,
+    #[serde(default)]
+    pub simulated: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conn: Option<ConnStats>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
@@ -18,6 +94,10 @@ pub struct Connected {
     pub transport: Option<String>,
     pub firmware: Option<String>,
     pub device_count: Option<u64>,
+    #[serde(default)]
+    pub address: Option<String>,
+    #[serde(default)]
+    pub mtu: Option<u64>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]

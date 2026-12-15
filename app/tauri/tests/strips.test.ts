@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { element } from "../src/layout";
 import { faderDbToY, mainDbToY } from "../src/scales";
 import { mountMainStrip } from "../src/views/main-strip";
+import { controlsOf, mountPending } from "../src/views/pending";
 import { mountStrips } from "../src/views/strips";
+import { loaded, makeChannel } from "./helpers";
 import { connected, dragThrough, mount, q, typeInto, val } from "./views-helpers";
 
 describe("fader drags", () => {
@@ -24,6 +26,14 @@ describe("fader drags", () => {
     connected(m);
     dragThrough(q(m, "fader_1"), [130, faderDbToY(-7)], [130, 600], [130, 690]);
     expect(val(m, "gain_box_1")).toBe("OFF");
+  });
+  it("the Main column is marked unloaded while not connected (stale master value)", () => {
+    const m = mount(mountMainStrip);
+    connected(m);
+    expect(q(m, "main_fader").classList.contains("unloaded")).toBe(false);
+    m.store.dispatch({ type: "connection", state: "disconnected" });
+    expect(q(m, "main_fader").classList.contains("unloaded")).toBe(true);
+    expect(q(m, "main_box").classList.contains("unloaded")).toBe(true);
   });
   it("the Main fader sends set_master in -60..+6", () => {
     const m = mount(mountMainStrip);
@@ -113,5 +123,72 @@ describe("buttons", () => {
     typeInto(q(m, "gain_box_1"), "-9");
     expect(m.store.state.channels).toEqual(before.channels);
     expect(m.store.state.solo).toBeNull();
+  });
+});
+
+// ---- feature 007: pending / failed marking and unloaded channels ---------------------------------
+
+describe("pending and failed controls", () => {
+  it("a key pending for 300 ms marks its controls, applied removes the mark", () => {
+    vi.useFakeTimers();
+    const m = mount(mountStrips, mountMainStrip, mountPending);
+    connected(m);
+    m.store.dispatch({ type: "write_state", key: "gain:2", state: "pending", pending_count: 1 });
+    expect(q(m, "fader_2").classList.contains("pending")).toBe(false);
+    vi.advanceTimersByTime(250);
+    expect(q(m, "fader_2").classList.contains("pending")).toBe(false);
+    vi.advanceTimersByTime(100);
+    expect(q(m, "fader_2").classList.contains("pending")).toBe(true);
+    expect(q(m, "gain_box_2").classList.contains("pending")).toBe(true);
+    expect(q(m, "fader_3").classList.contains("pending")).toBe(false);
+    m.store.dispatch({ type: "write_state", key: "gain:2", state: "applied", pending_count: 0 });
+    expect(q(m, "fader_2").classList.contains("pending")).toBe(false);
+    vi.useRealTimers();
+  });
+  it("waiting keys count as pending; master maps to the main strip", () => {
+    vi.useFakeTimers();
+    const m = mount(mountStrips, mountMainStrip, mountPending);
+    connected(m);
+    m.store.dispatch({ type: "write_state", key: "master", state: "waiting", pending_count: 1 });
+    vi.advanceTimersByTime(400);
+    expect(q(m, "main_fader").classList.contains("pending")).toBe(true);
+    expect(q(m, "main_box").classList.contains("pending")).toBe(true);
+    vi.useRealTimers();
+  });
+  it("failed marks at once and is removed when the store clears the key", () => {
+    const m = mount(mountStrips, mountPending);
+    connected(m);
+    m.store.dispatch({ type: "write_state", key: "mute:4", state: "failed", pending_count: 0 });
+    expect(q(m, "mute_4").classList.contains("failed")).toBe(true);
+    m.store.dispatch({ type: "write_clear", key: "mute:4" });
+    expect(q(m, "mute_4").classList.contains("failed")).toBe(false);
+  });
+  it("maps every key family to controls", () => {
+    const s = loaded();
+    expect(controlsOf("eq:1:12", s)).toContain("gain_12");
+    expect(controlsOf("eq:2:12", s)).toEqual([]); // not the selected channel
+    expect(controlsOf("hpf:1", s)).toContain("hpf_freq_box");
+    expect(controlsOf("delay:3", s)).toEqual(["delay_3"]);
+    expect(controlsOf("phase:5", s)).toEqual(["phase_5"]);
+    expect(controlsOf("spk:5", s)).toEqual(["spk_5"]);
+    expect(controlsOf("master_mute", s)).toEqual(["main_mute"]);
+    expect(controlsOf("route:3:HL-3", s)).toEqual(["rt_cell_3_3"]);
+    expect(controlsOf("route:3:BT-L", s)).toEqual(["rt_cell_3_7"]);
+    expect(controlsOf("link", s)).toEqual([]);
+  });
+});
+
+describe("channels that are not read yet", () => {
+  it("show -- and a half-strength strip; edits there are ignored", () => {
+    const m = mount(mountStrips);
+    connected(m);
+    m.store.dispatch({ type: "load_begin" });
+    expect(val(m, "gain_box_3")).toBe("--");
+    expect(val(m, "phase_3")).toBe("--");
+    expect(q(m, "fader_3").classList.contains("unloaded")).toBe(true);
+    m.store.dispatch({ type: "channel_loaded", state: makeChannel(3) });
+    expect(val(m, "gain_box_3")).toBe("-7.0");
+    expect(q(m, "fader_3").classList.contains("unloaded")).toBe(false);
+    expect(q(m, "fader_4").classList.contains("unloaded")).toBe(true);
   });
 });

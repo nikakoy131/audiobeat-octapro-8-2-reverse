@@ -81,7 +81,7 @@ function panel(ctx: Ctx, kind: Kind): View {
       type.setValue(c.type);
       slope.setValue(String(c.slope_db_oct));
       knob.style.left = `${xoverHzToX(kind, c.freq_hz) - sr.x - 4}px`;
-      box.set(fmtFilterFreq(c.freq_hz, kind));
+      box.set(s.loaded[s.selected_ch - 1] === false ? "--" : fmtFilterFreq(c.freq_hz, kind));
     },
   };
 }

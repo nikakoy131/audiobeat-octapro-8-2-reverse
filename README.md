@@ -217,7 +217,8 @@ protocol (see [`docs/findings/BLE.md`](docs/findings/BLE.md)), so every command
 works unchanged over every link.
 
 - `usb` (default): libusb control transfers on interface 4 (pyusb).
-- `ble`: Bluetooth LE bridge.
+- `ble`: Bluetooth LE bridge. Writes complete on the GATT acknowledgement (the amp sends no
+  protocol reply to a write), reads wait up to 8 s. The desktop app uses the same transport.
 - `hid`: the OS HID layer. On **Linux** this is a `/dev/hidrawN` node and is what
   the emulated amplifier (`scripts/uhid_shim.py`, see the app harness under
   `app/vm/`) exposes: `octaproctl --transport hid info`. The `hid` method needs

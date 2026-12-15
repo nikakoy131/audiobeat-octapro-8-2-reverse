@@ -6,27 +6,57 @@ app's value ranges, and channel 0 is not addressable by any write except the mas
 """
 
 import hashlib
+import importlib
 import logging
 import sys
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from octapro import __version__
+from octapro import __version__, config
 from octapro.engine import API_VERSION, rpc, serialize
+from octapro.engine.linkhealth import (
+    BLE_KINDS,
+    ConnectionEvents,
+    LinkHealth,
+    LinkLog,
+    class_of_request,
+)
 from octapro.engine.poller import Poller
-from octapro.errors import DeviceNotFound, TransportTimeout, UnsupportedTransport
+from octapro.engine.scheduler import P0, P1, P2, Job, Scheduler
+from octapro.errors import (
+    AdapterOff,
+    BleUnavailable,
+    DeviceNotFound,
+    LinkLost,
+    PermissionDenied,
+    TransportTimeout,
+    UnsupportedTransport,
+)
 from octapro.logging import warn_unknown
 from octapro.protocol import packet as P
 from octapro.protocol.channel import parse_channel_block, parse_master_block
 from octapro.protocol.constants import EQ_RESET_ALL, ROUTING_CROSSPOINTS, speaker_type_code
 from octapro.transport.base import Transport
+from octapro.transport.linksim import (
+    BleSimTransport,
+    LatencyTransport,
+    LinkProfile,
+    RealClock,
+    SimClock,
+)
 
 Params = dict[str, Any]
 TransportFactory = Callable[[str, int], Transport]
+ReplyFn = Callable[[Any, rpc.RpcError | None], None]
 
-TOPICS = ("knob", "connection", "progress")
+TOPICS = ("knob", "connection", "progress", "link")
+LOCAL_METHODS = frozenset({
+    "engine.hello", "engine.shutdown", "device.status", "link.stats", "link.log",
+    "requests.cancel", "events.subscribe", "settings.get", "settings.set",
+})
 NOISE_GATE_RANGE_DB = (-100.0, 0.0)  # engine window (research.md C8), not a device limit
 _TYPE_CODES = {"lr": 0, "bessel": 1, "butterworth": 2}
 
@@ -46,10 +76,47 @@ def default_factory(kind: str, index: int) -> Transport:
     return FakeTransport(device_index=index)
 
 
+TRANSPORT_KINDS = ("usb", "hid", "fake", "ble", "ble-sim")
+SIM_ALLOWED_KINDS = ("fake", "hid", "ble-sim")
+_BLE_BACKENDS = {"linux": "bluezdbus", "darwin": "corebluetooth", "win32": "winrt"}
+
+
+def ble_availability() -> Params:
+    """`engine.hello.ble`: lazy import of bleak and its platform backend; never touches an
+    adapter, scans or triggers an OS permission prompt."""
+    backend = _BLE_BACKENDS.get(sys.platform)
+    try:
+        importlib.import_module("bleak")
+        if backend is None:
+            raise ImportError(f"no bleak backend for platform {sys.platform}")
+        importlib.import_module(f"bleak.backends.{backend}.client")
+    except Exception as exc:  # ImportError, or a backend failing on a missing OS library
+        return {"available": False, "backend": None, "error": f"{type(exc).__name__}: {exc}"}
+    return {"available": True, "backend": backend, "error": None}
+
+
+def _is_octapro(name: str | None) -> bool:
+    return bool(name) and (name or "").startswith("AB OctaPro")
+
+
+def sort_scan(devices: list[Params]) -> list[Params]:
+    """OctaPro first, then by signal strength (strongest first, unknown last)."""
+    return sorted(devices, key=lambda d: (not d["is_octapro"],
+                                          -(d["rssi"] if d["rssi"] is not None else -1000)))
+
+
 def map_exception(exc: Exception) -> rpc.RpcError:
     """Translate a core exception to the engine's error codes."""
     if isinstance(exc, rpc.RpcError):
         return exc
+    if isinstance(exc, BleUnavailable):
+        return rpc.RpcError(rpc.BLE_UNAVAILABLE, data={"detail": str(exc)})
+    if isinstance(exc, AdapterOff):
+        return rpc.RpcError(rpc.ADAPTER_OFF, data={"detail": str(exc)})
+    if isinstance(exc, PermissionDenied):
+        return rpc.RpcError(rpc.PERMISSION_DENIED, data={"detail": str(exc)})
+    if isinstance(exc, LinkLost):
+        return rpc.RpcError(rpc.NOT_CONNECTED, data={"detail": str(exc)})
     if isinstance(exc, DeviceNotFound):
         return rpc.RpcError(rpc.DEVICE_NOT_FOUND, data={"detail": str(exc)})
     if isinstance(exc, TransportTimeout):
@@ -116,26 +183,52 @@ def _hex(pkt: bytes | bytearray) -> str:
 
 
 class EngineCore:
-    """Dispatches requests and owns the connection state (data-model.md state machine)."""
+    """Dispatches requests and owns the connection state (data-model.md state machine).
+
+    Engine-local methods are answered on the caller's thread and never wait for the amp; every
+    device method becomes a job in a priority scheduler served by one worker thread (the amp is
+    half-duplex). Replies therefore may come out of request order (api_version 2).
+    """
 
     def __init__(
         self,
         writer: rpc.MessageWriter | None = None,
         transport_factory: TransportFactory = default_factory,
         poll_interval_s: float | None = None,
+        clock: SimClock | None = None,
+        threaded: bool = True,
+        link_sim: LinkProfile | None = None,
     ) -> None:
+        self.link_sim = link_sim
         self._poll_interval = poll_interval_s
         self._poller: Poller | None = None
         self.writer = writer
         self.stop_requested = False
         self._factory = transport_factory
+        self._clock: SimClock = clock or RealClock()
+        self._threaded = threaded
         self._lock = threading.RLock()
+        self._hlock = threading.Lock()  # guards self._health
         self._state = "disconnected"
         self._transport: Transport | None = None
         self._kind: str | None = None
         self._index = 0
         self._device_count: int | None = None
         self._firmware: str | None = None
+        self._source_hint = 0
+        self._reconnects = 0
+        self._had_link = False
+        self._health: LinkHealth | None = None
+        self._last_level: str | None = None
+        self._last_link_emit = -1e9
+        self.link_log = LinkLog()
+        self.conn_events = ConnectionEvents(self.link_log.add)
+        self._sim_amp: Any = None  # ble-sim amp state: survives reconnects like a real amp
+        self.sched = Scheduler()
+        self._worker: threading.Thread | None = None
+        self._ticker: threading.Thread | None = None
+        self._ticker_stop = threading.Event()
+        self._closing = False
         self.topics: set[str] = set()
         self._methods: dict[str, Callable[[Params], Any]] = {
             "engine.hello": self.hello,
@@ -143,6 +236,12 @@ class EngineCore:
             "device.connect": self.connect,
             "device.disconnect": self.disconnect,
             "device.status": self.status,
+            "link.stats": self.link_stats,
+            "link.log": self.link_log_method,
+            "requests.cancel": self.requests_cancel,
+            "settings.get": self.settings_get,
+            "settings.set": self.settings_set,
+            "ble.scan": self.ble_scan,
             "channel.read": self.channel_read,
             "master.read": self.master_read,
             "eq.set_band": self.eq_set_band,
@@ -180,18 +279,149 @@ class EngineCore:
 
     # --- dispatch -----------------------------------------------------------------------
 
-    def call(self, method: str, params: Params) -> Any:
+    def _priority(self, method: str, params: Params) -> int:
+        if method == "master.read":
+            return P1
+        if method == "channel.read":
+            return P2 if params.get("priority") == "bulk" else P1
+        return P0
+
+    def dispatch(self, req_id: int | None, method: str, params: Params, done: ReplyFn) -> None:
+        """Run `method`; `done(result, error)` is called exactly once (any thread)."""
         fn = self._methods.get(method)
         if fn is None:
-            raise rpc.RpcError(rpc.METHOD_NOT_FOUND, data={"method": method})
-        try:
-            return fn(params)
-        except Exception as exc:  # map core exceptions; RpcError passes through
-            raise map_exception(exc) from exc
+            done(None, rpc.RpcError(rpc.METHOD_NOT_FOUND, data={"method": method}))
+            return
+        if method in LOCAL_METHODS:
+            try:
+                result = fn(params)
+            except Exception as exc:
+                done(None, map_exception(exc))
+            else:
+                done(result, None)
+            return
+        if method == "ble.scan":
+            def run() -> None:
+                try:
+                    result = fn(params)
+                except Exception as exc:
+                    done(None, map_exception(exc))
+                else:
+                    done(result, None)
+
+            threading.Thread(target=run, daemon=True, name="octapro-ble-scan").start()
+            return
+        if method == "channel.read_all":
+            self._dispatch_read_all(params, done)
+            return
+
+        def finish(result: Any, exc: Exception | None) -> None:
+            if exc is None:
+                done(result, None)
+            else:
+                done(None, map_exception(exc))
+
+        self._submit(Job(fn=lambda: fn(params), done=finish,
+                         priority=self._priority(method, params), req_id=req_id))
+
+    def _submit(self, job: Job) -> None:
+        self.sched.submit(job)
+        if self._threaded:
+            self._ensure_worker()
+
+    def _dispatch_read_all(self, params: Params, done: ReplyFn) -> None:
+        """One P2 job per channel so writes interleave; one reply when all ten are in."""
+        results: list[Any] = [None] * 10
+        state = {"left": 10, "failed": False}
+        lock = threading.Lock()
+
+        def make(ch: int) -> Job:
+            def fn() -> Any:
+                if state["failed"]:
+                    return None
+                block = parse_channel_block(self._read_block(ch), ch, warn=warn_unknown)
+                return serialize.channel_state(block, ch)
+
+            def finish(result: Any, exc: Exception | None) -> None:
+                with lock:
+                    if state["failed"]:
+                        return
+                    if exc is not None:
+                        state["failed"] = True
+                    else:
+                        results[ch - 1] = result
+                        state["left"] -= 1
+                    ok = state["left"] == 0
+                if exc is not None:
+                    done(None, map_exception(exc))
+                elif ok:
+                    done({"channels": results}, None)
+
+            return Job(fn=fn, done=finish, priority=P2)
+
+        for ch in range(1, 11):
+            self._submit(make(ch))
+
+    def call(self, method: str, params: Params) -> Any:
+        """Synchronous convenience (tests, CLI-style use): dispatch and wait for the result."""
+        box: list[tuple[Any, rpc.RpcError | None]] = []
+        ev = threading.Event()
+
+        def done(result: Any, err: rpc.RpcError | None) -> None:
+            box.append((result, err))
+            ev.set()
+
+        self.dispatch(None, method, params, done)
+        if method == "ble.scan" or (self._threaded and method not in LOCAL_METHODS):
+            ev.wait()
+        else:
+            self.run_pending()
+            ev.wait(0)
+        if not box:
+            raise rpc.RpcError(rpc.TRANSPORT_ERROR, data={"detail": "request did not complete"})
+        result, err = box[0]
+        if err is not None:
+            raise err
+        return result
+
+    def run_pending(self) -> int:
+        """Inline mode: run queued jobs (and a due heartbeat) until nothing is left."""
+        n = 0
+        while self.sched.step(self._clock.now()):
+            n += 1
+        return n
+
+    def drain(self, timeout: float = 60.0) -> None:
+        """Wait until every queued request has been answered (end of input)."""
+        if not self._threaded:
+            self.run_pending()
+            return
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            if self.sched.depth == 0 and self.sched.in_flight is None:
+                return
+            time.sleep(0.005)
+
+    def _ensure_worker(self) -> None:
+        if self._worker is None and not self._closing:
+            self._worker = threading.Thread(target=self._worker_loop, daemon=True,
+                                            name="octapro-device-worker")
+            self._worker.start()
+
+    def _worker_loop(self) -> None:
+        while not self._closing:
+            now = self._clock.now()
+            if self.sched.step(now):
+                continue
+            wake = self.sched.next_wakeup(now)
+            self.sched.wait(1.0 if wake is None else min(1.0, max(wake, 0.001)))
 
     def close(self) -> None:
         """Release the device (also on engine exit)."""
-        self._on_disconnecting()  # stop the poller before taking the lock (it needs it)
+        self._closing = True
+        self._stop_ticker()
+        self.sched.clear_heartbeat()
+        self.sched.fail_all(lambda: rpc.RpcError(rpc.NOT_CONNECTED))
         with self._lock:
             self._drop_transport()
             self._state = "disconnected"
@@ -206,6 +436,7 @@ class EngineCore:
         params: Params = {"state": state, "transport": self._kind}
         if reason:
             params["reason"] = reason
+        self.link_log.add(f"connection {state}" + (f" ({reason})" if reason else ""))
         self.emit("event.connection", params)
 
     # --- engine.* -----------------------------------------------------------------------
@@ -215,7 +446,9 @@ class EngineCore:
             "api_version": API_VERSION,
             "engine_version": __version__,
             "methods": sorted(self._methods),
-            "transports": ["usb", "hid", "fake"],
+            "transports": list(TRANSPORT_KINDS),
+            "ble": ble_availability(),
+            "link_sim": str(self.link_sim) if self.link_sim is not None else None,
             "platform": "linux" if sys.platform.startswith("linux") else sys.platform,
         }
 
@@ -227,40 +460,92 @@ class EngineCore:
     # --- device.* -----------------------------------------------------------------------
 
     def _connected_result(self) -> Params:
-        return {"state": "connected", "transport": self._kind, "firmware": self._firmware,
-                "device_count": self._device_count}
+        t = self._transport
+        res: Params = {"state": "connected", "transport": self._kind, "firmware": self._firmware,
+                       "device_count": self._device_count}
+        if self._kind in BLE_KINDS:
+            res["address"] = getattr(t, "address", None)
+            res["mtu"] = getattr(t, "mtu", None)
+        return res
+
+    def _make_transport(self, kind: str, index: int, address: str | None) -> Any:
+        """Construct (not open) the transport; wraps it in the link simulator when one is set."""
+        sim = self.link_sim
+        if sim is not None and kind not in SIM_ALLOWED_KINDS:
+            raise rpc.RpcError(rpc.FORBIDDEN, data={
+                "detail": "link simulation is only allowed with fake, hid and ble-sim"})
+        if kind == "ble-sim":
+            transport: Any = BleSimTransport(sim, self._clock, state=self._sim_amp)
+            self._sim_amp = transport.state
+        elif kind == "ble":
+            from octapro.transport.ble import BleTransport
+
+            cfg = config.load_config()
+            transport = BleTransport(address=address or cfg.ble.address, name=cfg.ble.name,
+                                     clock=self._clock)
+        else:
+            transport = self._factory(kind, index)
+        if sim is not None:
+            transport = LatencyTransport(transport, sim, self._clock)
+        return transport
 
     def connect(self, params: Params) -> Params:
         kind = params.get("transport")
         if not isinstance(kind, str):
             raise _bad("transport", "missing")
-        if kind == "ble":
-            raise rpc.RpcError(rpc.UNSUPPORTED_TRANSPORT,
-                               data={"detail": "ble is not available in api 1"})
-        if kind not in ("usb", "hid", "fake"):
-            raise _bad("transport", "must be usb, hid or fake")
+        if kind not in TRANSPORT_KINDS:
+            raise _bad("transport", f"must be one of {', '.join(TRANSPORT_KINDS)}")
         index = p_int(params, "device_index", 0, None, default=0)
+        address = params.get("address")
+        if address is not None and not isinstance(address, str):
+            raise _bad("address", "must be a string")
         with self._lock:
             if self._state != "disconnected":
                 if (kind, index) == (self._kind, self._index) and self._state == "connected":
                     return self._connected_result()
                 raise rpc.RpcError(rpc.BUSY, data={"state": self._state, "transport": self._kind})
+            if self.link_sim is not None and kind not in SIM_ALLOWED_KINDS:
+                raise rpc.RpcError(rpc.FORBIDDEN, data={
+                    "detail": "link simulation is only allowed with fake, hid and ble-sim"})
             self._state, self._kind, self._index = "connecting", kind, index
-            self._emit_connection("connecting")
-            try:
-                transport = self._factory(kind, index)
-                transport.open()  # type: ignore[attr-defined]
-            except Exception as exc:
+        self._emit_connection("connecting")
+        try:  # no lock held: a slow open (BLE) must not block device.status
+            transport = self._make_transport(kind, index, address)
+            transport.open()
+            self.link_log.add("session open")
+        except Exception as exc:
+            with self._lock:
                 self._state = "disconnected"
-                self._emit_connection("disconnected", reason=type(exc).__name__)
-                raise
+            self.conn_events.attempt_failed(type(exc).__name__)
+            self._emit_connection("disconnected", reason=type(exc).__name__)
+            raise
+        now = self._clock.now()
+        health = LinkHealth(kind, simulated=bool(getattr(transport, "simulated", False)), now=now)
+        with self._lock:
             self._transport = transport
             self._device_count = getattr(transport, "device_count", None)
             self._state = "connected"  # _xact requires it for the banner read
-            self._firmware = self._read_firmware()
-            self._emit_connection("connected")
-            self._on_connected()
-            return self._connected_result()
+        with self._hlock:
+            self._health = health
+        self._last_level = None
+        self._install_hooks(transport, health)
+        self._start_heartbeat(transport, kind)
+        self._firmware = self._read_firmware()
+        if self._had_link:
+            self._reconnects += 1
+        self._had_link = True
+        self.conn_events.connected(self._clock.now())
+        self._emit_connection("connected")
+        self._start_ticker()
+        return self._connected_result()
+
+    def _install_hooks(self, transport: Any, health: LinkHealth) -> None:
+        if health.adaptive and hasattr(transport, "timeout_provider"):
+            transport.timeout_provider = lambda pkt: health.timeout_s(class_of_request(pkt))
+        if hasattr(transport, "on_lost"):
+            transport.on_lost = lambda reason: self._lost(reason, from_callback=True)
+        if hasattr(transport, "event_sink"):
+            transport.event_sink = self.link_log.add
 
     def _read_firmware(self) -> str | None:
         try:
@@ -271,17 +556,20 @@ class EngineCore:
         return fw or None
 
     def disconnect(self, params: Params) -> Params:
-        self._on_disconnecting()
+        self._stop_ticker()
+        self.sched.clear_heartbeat()
+        self.sched.fail_all(lambda: rpc.RpcError(rpc.NOT_CONNECTED))
         with self._lock:
             was = self._state
             self._drop_transport()
             self._state = "disconnected"
-            if was != "disconnected":
-                self._emit_connection("disconnected", reason="requested")
+        if was != "disconnected":
+            self._note_down("requested")
+            self._emit_connection("disconnected", reason="requested")
         return {"state": "disconnected"}
 
     def _drop_transport(self) -> None:
-        self._on_disconnecting()
+        self._poller = None
         t = self._transport
         self._transport = None
         if t is not None:
@@ -295,30 +583,195 @@ class EngineCore:
             return {"state": self._state, "transport": self._kind if self._state != "disconnected"
                     else None, "api_version": API_VERSION, "device_count": self._device_count}
 
-    # --- poller (keepalive + knob events; the engine never calls start_keepalive) ---------
+    # --- heartbeat (the engine never calls start_keepalive) -----------------------------------
 
-    def _on_connected(self) -> None:
-        t = self._transport
-        interval = self._poll_interval
-        if interval is None:
-            interval = getattr(t, "keepalive_interval_s", 0.45)
-        self._poller = Poller(self._xact, self.emit, interval, lambda: set(self.topics),
-                              self._lost)
-        self._poller.start()
+    def _start_heartbeat(self, transport: Any, kind: str) -> None:
+        mode = "master" if kind in BLE_KINDS else "keepalive"
+        self._poller = Poller(self._xact, self.emit, lambda: set(self.topics), mode,
+                              lambda: self._source_hint)
+        poller = self._poller
 
-    def _on_disconnecting(self) -> None:
-        p, self._poller = self._poller, None
-        if p is not None:
-            p.stop()
+        def interval() -> float:
+            if self._poll_interval is not None:
+                return self._poll_interval
+            h = self._health
+            return h.heartbeat_interval_s() if h is not None else 0.45
 
-    def _lost(self, reason: str) -> None:
-        """Called from the poller thread after repeated keepalive timeouts."""
+        self.sched.set_heartbeat(poller.tick, interval, self._clock.now())
+
+    def _lost(self, reason: str, from_callback: bool = False) -> None:
+        """The link is gone (health rule, or the transport's own disconnect callback)."""
         with self._lock:
             if self._state != "connected":
                 return
-            self._drop_transport()
             self._state = "disconnected"
-            self._emit_connection("disconnected", reason=reason)
+            t, self._transport = self._transport, None
+        self._poller = None
+        self.sched.clear_heartbeat()
+        self.sched.fail_all(lambda: rpc.RpcError(rpc.NOT_CONNECTED))
+        self._ticker_stop.set()
+        self._note_down(reason)
+        self._emit_connection("disconnected", reason=reason)
+        if t is not None:
+            def shut() -> None:
+                try:
+                    t.close()  # type: ignore[attr-defined]
+                except Exception as exc:
+                    warn_unknown("engine_close", repr(exc), "closing lost transport")
+
+            if from_callback:  # the callback runs on the transport's own loop thread
+                threading.Thread(target=shut, daemon=True, name="octapro-close").start()
+            else:
+                shut()
+
+    def _note_down(self, reason: str) -> None:
+        h = self._health
+        self.conn_events.disconnected(self._clock.now(), reason,
+                                      None if h is None else h.last_rtt_ms)
+
+    # --- link statistics ------------------------------------------------------------------
+
+    def _link_stats(self, now: float) -> Params:
+        with self._hlock:
+            health = self._health
+            if health is None:
+                raise rpc.RpcError(rpc.NOT_CONNECTED)
+            t = self._transport
+            mtu = getattr(t, "mtu", None)
+            stats = health.stats(
+                now,
+                queue_depth=self.sched.depth,
+                stale_frames=int(getattr(t, "stale_frames", 0) or 0),
+                reconnects=self._reconnects,
+                mtu=mtu if isinstance(mtu, int) else None,
+            )
+            stats["conn"] = self.conn_events.snapshot(now)
+            return stats
+
+    def link_stats(self, params: Params) -> Params:
+        return self._link_stats(self._clock.now())
+
+    def link_log_method(self, params: Params) -> Params:
+        n = p_int(params, "max_lines", 1, 300, default=300)
+        return {"lines": self.link_log.lines(n),
+                "summary": self.conn_events.summary_lines(self._clock.now())}
+
+    def requests_cancel(self, params: Params) -> Params:
+        ids = params.get("ids")
+        if not isinstance(ids, list) or not all(
+                isinstance(i, int) and not isinstance(i, bool) for i in ids):
+            raise _bad("ids", "must be a list of request ids")
+        return {"cancelled": self.sched.cancel(ids)}
+
+    # --- settings and discovery (engine-local) ----------------------------------------------
+
+    @staticmethod
+    def _settings_view(cfg: config.Config) -> Params:
+        return {"transport": cfg.app.transport,
+                "ble": {"address": cfg.ble.address, "name": cfg.ble.name}}
+
+    def settings_get(self, params: Params) -> Params:
+        return self._settings_view(config.load_config())
+
+    def settings_set(self, params: Params) -> Params:
+        cfg = config.load_config()
+        unknown = set(params) - {"transport", "ble"}
+        if unknown:
+            raise _bad(sorted(unknown)[0], "unknown setting")
+        if "transport" in params:
+            if params["transport"] not in ("usb", "ble"):
+                raise _bad("transport", "must be usb or ble")
+            cfg.app.transport = params["transport"]
+        if "ble" in params:
+            ble = params["ble"]
+            if not isinstance(ble, dict) or set(ble) - {"address", "name"}:
+                raise _bad("ble", "must be an object with address and/or name")
+            if "address" in ble:
+                if ble["address"] is not None and not isinstance(ble["address"], str):
+                    raise _bad("ble.address", "must be a string or null")
+                cfg.ble.address = ble["address"]
+            if "name" in ble:
+                if not isinstance(ble["name"], str) or not ble["name"]:
+                    raise _bad("ble.name", "must be a non-empty string")
+                cfg.ble.name = ble["name"]
+        try:
+            config.save_config(cfg)
+        except OSError as exc:
+            raise rpc.RpcError(rpc.FILE_ERROR, data={"message": f"cannot save settings: {exc}"}
+                               ) from exc
+        return self._settings_view(cfg)
+
+    def ble_scan(self, params: Params) -> Params:
+        """List nearby BLE devices (runs on its own thread; `transport: "ble-sim"` lists the
+        simulated peripherals)."""
+        seconds = p_int(params, "seconds", 1, 30, default=6)
+        kind = params.get("transport", "ble")
+        if kind not in ("ble", "ble-sim"):
+            raise _bad("transport", "must be ble or ble-sim")
+        with self._lock:
+            if self._state in ("connected", "connecting") and self._kind in BLE_KINDS:
+                raise rpc.RpcError(rpc.BUSY, data={"state": self._state,
+                                                   "transport": self._kind})
+        if kind == "ble-sim":
+            return {"devices": sort_scan(BleSimTransport.scan())}
+        return {"devices": sort_scan(self._scan_real(seconds))}
+
+    def _scan_real(self, seconds: int) -> list[Params]:
+        import asyncio
+
+        from octapro.transport.ble import _import_bleak, map_bleak_error
+
+        bleak = _import_bleak()
+
+        async def scan() -> Any:
+            return await bleak.BleakScanner.discover(timeout=seconds, return_adv=True)
+
+        try:
+            found = asyncio.run(scan())
+        except Exception as exc:
+            raise map_bleak_error(exc) from exc
+        out: list[Params] = []
+        for dev, adv in found.values():
+            name = getattr(dev, "name", None) or getattr(adv, "local_name", None) or ""
+            rssi = getattr(adv, "rssi", None)
+            out.append({"address": dev.address, "name": name,
+                        "rssi": rssi if isinstance(rssi, int) else None,
+                        "is_octapro": _is_octapro(name)})
+        return out
+
+    def link_tick(self, now: float | None = None) -> None:
+        """Emit `event.link` on a level change and at most once per second while connected."""
+        now = self._clock.now() if now is None else now
+        with self._lock:
+            if self._state != "connected":
+                return
+        try:
+            stats = self._link_stats(now)
+        except rpc.RpcError:
+            return
+        changed = stats["level"] != self._last_level
+        if changed or now - self._last_link_emit >= 1.0:
+            self._last_level = stats["level"]
+            self._last_link_emit = now
+            if "link" in self.topics:
+                self.emit("event.link", stats)
+
+    def _start_ticker(self) -> None:
+        if not self._threaded:
+            return
+        self._ticker_stop = threading.Event()
+        stop = self._ticker_stop
+
+        def loop() -> None:
+            while not stop.wait(0.5):
+                self.link_tick()
+
+        self._ticker = threading.Thread(target=loop, daemon=True, name="octapro-link-tick")
+        self._ticker.start()
+
+    def _stop_ticker(self) -> None:
+        self._ticker_stop.set()
+        self._ticker = None
 
     # --- device access ------------------------------------------------------------------
 
@@ -327,7 +780,40 @@ class EngineCore:
             t = self._transport
             if self._state != "connected" or t is None:
                 raise rpc.RpcError(rpc.NOT_CONNECTED)
-        return t.transact(bytes(pkt))
+        data = bytes(pkt)
+        health = self._health
+        assert health is not None
+        cls = class_of_request(data)
+        start = self._clock.now()
+        with self._hlock:
+            health.begin(start, cls)
+        self.link_log.add("> " + data[: int.from_bytes(data[2:4], "little") + 4].hex())
+        try:
+            resp = t.transact(data)
+        except LinkLost:
+            with self._hlock:
+                health.abort()
+            self._lost("lost")
+            raise rpc.RpcError(rpc.NOT_CONNECTED) from None
+        except TransportTimeout as exc:
+            end = self._clock.now()
+            with self._hlock:
+                health.end(end, ok=False)
+                reason = health.lost(end)
+            self.link_log.add(f"timeout after {(end - start) * 1000:.0f} ms: {exc}")
+            if reason is not None:
+                self._lost(reason)
+            raise
+        except Exception:
+            with self._hlock:
+                health.abort()
+            raise
+        end = self._clock.now()
+        with self._hlock:
+            health.end(end, ok=True)
+        self.sched.note_traffic(end)
+        self.link_log.add(f"< {resp[2:18].hex()}… ({(end - start) * 1000:.0f} ms)")
+        return resp
 
     def _read_block(self, ch: int) -> bytes:
         resp = self._xact(P.build_read_channel(ch))
@@ -335,7 +821,12 @@ class EngineCore:
         if ip.is_ack_short:
             raise rpc.RpcError(rpc.TRANSPORT_ERROR,
                                data={"detail": "device refused READ_BLOCK (session not open?)"})
-        return ip.data[: ip.data_len]
+        data = ip.data[: ip.data_len]
+        if ip.data_len - 2 <= len(data) < ip.data_len:
+            # BLE drops the 2 trailing zero bytes of a block (docs/findings/BLE.md); restore them
+            # so the block parsers see the same length as over USB
+            data += bytes(ip.data_len - len(data))
+        return data
 
     def _read_master(self) -> Any:
         return parse_master_block(self._read_block(0), warn=warn_unknown)
@@ -421,6 +912,7 @@ class EngineCore:
     # --- feature 002: main mixer window ----------------------------------------------------
 
     def channel_read_all(self, params: Params) -> Params:
+        """Synchronous form (used by `dispatch` as ten P2 jobs; kept for direct callers)."""
         states = []
         for ch in range(1, 11):
             block = parse_channel_block(self._read_block(ch), ch, warn=warn_unknown)
@@ -468,6 +960,7 @@ class EngineCore:
     def source_set_low(self, params: Params) -> Params:
         name = p_enum(params, "source", tuple(serialize.LOW_SOURCES))
         code = serialize.LOW_SOURCES[name]
+        self._source_hint = code
         return self._write(params, P.build_source_low(code), {"source": name, "code": code})
 
     def source_set_high(self, params: Params) -> Params:
@@ -660,4 +1153,5 @@ class EngineCore:
         p = self._poller
         if p is not None:
             p.reset()
-            p.tick()  # emit the current knob state right away
+            # emit the current knob state right away: a heartbeat job at the front of the reads
+            self._submit(Job(fn=p.tick, done=lambda _r, _e: None, priority=P1))

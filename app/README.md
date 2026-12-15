@@ -24,6 +24,45 @@ source selectors), 31-band EQ with graph, table and sliders, HPF/LPF panels, ten
 with Main, link row and the car / delay panel. It connects by itself, retries every 2 s unless you
 disconnected with the button, and ignores input while disconnected.
 
+## Bluetooth (feature 007)
+
+The app can talk to the amp over Bluetooth LE as well as USB, on Linux, macOS and Windows (on
+Windows this is the way to connect at all: there is no Windows USB transport yet). The engine
+carries the same protocol over the amp's GATT bridge (`bleak`, frozen into the engine).
+
+**Connect.** Option > Connection... (or click the link indicator): tick Bluetooth, Scan, pick the
+amp (rows show name and signal; the saved one is marked "last used"), Connect. The choice is saved
+in the per-user config and used at the next start. Forget clears the saved amp; Copy log puts the
+link log (packets and frame events, addresses shortened) on the clipboard for field reports.
+
+**Per OS.**
+- Linux: BlueZ must be running (`bluetoothd`) with an adapter switched on; the user needs access to
+  the system D-Bus (normal desktop session).
+- macOS: the first scan asks for Bluetooth permission (the app's Info.plist carries the usage
+  text); if it was denied, allow OctaPro under System Settings > Privacy & Security > Bluetooth.
+- Windows: Settings > Privacy & security > Bluetooth / Radios must allow desktop apps; pair
+  nothing in advance, the app scans by itself.
+
+**Link indicator (top row).** `Bluetooth: good link 180 ms` / `slow link` / `very slow link`
+(round trip of the slower of writes and block reads), `no reply for 12 s` (red pill), `reconnecting
+(attempt N)`, plus `N changes pending`. Over USB it appears only at slow or worse. Bluetooth is
+about 50 times slower than USB, so the app sends the newest value of a control only after the
+previous one was acknowledged; controls with an unapplied change are dimmed with a dotted outline,
+a change that fails gets a solid outline, the amp's real value is read back and the status line
+says `Not applied: CH2 gain (timeout)`. Over Bluetooth every edited channel is read back once after
+1 s of quiet and corrected if the amp disagrees (`Amp shows CH2 gain -7.0 dB`). After a lost link
+the last edits are replayed once it is back (within 60 s). Channels load one by one after a
+connect (`Reading n/10`).
+
+**Simulation (no hardware).** `OCTAPRO_TRANSPORT=ble-sim` runs a simulated amp with fixed fake
+devices; `OCTAPRO_LINK_SIM="latency_ms=3000,jitter_ms=900,drop=0.05,seed=1"` (or `--link-sim`)
+adds latency, jitter and drops to `fake`, `hid` and `ble-sim` (refused for real `usb`/`ble`).
+
+**Not verified on hardware:** the whole Bluetooth path (timeouts, 80 ms pacing, master-read
+heartbeat, write completion on the acknowledgement) is proven on the simulator and with a stubbed
+`bleak` only; the macOS permission prompt and the Windows backend are proven by the CI self-test
+(backend importable), not on a real adapter. See specs/007-app-bluetooth/research.md R11.
+
 ## Behaviour like the original (feature 004)
 
 Drop-down popups open directly under the combo (24 px rows, opaque, hover-only highlight) and work

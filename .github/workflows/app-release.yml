@@ -51,7 +51,7 @@ jobs:
       - name: Freeze the engine (PyInstaller)
         shell: bash
         run: |
-          uv sync --group freeze
+          uv sync --group freeze --extra ble
           uv run pyinstaller --noconfirm app/engine/octapro-engine.spec \
             --distpath app/engine/dist --workpath app/engine/build
 

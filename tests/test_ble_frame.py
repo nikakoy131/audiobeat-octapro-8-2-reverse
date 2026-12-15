@@ -130,3 +130,180 @@ class TestReassembleAndNormalize:
         ble_frame = _ble_response(1, _channel_block())
         reassembled = reassemble([ble_frame + b"\x00\x00\x00"])
         assert reassembled == ble_frame
+
+
+# ---------------------------------------------------------------------------
+# Feature 007 (T001): request-aware reassembler, expected_reply, trailer check
+# ---------------------------------------------------------------------------
+
+import json  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+import pytest  # noqa: E402
+
+from octapro.protocol import packet as pk  # noqa: E402
+from octapro.transport.amp_state import load_fixture  # noqa: E402
+from octapro.transport.ble_frame import (  # noqa: E402
+    ExpectedReply,
+    Reassembler,
+    channel_trailer_ok,
+    expected_reply,
+    usb_response_to_frame,
+)
+
+_FX = load_fixture()
+
+
+def _fx_frame(ch: int) -> bytes:
+    return usb_response_to_frame(bytes.fromhex(_FX["read_blocks"][str(ch)]))
+
+
+def _fw_frame() -> bytes:
+    return usb_response_to_frame(bytes.fromhex(_FX["write_param"]["80f0"]))
+
+
+def _feed_all(r: Reassembler, chunks: list[bytes], now: float = 0.0) -> bytes | None:
+    out = None
+    for c in chunks:
+        got = r.feed(c, now)
+        if got is not None:
+            out = got
+    return out
+
+
+class TestExpectedReply:
+    def test_read_block_channels(self):
+        for ch in range(11):
+            e = expected_reply(bytes(pk.build_read_channel(ch)))
+            assert e.kind == "read"
+            assert e.addr == (ch << 8) | 0xB0
+            assert e.dlen == (0x89 if ch == 0 else 242)
+
+    def test_cmd04_queries_at_00b0_are_reads(self):
+        for pkt in (pk.build_keepalive(), pk.build_noise_gate_get(),
+                    pk.build_write_param(0x00B0, 0x9909, csum=0x94),
+                    pk.build_write_param(0x00B0, 0x80F0, csum=0x94)):
+            e = expected_reply(bytes(pkt))
+            assert e == ExpectedReply("read", None, 0x00B0)
+
+    def test_everything_else_is_a_write(self):
+        for pkt in (
+            pk.build_session_open(), pk.build_write_master_volume(-10.0),
+            pk.build_channel_gain(1, -3.0), pk.build_mute(1, True), pk.build_bridge(True),
+            pk.build_eq_band(1, 3, 1.0, 1000.0, 1.0), pk.build_preset_save(1),
+        ):
+            assert expected_reply(bytes(pkt)).kind == "write"
+
+
+class TestChannelTrailer:
+    def test_all_fixture_channel_blocks(self):
+        for ch in range(1, 11):
+            assert channel_trailer_ok(_fx_frame(ch)), ch
+
+    def test_every_replay_table_channel_block(self):
+        path = Path(__file__).resolve().parents[1] / "docs" / "replay_table.json"
+        table = json.loads(path.read_text())
+        n = 0
+        for section in table.values():
+            for hexresp in section.values():
+                if not isinstance(hexresp, str):
+                    continue
+                frame = usb_response_to_frame(bytes.fromhex(hexresp))
+                if int.from_bytes(frame[2:4], "little") == 242 and 1 <= frame[5] <= 10:
+                    assert channel_trailer_ok(frame)
+                    n += 1
+        assert n >= 10
+
+    def test_corruption_is_detected(self):
+        f = bytearray(_fx_frame(3))
+        f[40] ^= 0x01
+        assert not channel_trailer_ok(bytes(f))
+
+    def test_non_channel_frames_pass_vacuously(self):
+        assert channel_trailer_ok(_fx_frame(0))
+        assert channel_trailer_ok(_fw_frame())
+
+
+class TestReassembler:
+    @pytest.mark.parametrize("mtu", [23, 185, 247])
+    @pytest.mark.parametrize("which", ["ch", "master", "fw"])
+    def test_chunking(self, mtu: int, which: str):
+        frame, req = {
+            "ch": (_fx_frame(4), pk.build_read_channel(4)),
+            "master": (_fx_frame(0), pk.build_read_channel(0)),
+            "fw": (_fw_frame(), pk.build_write_param(0x00B0, 0x80F0, csum=0x94)),
+        }[which]
+        r = Reassembler()
+        r.start(expected_reply(bytes(req)), 0.0, 8.0)
+        assert _feed_all(r, _chunks(frame, mtu - 3)) == frame
+        assert r.stale_frames == 0
+
+    def test_acks_anywhere_are_ignored(self):
+        frame = _fx_frame(2)
+        chunks = _chunks(frame, 20)
+        mixed = [b"\xee\xbb", chunks[0], b"\xee\xbb\x00", *chunks[1:5], b"\xbe\x70\x1d\x00\x01",
+                 *chunks[5:], b"\xee\xbb"]
+        r = Reassembler()
+        r.start(expected_reply(bytes(pk.build_read_channel(2))), 0.0, 8.0)
+        assert _feed_all(r, mixed) == frame
+        assert r.ack_frames == 4
+
+    def test_frame_for_another_channel_is_stale(self):
+        r = Reassembler()
+        r.start(expected_reply(bytes(pk.build_read_channel(2))), 0.0, 8.0)
+        assert _feed_all(r, _chunks(_fx_frame(5), 20)) is None
+        assert r.stale_frames == 1
+        # the right frame still completes afterwards
+        assert _feed_all(r, _chunks(_fx_frame(2), 20)) == _fx_frame(2)
+
+    def test_other_dlen_is_stale(self):
+        r = Reassembler()
+        r.start(expected_reply(bytes(pk.build_read_channel(1))), 0.0, 8.0)
+        assert _feed_all(r, _chunks(_fx_frame(0), 20)) is None  # master dlen for a CH1 read
+        assert r.stale_frames == 1
+
+    def test_write_echo_is_discarded_and_counted(self):
+        echo = bytes(pk.build_write_master_volume(-10.0))[:12]
+        r = Reassembler()
+        r.start(expected_reply(bytes(pk.build_read_channel(1))), 0.0, 8.0)
+        got = _feed_all(r, [echo, *_chunks(_fx_frame(1), 20)])
+        assert got == _fx_frame(1)
+        assert r.stale_frames == 1
+
+    def test_write_expectation_accepts_no_frame(self):
+        r = Reassembler()
+        r.start(expected_reply(bytes(pk.build_mute(1, True))), 0.0, 8.0)
+        assert _feed_all(r, [b"\xee\xbb", bytes(pk.build_mute(1, True))[:9]]) is None
+        assert r.stale_frames == 1
+
+    def test_junk_before_magic_resyncs(self):
+        r = Reassembler()
+        r.start(expected_reply(bytes(pk.build_read_channel(3))), 0.0, 8.0)
+        chunks = [b"\x01\x02\x03", *_chunks(_fx_frame(3), 20)]
+        assert _feed_all(r, chunks) == _fx_frame(3)
+        assert r.resyncs >= 1
+
+    def test_duplicated_chunk_fails_trailer(self):
+        chunks = _chunks(_fx_frame(3), 20)
+        dup = [*chunks[:4], chunks[3], *chunks[4:]]
+        r = Reassembler()
+        r.start(expected_reply(bytes(pk.build_read_channel(3))), 0.0, 8.0)
+        got = _feed_all(r, dup)
+        assert got is not None
+        assert not channel_trailer_ok(got)
+
+    def test_expired(self):
+        r = Reassembler()
+        assert not r.expired(100.0)  # nothing expected
+        r.start(expected_reply(bytes(pk.build_read_channel(3))), 10.0, 8.0)
+        r.feed(_chunks(_fx_frame(3), 20)[0], 11.0)
+        assert not r.expired(17.9)
+        assert r.expired(18.0)
+        assert r.partial_bytes == 20
+
+    def test_start_discards_previous_partial(self):
+        r = Reassembler()
+        r.start(expected_reply(bytes(pk.build_read_channel(3))), 0.0, 8.0)
+        r.feed(_chunks(_fx_frame(3), 20)[0], 0.0)
+        r.start(expected_reply(bytes(pk.build_read_channel(4))), 1.0, 8.0)
+        assert _feed_all(r, _chunks(_fx_frame(4), 20)) == _fx_frame(4)

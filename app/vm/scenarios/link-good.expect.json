@@ -1,0 +1,9 @@
+{
+  "source": "engine-link-log",
+  "session_opens": {"min": 1, "max": 1},
+  "read_blocks": {"channels": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "min_rounds": 1},
+  "no_writes": true,
+  "absent_addr": [
+    {"cmd": "0x04", "addr": "0xa515"}
+  ]
+}

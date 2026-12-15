@@ -55,7 +55,7 @@ def err(h, method, **params):
 
 def test_hello_lists_all_contract_methods(h):
     res = h.call("engine.hello")
-    assert res["api_version"] == 1
+    assert res["api_version"] == 2
     assert res["engine_version"]
     expected = {
         "engine.hello", "engine.shutdown", "device.connect", "device.disconnect",
@@ -71,6 +71,8 @@ def test_hello_lists_all_contract_methods(h):
         "noise_gate.set_enabled",
         # feature 004 (additive)
         "channel.set_gains",
+        # feature 007 (api 2)
+        "link.stats", "link.log", "requests.cancel", "settings.get", "settings.set", "ble.scan",
     }
     assert set(res["methods"]) == expected
     assert {"usb", "hid", "fake"} <= set(res["transports"])
@@ -86,7 +88,7 @@ def test_shutdown_sets_flag_and_closes(hc):
 
 def test_status_before_connect(h):
     assert h.call("device.status") == {
-        "state": "disconnected", "transport": None, "api_version": 1, "device_count": None}
+        "state": "disconnected", "transport": None, "api_version": 2, "device_count": None}
 
 
 def test_connect_events_and_result(h):
@@ -110,8 +112,8 @@ def test_connect_other_target_is_busy(hc):
     assert err(hc, "device.connect", transport="usb").code == rpc.BUSY
 
 
-def test_connect_ble_unsupported(h):
-    assert err(h, "device.connect", transport="ble").code == rpc.UNSUPPORTED_TRANSPORT
+def test_connect_unknown_transport_is_invalid(h):
+    assert err(h, "device.connect", transport="carrier-pigeon").code == rpc.INVALID_PARAMS
 
 
 def test_connect_unknown_transport_is_bad_param(h):

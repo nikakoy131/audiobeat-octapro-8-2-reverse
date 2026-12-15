@@ -37,6 +37,7 @@ export function mountMainStrip(ctx: Ctx): View {
   return {
     update(s: MixerState): void {
       latest = s;
+      for (const e of [fader, box.el]) e.classList.toggle("unloaded", s.connection !== "connected");
       knob.style.top = `${mainDbToY(s.master.volume_db) - fr.y - 4}px`;
       mute.innerHTML = s.master.muted ? speakerMuted() : speaker();
       box.set(fmtMaster(s.master.volume_db));

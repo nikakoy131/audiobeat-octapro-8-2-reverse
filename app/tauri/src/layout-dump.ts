@@ -8,6 +8,12 @@ export interface LayoutDump {
   dpr: number;
   elements: Record<string, Rect>;
   values: Record<string, string>;
+  /** Link indicator and the controls marked pending / failed (feature 007 VM checks). */
+  link?: { visible: boolean; text: string; level: string };
+  pending?: string[];
+  failed?: string[];
+  /** Controls dimmed because their values were not read since the last reconnect (FR-029). */
+  unloaded?: string[];
 }
 
 export interface DumpItem {
@@ -37,6 +43,8 @@ interface DomLike {
   getBoundingClientRect(): { x: number; y: number; width: number; height: number };
   textContent: string | null;
   value?: string;
+  classList?: { contains(c: string): boolean };
+  style?: { display?: string };
 }
 interface RootLike {
   querySelectorAll(sel: string): ArrayLike<DomLike>;
@@ -46,6 +54,10 @@ interface RootLike {
 export function collectDump(root: RootLike, extra: Record<string, Rect>, dpr: number): LayoutDump {
   const origin = root.getBoundingClientRect();
   const items: DumpItem[] = [];
+  const pending: string[] = [];
+  const failed: string[] = [];
+  const unloaded: string[] = [];
+  let link: LayoutDump["link"];
   const nodes = root.querySelectorAll("[data-layout]");
   for (let i = 0; i < nodes.length; i++) {
     const el = nodes[i];
@@ -55,6 +67,15 @@ export function collectDump(root: RootLike, extra: Record<string, Rect>, dpr: nu
     const item: DumpItem = { id, rect: { x: r.x - origin.x, y: r.y - origin.y, w: r.width, h: r.height } };
     if (el.hasAttribute("data-val")) item.value = typeof el.value === "string" ? el.value : (el.textContent ?? "");
     items.push(item);
+    if (el.classList?.contains("pending")) pending.push(id);
+    if (el.classList?.contains("failed")) failed.push(id);
+    if (el.classList?.contains("unloaded")) unloaded.push(id);
+    if (id === "link") link = { visible: el.style?.display !== "none", text: el.textContent ?? "", level: el.getAttribute("data-level") ?? "" };
   }
-  return buildDump(items, extra, { w: origin.width, h: origin.height }, dpr);
+  const dump = buildDump(items, extra, { w: origin.width, h: origin.height }, dpr);
+  dump.pending = pending;
+  dump.failed = failed;
+  dump.unloaded = unloaded;
+  if (link) dump.link = link;
+  return dump;
 }

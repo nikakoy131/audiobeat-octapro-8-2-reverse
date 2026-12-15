@@ -1,0 +1,9 @@
+{
+  "source": "engine-link-log",
+  "dump_regex": [
+    {"dump": "dump-scanned.json", "id": "conn_msg", "pattern": "^Found 3 devices$"},
+    {"dump": "dump-connected.json", "id": "conn_msg", "pattern": "^Connected to AB OctaPro BLE$"},
+    {"dump": "dump-copied.json", "id": "conn_msg", "pattern": "^Log copied \\([0-9]+ lines\\)$"},
+    {"dump": "dump-copied.json", "id": "conn_stats", "pattern": "^Drops 0  Reconnects 0  Avg -  Longest -$"}
+  ]
+}

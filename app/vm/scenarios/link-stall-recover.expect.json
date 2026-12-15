@@ -1,0 +1,9 @@
+{
+  "builder_packets": [
+    {"builder": "build_mute", "args": [3, true]}
+  ],
+  "count_cmd": [
+    {"cmd": "0x05", "addr": "0x03b7", "selector": "0x01", "max": 1}
+  ],
+  "session_opens": {"min": 1, "max": 1}
+}

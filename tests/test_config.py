@@ -112,3 +112,88 @@ class TestHidAndFakeKinds:
             save_config(Config(transport="fake"), p)
         p.write_text('{"transport": "fake"}')
         assert load_config(p).transport == "usb"
+
+
+# --- feature 007: Windows path, legacy read, app section ---------------------------------------
+
+
+class TestConfigPath:
+    def test_windows_uses_appdata(self, monkeypatch, tmp_path):
+        from octapro import config
+
+        monkeypatch.setattr(config.platform, "system", lambda: "Windows")
+        monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
+        assert config.config_path() == tmp_path / "Roaming" / "octapro" / "config.json"
+
+    def test_windows_without_appdata_falls_back_under_home(self, monkeypatch, tmp_path):
+        from octapro import config
+
+        monkeypatch.setattr(config.platform, "system", lambda: "Windows")
+        monkeypatch.delenv("APPDATA", raising=False)
+        monkeypatch.setattr(config.Path, "home", classmethod(lambda cls: tmp_path))
+        assert config.config_path() == tmp_path / "AppData" / "Roaming" / "octapro" / "config.json"
+
+    def test_windows_reads_the_legacy_path_once_if_only_it_exists(self, monkeypatch, tmp_path):
+        from octapro import config
+
+        monkeypatch.setattr(config.platform, "system", lambda: "Windows")
+        monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
+        monkeypatch.setattr(config.Path, "home", classmethod(lambda cls: tmp_path))
+        legacy = tmp_path / ".config" / "octapro" / "config.json"
+        legacy.parent.mkdir(parents=True)
+        legacy.write_text('{"transport": "ble", "ble": {"address": "00:00:5E:00:53:01"}}')
+        cfg = config.load_config()
+        assert cfg.transport == "ble" and cfg.ble.address == "00:00:5E:00:53:01"
+        # once the new file exists it wins
+        config.save_config(config.Config(transport="usb"))
+        assert config.load_config().transport == "usb"
+
+    def test_linux_and_macos_paths_unchanged(self, monkeypatch, tmp_path):
+        from octapro import config
+
+        monkeypatch.setattr(config.platform, "system", lambda: "Linux")
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+        assert config.config_path() == tmp_path / "octapro" / "config.json"
+        monkeypatch.setattr(config.platform, "system", lambda: "Darwin")
+        assert config.config_path().parts[-3:] == ("Application Support", "octapro", "config.json")
+
+
+class TestAppSection:
+    def test_defaults(self, tmp_path):
+        cfg = load_config(tmp_path / "missing.json")
+        assert cfg.app.transport == "usb"
+
+    def test_roundtrip(self, tmp_path):
+        p = tmp_path / "c.json"
+        cfg = Config()
+        cfg.app.transport = "ble"
+        save_config(cfg, p)
+        assert load_config(p).app.transport == "ble"
+
+    def test_invalid_app_transport_falls_back(self, tmp_path):
+        p = tmp_path / "c.json"
+        p.write_text('{"app": {"transport": "fax"}}')
+        assert load_config(p).app.transport == "usb"
+
+    def test_unknown_keys_are_preserved(self, tmp_path):
+        import json
+
+        p = tmp_path / "c.json"
+        p.write_text(json.dumps({
+            "transport": "usb", "future": {"a": 1}, "app": {"transport": "ble", "zoom": 2},
+        }))
+        cfg = load_config(p)
+        cfg.ble.address = "00:00:5E:00:53:02"
+        save_config(cfg, p)
+        raw = json.loads(p.read_text())
+        assert raw["future"] == {"a": 1}
+        assert raw["app"] == {"transport": "ble", "zoom": 2}
+        assert raw["ble"]["address"] == "00:00:5E:00:53:02"
+
+    def test_cli_transport_is_independent_of_the_app_transport(self, tmp_path):
+        p = tmp_path / "c.json"
+        cfg = Config(transport="ble")
+        cfg.app.transport = "usb"
+        save_config(cfg, p)
+        loaded = load_config(p)
+        assert loaded.transport == "ble" and loaded.app.transport == "usb"

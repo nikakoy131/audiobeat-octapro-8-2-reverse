@@ -1,0 +1,14 @@
+{
+  "source": "engine-link-log",
+  "session_opens": {"min": 4},
+  "reads_after_open": {"channels": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "skip_last": true},
+  "max_writes": [
+    {"cmd": "0x08", "selector": "0x03", "ch": 1, "max": 400, "last_db": -13.0}
+  ],
+  "absent_addr": [
+    {"cmd": "0x04", "addr": "0xa515"}
+  ],
+  "dump_regex": [
+    {"dump": "dump-counters.json", "id": "conn_stats", "pattern": "^Drops ([3-9]|[1-9][0-9]+)  Reconnects ([3-9]|[1-9][0-9]+)  Avg [0-5]\\.[0-9] s  Longest [0-9]\\.[0-9] s$"}
+  ]
+}

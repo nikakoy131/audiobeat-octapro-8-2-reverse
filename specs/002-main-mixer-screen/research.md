@@ -349,6 +349,9 @@ CI matrix, Linux-only tests, and a VM end-to-end run with screenshots before mer
   `device.connect` every 2 s while disconnected and not `user_disconnected`; after every successful
   connect: `events.subscribe {topics: ["knob","connection"]}`, `master.read`, `channel.read_all`,
   then a full redraw. Pending coalesced values are dropped on disconnect (no replay).
+  **Superseded by feature 007 (R5):** values pending at a link loss are kept as `waiting` for 60 s
+  and replayed once after the reconnect reads; only a user disconnect drops them. Retry delays are
+  per transport (USB 2 s, Bluetooth 1/2/4/8/15 s) and the read is progressive.
 - **Rationale**: spec clarifications 1–3 and FR-025.
 
 ### C8. Session-only states

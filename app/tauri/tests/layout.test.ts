@@ -62,3 +62,22 @@ describe("layout dump", () => {
     expect(d.dpr).toBe(2);
   });
 });
+
+describe("layout feature 007 additions", () => {
+  it("has the link indicator and the connection dialog elements", () => {
+    expect(element("link")).toEqual({ x: 210, y: 2, w: 700, h: 22 });
+    expect(element("opt_menu").h).toBe(154);
+    expect(element("opt_item_7").y).toBe(element("opt_item_6").y + 22);
+    expect(element("dlg_connection")).toEqual({ x: 400, y: 200, w: 400, h: 324 });
+    for (const id of ["conn_usb", "conn_ble", "conn_scan", "conn_connect", "conn_disconnect", "conn_forget", "conn_copy_log", "conn_stats", "conn_msg", "dlg_connection_close"]) {
+      expect(elementIds()).toContain(id);
+    }
+    for (let i = 1; i <= 6; i++) expect(elementIds()).toContain(`conn_row_${i}`);
+  });
+  it("defines the link colours", () => {
+    const c = layout().colors as unknown as Record<string, string>;
+    for (const k of ["link_good", "link_slow", "link_very_slow", "link_alert_bg", "link_alert_text", "pending_outline", "failed_outline"]) {
+      expect(c[k]).toMatch(/^#[0-9a-f]{6}$/);
+    }
+  });
+});

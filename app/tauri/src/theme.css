@@ -149,3 +149,23 @@ input.box { font-size: 10px; }
 .dlg-text.big { font-size: 15px; display: flex; align-items: center; justify-content: center; }
 /* a focused value box is solid blue with the selected text lighter (the original's look) */
 .box:focus, .box.cell:focus, .box.gain:focus, .box.delay:focus, .box.sel:focus { background: #00a3f7; border-color: #00a3f7; }
+
+/* feature 007: link indicator, pending and failed controls, Connection dialog */
+:root { --link-good: #c8d0d8; --link-slow: #ffd23f; --link-very-slow: #ff9a3c; --link-alert-bg: #b3261e;
+  --link-alert-text: #ffffff; --pending-outline: #ffd23f; --failed-outline: #ff9a3c; }
+.link { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 22px; white-space: nowrap;
+  cursor: pointer; overflow: hidden; border-radius: 11px; padding: 0 8px;
+  width: fit-content !important; max-width: 700px; box-sizing: border-box; } /* the alert pill hugs its text */
+.link .link-bars { display: inline-flex; flex: none; }
+.link-good { color: var(--link-good); }
+.link-slow { color: var(--link-slow); }
+.link-very-slow { color: var(--link-very-slow); font-weight: 700; }
+.link-alert { color: var(--link-alert-text); background: var(--link-alert-bg); }
+.pending { color: rgb(228 234 240 / 0.7); outline: 1px dotted var(--pending-outline); outline-offset: 0; }
+.pending svg { opacity: 0.7; }
+.failed { outline: 1px solid var(--failed-outline); outline-offset: 0; }
+.unloaded { opacity: 0.5; }
+.conn-row { position: absolute; color: var(--dlg-text); font-size: 12px; line-height: 22px; padding: 0 8px; cursor: pointer;
+  white-space: nowrap; overflow: hidden; background: #00111f; }
+.conn-row.sel { background: var(--menu-hover); color: #fff; }
+.conn-row.empty { cursor: default; }

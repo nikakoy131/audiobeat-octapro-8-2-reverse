@@ -1,6 +1,6 @@
 // Option menu (contracts/dialogs-ui.md): Language (sub-menu, English only), Factory Reset (shown but
 // permanently disabled: the app never sends it), Sensitivity, Noise gate threshold, Firmware and
-// Software Version. Escape or a click outside closes it; disabled entries keep it open.
+// Software Version, Connection... (feature 007). Escape or a click outside closes it; disabled entries keep it open.
 import { element } from "../../layout";
 import type { DialogKind, MixerState } from "../../types";
 import type { Ctx } from "../ctx";
@@ -15,8 +15,9 @@ const ITEMS: MenuItem[] = [
   { label: "Noise gate threshold" },
   { label: "Firmware Version" },
   { label: "Software Version" },
+  { label: "Connection..." },
 ];
-const TARGET: Record<number, DialogKind> = { 2: "sensitivity", 3: "noise_gate", 4: "fw_version", 5: "sw_version" };
+const TARGET: Record<number, DialogKind> = { 2: "sensitivity", 3: "noise_gate", 4: "fw_version", 5: "sw_version", 6: "connection" };
 
 export function buildOptionMenu(ctx: Ctx): DialogView {
   const root = el("div", { cls: "option-menu" });

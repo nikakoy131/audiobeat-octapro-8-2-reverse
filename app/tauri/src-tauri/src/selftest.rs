@@ -4,7 +4,7 @@
 
 use std::time::{Duration, Instant};
 
-use engine_client::{ClientConfig, EngineClient, API_VERSION};
+use engine_client::{BleInfo, ClientConfig, EngineClient, API_VERSION};
 use serde_json::{json, Value};
 
 use crate::engine_path::resolve_for_app;
@@ -23,6 +23,33 @@ pub struct Report {
     pub hello_ms: Option<u128>,
     pub api_version: Option<u64>,
     pub engine_version: Option<String>,
+    pub ble_available: Option<bool>,
+    pub ble_backend: Option<String>,
+}
+
+/// Dev engines without the `ble` extra can set this to skip the Bluetooth requirement.
+pub const ALLOW_NO_BLE_ENV: &str = "OCTAPRO_SELFTEST_ALLOW_NO_BLE";
+
+/// The hello checks of the self-test: api version, engine version, Bluetooth backend importable.
+pub fn check_hello(
+    api_version: u64,
+    engine_version: &str,
+    ble: Option<&BleInfo>,
+    allow_no_ble: bool,
+) -> Result<(), String> {
+    if api_version != API_VERSION {
+        return Err(format!("api_version {api_version} != {API_VERSION}"));
+    }
+    if engine_version.trim().is_empty() {
+        return Err("empty engine_version".to_string());
+    }
+    if !allow_no_ble && !ble.is_some_and(|b| b.available) {
+        let why = ble
+            .and_then(|b| b.error.clone())
+            .unwrap_or_else(|| "hello.ble missing".into());
+        return Err(format!("Bluetooth backend not available: {why}"));
+    }
+    Ok(())
 }
 
 pub fn report_json(r: &Report) -> Value {
@@ -36,6 +63,8 @@ pub fn report_json(r: &Report) -> Value {
         "hello_ms": r.hello_ms,
         "api_version": r.api_version,
         "engine_version": r.engine_version,
+        "ble_available": r.ble_available,
+        "ble_backend": r.ble_backend,
     })
 }
 
@@ -56,16 +85,16 @@ fn exec(r: &mut Report) -> Result<(), String> {
     let hello = client.hello();
     r.api_version = Some(hello.api_version);
     r.engine_version = Some(hello.engine_version.clone());
+    r.ble_available = hello.ble.as_ref().map(|b| b.available);
+    r.ble_backend = hello.ble.as_ref().and_then(|b| b.backend.clone());
+    let allow_no_ble = std::env::var_os(ALLOW_NO_BLE_ENV).is_some_and(|v| v == "1");
     let result = (|| {
-        if hello.api_version != API_VERSION {
-            return Err(format!(
-                "api_version {} != {API_VERSION}",
-                hello.api_version
-            ));
-        }
-        if hello.engine_version.trim().is_empty() {
-            return Err("empty engine_version".to_string());
-        }
+        check_hello(
+            hello.api_version,
+            &hello.engine_version,
+            hello.ble.as_ref(),
+            allow_no_ble,
+        )?;
         let c = client
             .connect("fake")
             .map_err(|e| format!("device.connect: {e}"))?;
@@ -100,7 +129,7 @@ pub fn run() -> i32 {
 mod tests {
     use super::*;
 
-    const KEYS: [&str; 9] = [
+    const KEYS: [&str; 11] = [
         "ok",
         "error",
         "engine_source",
@@ -110,6 +139,8 @@ mod tests {
         "hello_ms",
         "api_version",
         "engine_version",
+        "ble_available",
+        "ble_backend",
     ];
 
     #[test]
@@ -141,14 +172,38 @@ mod tests {
             extracted: Some(true),
             extract_ms: Some(12),
             hello_ms: Some(150),
-            api_version: Some(1),
+            api_version: Some(2),
             engine_version: Some("0.1.1".into()),
             error: None,
+            ble_available: Some(true),
+            ble_backend: Some("bluezdbus".into()),
         };
         let v = report_json(&r);
+        assert_eq!(v["ble_available"], true);
+        assert_eq!(v["ble_backend"], "bluezdbus");
         assert_eq!(v["engine_source"], "embedded");
         assert_eq!(v["extracted"], true);
-        assert_eq!(v["api_version"], 1);
+        assert_eq!(v["api_version"], 2);
         assert!(v["error"].is_null());
+    }
+
+    fn ble(ok: bool) -> BleInfo {
+        BleInfo {
+            available: ok,
+            backend: ok.then(|| "bluezdbus".to_string()),
+            error: (!ok).then(|| "No module named bleak".to_string()),
+        }
+    }
+
+    #[test]
+    fn hello_checks_api_version_and_bluetooth() {
+        assert!(check_hello(2, "0.2.0", Some(&ble(true)), false).is_ok());
+        assert!(check_hello(1, "0.2.0", Some(&ble(true)), false).is_err());
+        assert!(check_hello(2, " ", Some(&ble(true)), false).is_err());
+        let e = check_hello(2, "0.2.0", Some(&ble(false)), false).unwrap_err();
+        assert!(e.contains("No module named bleak"), "{e}");
+        assert!(check_hello(2, "0.2.0", None, false).is_err());
+        // local dev engines without the extra
+        assert!(check_hello(2, "0.2.0", Some(&ble(false)), true).is_ok());
     }
 }

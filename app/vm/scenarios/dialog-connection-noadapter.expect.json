@@ -1,0 +1,9 @@
+{
+  "dump_regex": [
+    {"dump": "dump-noadapter.json", "id": "conn_msg",
+     "pattern": "^(Bluetooth is off or no adapter was found\\.|Bluetooth support is not available in this build\\.)$"}
+  ],
+  "builder_packets": [
+    {"builder": "build_mute", "args": [2, true]}
+  ]
+}

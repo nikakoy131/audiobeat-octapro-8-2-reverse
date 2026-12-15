@@ -55,7 +55,27 @@ export type DialogState =
   | { kind: "sw_version" }
   | { kind: "bridge"; pending: boolean }
   | { kind: "save" | "load"; message: string | null; busy: boolean }
-  | { kind: "eq_reset" };
+  | { kind: "eq_reset" }
+  | ConnectionDialog;
+
+export interface ScanDevice {
+  address: string;
+  name: string;
+  rssi: number | null;
+  is_octapro: boolean;
+}
+
+/** Connection dialog state (feature 007): transport choice, scan results, selected row, messages. */
+export interface ConnectionDialog {
+  kind: "connection";
+  transport: "usb" | "ble";
+  devices: ScanDevice[];
+  selected: number | null;
+  scanning: boolean;
+  busy: boolean;
+  message: string | null;
+  remembered: string | null; // saved BLE address (shown only as "last used")
+}
 export type DialogKind = DialogState["kind"];
 
 export interface SessionState {
@@ -63,6 +83,60 @@ export interface SessionState {
   sensitivity: SensitivityName;
   gate_on: boolean;
 }
+
+/** One RTT class of `link.stats` (op / block); null before the first sample. */
+export interface RttClass {
+  last_ms: number | null; ewma_ms: number | null; p95_ms: number | null; max_ms: number | null; samples: number;
+}
+
+/** `link.stats` / `event.link` (contracts/engine-api.md). */
+/** Outage counters of the engine (FR-029); `last` describes the latest disconnect. */
+export interface ConnStats {
+  disconnects: number;
+  reconnects: number;
+  avg_reconnect_s: number | null;
+  longest_outage_s: number | null;
+  uptime_s: number | null;
+  last: { cause: string; uptime_s: number; rtt_ms: number | null; reconnect_s: number | null } | null;
+}
+
+export interface LinkStats {
+  transport: string | null;
+  level: "good" | "slow" | "very_slow" | "stalled";
+  level_class: "op" | "block" | null;
+  rtt_ms: number | null;
+  op: RttClass | null;
+  block: RttClass | null;
+  in_flight_ms: number | null;
+  queue_depth: number;
+  timeout_ms: number | null;
+  heartbeat_interval_ms: number | null;
+  timeouts_total: number;
+  stale_frames: number;
+  reconnects: number;
+  mtu: number | null;
+  mtu_low: boolean;
+  simulated: boolean;
+  conn?: ConnStats;
+}
+
+/** What `linkView` needs to know about the connection. */
+export interface LinkConn {
+  state: "disconnected" | "connecting" | "connected";
+  transport: string | null;
+  reconnecting: number | null; // attempt number while retrying
+  stats_at: number | null; // epoch ms of the last event.link (or of the connect)
+}
+
+export interface LinkView {
+  visible: boolean;
+  text: string;
+  level: "good" | "slow" | "very_slow" | "stalled";
+  bars: 0 | 1 | 2 | 3;
+  cls: "link-good" | "link-slow" | "link-very-slow" | "link-alert";
+}
+
+export type WriteStateName = "pending" | "waiting" | "failed";
 
 export type Connection = "disconnected" | "connecting" | "connected";
 export type LowSource = "high_level" | "low_level" | "optical" | "usb_audio";
@@ -98,6 +172,14 @@ export interface MixerState {
   session: SessionState; // not read back from the amp; defaults restored on every connect
   engine_version: string;
   app_version: string;
+  // feature 007: link quality, pending writes, progressive read
+  transport: string | null; // transport of the current / last connect attempt
+  reconnecting: number | null; // attempt number while retrying, else null
+  link: LinkStats | null;
+  link_at: number | null; // epoch ms of the last event.link (or of the connect)
+  pending: Record<string, WriteStateName>; // coalescing key -> state (applied keys are removed)
+  pending_count: number;
+  loaded: boolean[]; // per channel (index 0 = CH1): its block has been read since the connect
 }
 
 /**

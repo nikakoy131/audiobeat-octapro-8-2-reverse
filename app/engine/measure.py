@@ -46,7 +46,7 @@ def _hello(cmd: list[str]) -> tuple[subprocess.Popen[str], float]:
     proc.stdin.flush()
     line = proc.stdout.readline()
     ms = (time.monotonic() - t0) * 1000
-    if json.loads(line).get("result", {}).get("api_version") != 1:
+    if json.loads(line).get("result", {}).get("api_version") != 2:
         proc.kill()
         raise RuntimeError(f"unexpected hello reply: {line!r}")
     return proc, ms

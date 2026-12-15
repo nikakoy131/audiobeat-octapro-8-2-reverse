@@ -92,3 +92,25 @@ class TestFakeKind:
         )
         set_override("fake", None)
         assert isinstance(open_transport(), FakeTransport)
+
+
+class TestBleSimKind:
+    def teardown_method(self):
+        set_override(None, None)
+
+    def test_override_ble_sim_returns_sim_transport(self, tmp_path, monkeypatch):
+        from octapro.transport.linksim import BleSimTransport
+
+        monkeypatch.setattr(
+            "octapro.config.config_path", lambda: tmp_path / "no-such-config.json"
+        )
+        set_override("ble-sim", None)
+        assert isinstance(open_transport(), BleSimTransport)
+
+    def test_ble_sim_is_never_saved(self, tmp_path):
+        import pytest
+
+        from octapro.config import Config, save_config
+
+        with pytest.raises(ValueError):
+            save_config(Config(transport="ble-sim"), tmp_path / "c.json")

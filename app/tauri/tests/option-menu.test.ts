@@ -12,11 +12,11 @@ export const openMenu = () => {
 };
 
 describe("option menu", () => {
-  it("opens from the Option button with six entries in the original's order and lights the button", () => {
+  it("opens from the Option button with seven entries in the original's order and lights the button", () => {
     const m = openMenu();
     expect(m.store.state.dialog).toEqual({ kind: "option_menu", sub: null });
-    const labels = [1, 2, 3, 4, 5, 6].map((n) => q(m, `opt_item_${n}`).textContent);
-    expect(labels).toEqual(["Language", "Factory Reset", "Sensitivity", "Noise gate threshold", "Firmware Version", "Software Version"]);
+    const labels = [1, 2, 3, 4, 5, 6, 7].map((n) => q(m, `opt_item_${n}`).textContent);
+    expect(labels).toEqual(["Language", "Factory Reset", "Sensitivity", "Noise gate threshold", "Firmware Version", "Software Version", "Connection..."]);
     expect(q(m, "option").classList.contains("lit")).toBe(true);
   });
   it("the Option button, an outside click and Escape close it without a call", () => {
@@ -66,5 +66,19 @@ describe("option menu", () => {
       expect(m.store.state.dialog?.kind).toBe(kinds[i]);
       expect(q(m, `dlg_${kinds[i]}`)).toBeTruthy();
     });
+  });
+});
+
+describe("option menu item 7 (feature 007)", () => {
+  it("Connection... opens the Connection dialog", () => {
+    const m = openMenu();
+    q(m, "opt_item_7").click();
+    expect(m.store.state.dialog?.kind).toBe("connection");
+    expect(m.root.querySelector('[data-layout="dlg_connection"]')).not.toBeNull();
+  });
+  it("the menu panel is 154 px high at its layout rectangle", () => {
+    const m = openMenu();
+    expect(q(m, "opt_menu").style.height).toBe("154px");
+    expect(q(m, "opt_item_7").style.top).toBe("185px");
   });
 });
