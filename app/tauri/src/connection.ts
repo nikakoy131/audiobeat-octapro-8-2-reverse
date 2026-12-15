@@ -30,8 +30,10 @@ export interface ConnectTarget {
   address?: string;
 }
 
-const errMsg = (e: unknown): string =>
-  e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : String(e);
+const errMsg = (e: unknown): string => {
+  if (e && typeof e === "object" && (e as { code?: unknown }).code === -32001) return "Connection lost, reconnecting";
+  return e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : String(e);
+};
 
 export class Connection {
   private timer: ReturnType<typeof setTimeout> | null = null;

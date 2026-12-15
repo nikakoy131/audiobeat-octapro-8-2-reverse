@@ -203,6 +203,20 @@ describe("connection manager (research C7, feature 007)", () => {
     vi.useRealTimers();
   });
   describe("reconnect resilience (FR-029)", () => {
+    it("a drop during the re-read shows a sentence, not the engine's NOT_CONNECTED", async () => {
+      const { conn, store, call } = setup({ transport: "ble", latency: 1000 });
+      const orig = call.getMockImplementation()!;
+      call.mockImplementation(async (m, p, t) => {
+        if (m === "channel.read") { await new Promise((r) => setTimeout(r, 500)); throw { code: -32001, message: "NOT_CONNECTED" }; }
+        return orig(m, p, t);
+      });
+      const p = conn.attempt();
+      await vi.advanceTimersByTimeAsync(1600);
+      await p;
+      expect(store.state.status_text).toBe("Connection lost, reconnecting");
+      store.dispatch({ type: "user_disconnect" });
+      vi.useRealTimers();
+    });
     const lost = (conn: Connection) =>
       conn.onEvent({ kind: "connection", state: "disconnected", transport: "ble", reason: "lost" });
     const connects = (calls: string[]) => calls.filter((c) => c === "device.connect").length;
