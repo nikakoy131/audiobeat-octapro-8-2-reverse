@@ -36,3 +36,15 @@ class UnsupportedTransport(OctaProError):
 
 class LinkLost(OctaProError):
     """The link is gone (BLE disconnect callback, simulated disconnect); not a timeout."""
+
+
+class BleUnavailable(OctaProError):
+    """bleak or its OS backend is missing or failed to import."""
+
+
+class AdapterOff(OctaProError):
+    """No Bluetooth adapter, or it is switched off."""
+
+
+class PermissionDenied(OctaProError):
+    """The OS denied Bluetooth access."""

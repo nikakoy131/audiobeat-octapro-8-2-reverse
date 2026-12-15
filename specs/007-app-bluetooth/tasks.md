@@ -49,7 +49,7 @@ the app gate green). Phases 2-3 depend on Phase 1; Phase 4 can run after T008; P
       first in `tests/test_linksim.py`: same seed = same timings, virtual time advances without
       sleeping, every fault observable, ble-sim responses equal fake responses after
       normalisation, write-guard tests (`tests/test_write_guard.py`) also pass over ble-sim.
-- [ ] T004 (ble transport) `src/octapro/transport/ble.py` (FR-006, research R12): uses
+- [x] T004 (ble transport) `src/octapro/transport/ble.py` (FR-006, research R12): uses
       `Reassembler`; writes complete when `write_gatt_char(..., response=True)` returns and return
       the synthetic ACK (fixes the CLI write path that today waits 5 s for a reply that never
       comes); reads wait for the frame; `timeout_provider` hook (CLI default 8 s); 80 ms minimum

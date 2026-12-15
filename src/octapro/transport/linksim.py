@@ -426,7 +426,8 @@ class BleSimTransport:
                 )
             if channel_trailer_ok(got):
                 return normalize_response(got)
-            self.retries += 1
+            if attempt == 0:
+                self.retries += 1
             if attempt == 1:
                 raise ParseError("channel block trailer mismatch after retry")
         raise AssertionError("unreachable")  # pragma: no cover
