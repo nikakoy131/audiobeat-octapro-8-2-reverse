@@ -57,7 +57,7 @@ ReplyFn = Callable[[Any, rpc.RpcError | None], None]
 TOPICS = ("knob", "connection", "progress", "link")
 LOCAL_METHODS = frozenset({
     "engine.hello", "engine.shutdown", "device.status", "link.stats", "link.log",
-    "requests.cancel", "events.subscribe", "settings.get", "settings.set",
+    "requests.cancel", "events.subscribe", "settings.get", "settings.set", "device.list",
 })
 NOISE_GATE_RANGE_DB = (-100.0, 0.0)  # engine window (research.md C8), not a device limit
 _TYPE_CODES = {"lr": 0, "bessel": 1, "butterworth": 2}
@@ -107,6 +107,13 @@ def sort_scan(devices: list[Params]) -> list[Params]:
                                           -(d["rssi"] if d["rssi"] is not None else -1000)))
 
 
+def _with_reason(exc: AdapterOff | PermissionDenied) -> Params:
+    data: Params = {"detail": str(exc)}
+    if exc.reason:
+        data["reason"] = exc.reason
+    return data
+
+
 def map_exception(exc: Exception) -> rpc.RpcError:
     """Translate a core exception to the engine's error codes."""
     if isinstance(exc, rpc.RpcError):
@@ -114,9 +121,9 @@ def map_exception(exc: Exception) -> rpc.RpcError:
     if isinstance(exc, BleUnavailable):
         return rpc.RpcError(rpc.BLE_UNAVAILABLE, data={"detail": str(exc)})
     if isinstance(exc, AdapterOff):
-        return rpc.RpcError(rpc.ADAPTER_OFF, data={"detail": str(exc)})
+        return rpc.RpcError(rpc.ADAPTER_OFF, data=_with_reason(exc))
     if isinstance(exc, PermissionDenied):
-        return rpc.RpcError(rpc.PERMISSION_DENIED, data={"detail": str(exc)})
+        return rpc.RpcError(rpc.PERMISSION_DENIED, data=_with_reason(exc))
     if isinstance(exc, LinkLost):
         return rpc.RpcError(rpc.NOT_CONNECTED, data={"detail": str(exc)})
     if isinstance(exc, UsbLibraryMissing):
@@ -240,6 +247,7 @@ class EngineCore:
             "engine.shutdown": self.shutdown,
             "device.connect": self.connect,
             "device.disconnect": self.disconnect,
+            "device.list": self.device_list,
             "device.status": self.status,
             "link.stats": self.link_stats,
             "link.log": self.link_log_method,
@@ -464,6 +472,28 @@ class EngineCore:
         return {}
 
     # --- device.* -----------------------------------------------------------------------
+
+    def device_list(self, params: Params) -> Params:
+        """Count the amplifiers a transport kind can see, without opening or claiming one."""
+        kind = p_enum(params, "transport", ("usb", "hid", "fake"))
+        if kind == "fake":
+            return {"count": 1}
+        if kind == "hid":
+            from octapro.transport import oshid
+
+            return {"count": len(oshid.default_backend().enumerate())}
+        from octapro.protocol.constants import PID, VID
+
+        try:
+            import usb.core as _core
+        except ImportError as exc:
+            raise UsbLibraryMissing(f"pyusb is not available: {exc}") from exc
+        try:
+            found = list(_core.find(find_all=True, idVendor=VID, idProduct=PID,
+                                    backend=usbbackend.get_backend()))
+        except _core.NoBackendError as exc:
+            raise UsbLibraryMissing(f"no libusb library could be loaded: {exc}") from exc
+        return {"count": len(found)}
 
     def _connected_result(self) -> Params:
         t = self._transport

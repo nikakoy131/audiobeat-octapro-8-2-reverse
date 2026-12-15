@@ -26,7 +26,7 @@ Phase 4 needs 1-3; Phase 5 needs 4; Phase 6 last. Every task leaves all gates gr
       `org.bluez.Error.NotPermitted`) get their reasons. Files: `src/octapro/errors.py`
       (`AdapterOff`/`PermissionDenied` optional `reason`), `src/octapro/transport/ble.py`
       (`map_bleak_error`, reads `exc.reason.name` when present, no bleak import needed).
-- [ ] T002 (engine) `data.reason` and `device.list` (FR-010, FR-022). Tests first in new
+- [x] T002 (engine) `data.reason` and `device.list` (FR-010, FR-022). Tests first in new
       `tests/test_engine_connection_ux.py`: `map_exception(AdapterOff(..., reason="no_adapter"))`
       has `data.reason`; `device.list {transport: "fake"}` = `{count: 1}`; `hid` with an injected
       backend listing 0 and 2 nodes; `usb` with a monkeypatched `usb.core.find` (0 and 1 device,
