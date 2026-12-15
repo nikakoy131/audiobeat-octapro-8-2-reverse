@@ -6,7 +6,7 @@ members = ["crates/engine-client", "tauri/src-tauri"]
 edition = "2021"
 license = "MIT"
 publish = false
-version = "0.2.1"
+version = "0.2.2"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
