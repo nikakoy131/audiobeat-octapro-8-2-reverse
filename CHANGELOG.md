@@ -4,6 +4,15 @@ All notable changes to `octaproctl` and the reverse-engineering research for the
 
 ## [Unreleased]
 
+### Fixed - desktop app 0.2.1 (spec 008)
+- macOS: the bundle is ad-hoc signed inside out (nested engine Mach-O first, then the app) before
+  the dmg is built, and CI verifies the mounted dmg like a download; the first-run steps are
+  documented ("Open Anyway" / `xattr -dr com.apple.quarantine`).
+- The engine loads libusb from the `libusb-package` wheel (bundled on macOS and Windows); a missing
+  libusb is the new engine error `USB_LIBRARY_MISSING` (-32014) and `engine.hello.usb`.
+- The status box shows `No amp found` / `No USB library` instead of the raw error code; the full
+  detail is in the link log.
+
 ### Added - desktop app (`app/`, specs 001-003)
 - Tauri + web desktop app over a packaged Python sidecar engine (`octapro-engine`, JSON-RPC 2.0
   over stdio, `api_version` 1) with a stateful emulator and a QEMU VM test harness (001, #11).

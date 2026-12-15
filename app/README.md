@@ -187,8 +187,26 @@ artifacts but never publishes. `<version>` is the one in `tauri.conf.json`; the 
 a tag whose version differs. Bump the version in all declarations at once
 (`tests/test_app_version.py` checks they agree).
 
-The binaries are unsigned (no Apple notarisation, no Windows code signing) and the app is alpha:
-tested against the emulated amp only.
+The Windows and Linux binaries are unsigned, the macOS app is ad-hoc signed (no Apple Developer
+ID, no notarisation), and the app is alpha: tested against the emulated amp only.
+
+**macOS first start (feature 008).** `app/ci/sign_macos.py` signs every nested Mach-O of the frozen
+engine, then the bundle (identity `-`, no certificate), and builds the dmg; CI then mounts the dmg,
+copies the app out, marks it quarantined like a browser download, runs `codesign --verify --deep
+--strict` and the engine self-test. An ad-hoc app is still not notarised, so Gatekeeper blocks the
+first start of a download. Either drag OctaPro to Applications, try to open it once, then System
+Settings > Privacy & Security > "Open Anyway"; or run
+`xattr -dr com.apple.quarantine /Applications/OctaPro.app` before the first start. (Right-click >
+Open no longer works on current macOS.) The "is damaged and can't be opened" message of
+`app-v0.2.0-alpha.1` came from a bundle without a sealed signature (specs/008-macos-signing/
+research.md); whether 0.2.1 is clean on a real Mac is only proven by running it there.
+
+**USB libusb (feature 008).** The engine uses the `libusb-package` wheel (libusb for Linux, macOS
+arm64/x86_64 and Windows; the library is LGPL-2.1, loaded dynamically). The macOS dmg and the
+Windows exe bundle it, so no Homebrew libusb is needed. The Linux deb/rpm/AppImage keep using the
+system libusb-1.0 (`libusb-1.0-0`). A missing libusb is reported as `USB library missing`, not as
+"no amp". On Windows libusb additionally needs a WinUSB driver bound to the amp (for example via
+Zadig); a Windows HID transport is a separate future feature, so Windows cannot reach the amp yet.
 
 **Windows portable exe.** One file. The frozen engine is embedded in it and unpacked on first
 start to `%LOCALAPPDATA%\OctaPro\engine\<version>-<hash>\` (override with
