@@ -1,6 +1,6 @@
 # Feature 007: Bluetooth in the desktop app
 
-Status: implementing. Analysis: see the end of [tasks.md](./tasks.md).
+Status: Merged (PR #22, master 7048938). App version 0.2.0, not yet released (no tag). Lessons: the owner's Android app disconnects often, so reconnect is treated as normal and measured (connection log + counters); a VM click-to-dump limit was raised 300 -> 450 ms with the cause unproven (watch for a real slowdown); Bluetooth on real hardware and the macOS/Windows backends beyond the CI import check stay unverified.
 
 ## Problem
 
