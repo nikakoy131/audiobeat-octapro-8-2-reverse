@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { BLE_BACKOFF_S, Connection } from "../src/connection";
+import { BLE_BACKOFF_S, Connection, statusText } from "../src/connection";
 import { Store } from "../src/store";
 import { makeChannel } from "./helpers";
 
@@ -341,6 +341,34 @@ describe("connection manager (research C7, feature 007)", () => {
     expect(store.state.status_text).toContain("mismatch");
     await conn.attempt();
     expect(calls).toEqual([]);
+    vi.useRealTimers();
+  });
+});
+
+describe("status text of engine errors (feature 008)", () => {
+  it("maps the engine codes to short sentences", () => {
+    expect(statusText({ code: -32001, message: "NOT_CONNECTED" })).toBe("Link lost");
+    expect(statusText({ code: -32002, message: "DEVICE_NOT_FOUND" })).toBe("No amp found");
+    expect(statusText({ code: -32003, message: "TIMEOUT" })).toBe("No reply");
+    expect(statusText({ code: -32014, message: "USB_LIBRARY_MISSING" })).toBe("No USB library");
+    expect(statusText("NOT_CONNECTED")).toBe("Link lost");
+    expect(statusText("DEVICE_NOT_FOUND")).toBe("No amp found");
+  });
+  it("never shows a raw UPPER_CASE code", () => {
+    expect(statusText({ code: -32099, message: "SOMETHING_ODD" })).toBe("Connection error");
+    expect(statusText("SOMETHING_ODD")).toBe("Connection error");
+  });
+  it("truncates other text to fit the 96 px box, with an ellipsis", () => {
+    const s = statusText(new Error("Something failed in a very long way indeed"));
+    expect(s.length).toBeLessThanOrEqual(16);
+    expect(s.endsWith("\u2026")).toBe(true);
+    expect(statusText({ code: -1, message: "short" })).toBe("short");
+  });
+  it("the connect loop shows the friendly text when no amp is found", async () => {
+    const { conn, store } = setup({ failConnect: () => true });
+    await conn.attempt();
+    expect(store.state.status_text).toBe("No amp found");
+    store.dispatch({ type: "user_disconnect" });
     vi.useRealTimers();
   });
 });

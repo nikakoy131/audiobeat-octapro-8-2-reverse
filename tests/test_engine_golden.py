@@ -25,6 +25,7 @@ def normalise(line: str) -> str:
         res["engine_version"] = "<ver>"
         res["platform"] = "<platform>"  # linux / darwin / win32 depending on the runner
         res["ble"] = "<ble>"  # depends on whether bleak is installed on the runner
+        res.pop("usb", None)  # additive (feature 008); depends on the libusb the runner has
     return json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
 
 

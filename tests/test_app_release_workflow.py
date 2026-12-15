@@ -94,9 +94,9 @@ def test_upload_name_and_release_notes_limits():
         assert word in body, word
 
 
-def test_no_signing_secrets_and_cli_release_untouched():
+def test_no_developer_certificates_and_cli_release_untouched():
     t = text().lower()
-    for word in ("secrets.", "codesign", "signtool", "notariz"):
+    for word in ("secrets.", "signtool", "apple_certificate", "security import", "notarytool"):
         assert word not in t, word
     assert "app-v" not in (ROOT / ".github" / "workflows" / "release.yml").read_text()
 
@@ -105,3 +105,45 @@ def test_freeze_step_installs_the_ble_extra_before_pyinstaller():
     t = (ROOT / ".github" / "workflows" / "app-release.yml").read_text(encoding="utf-8")
     assert "uv sync --group freeze --extra ble" in t
     assert t.index("uv sync --group freeze --extra ble") < t.index("uv run pyinstaller")
+
+
+def test_macos_app_is_signed_ad_hoc_before_the_dmg_and_verified_like_a_download():
+    b = build_section()
+    i_app = b.index("npm run tauri build -- --bundles app")
+    i_sign = b.index("app/ci/sign_macos.py")
+    i_check = b.index("Check the dmg like a download")
+    i_collect = b.index("collect_release.py")
+    assert i_app < i_sign < i_check < i_collect
+    for step in ("Desktop app (macOS app bundle", "Sign the macOS app ad hoc",
+                 "Check the dmg like a download"):
+        start = b.index(step)
+        assert "runner.os == 'macOS'" in b[start: start + 200], step
+    chk = b[i_check:i_collect]
+    for word in ("hdiutil attach", "com.apple.quarantine", "codesign --verify --deep --strict",
+                 "codesign -dvv", "Signature=adhoc", "Sealed Resources", "--engine-selftest",
+                 "spctl --assess --type execute -vv"):
+        assert word in chk, word
+    assert re.search(r"spctl --assess[^\n]*\|\| true", chk)  # informational, never fails
+
+
+def test_linux_bundle_step_does_not_run_on_macos():
+    b = build_section()
+    i = b.index("name: Desktop app (Tauri bundles)")
+    assert "runner.os == 'Linux'" in b[i: i + 120]
+
+
+def test_release_notes_have_the_current_macos_first_run_steps():
+    body = text()[text().index("body: |"):]
+    for word in ("Open Anyway", "xattr -dr com.apple.quarantine", "Privacy & Security"):
+        assert word in body, word
+    assert "right-click the app and choose Open" not in body
+
+
+def test_usb_backend_check_runs_on_macos_and_windows_against_the_frozen_engine():
+    b = build_section()
+    i = b.index("Engine USB backend check")
+    seg = b[i: b.index("Collect release files")]
+    assert "runner.os != 'Linux'" in seg
+    assert "engine.hello" in seg
+    assert '"usb":{"available":true' in seg
+    assert "app/engine/dist/octapro-engine/octapro-engine" in seg

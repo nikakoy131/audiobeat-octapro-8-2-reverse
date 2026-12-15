@@ -30,12 +30,23 @@ export interface ConnectTarget {
   address?: string;
 }
 
-const errMsg = (e: unknown): string => {
+/** The status box is 96 px wide (about 16 characters at 11 px). */
+export const STATUS_MAX_CHARS = 16;
+
+/** Short UI text of an engine error; the full detail is in the link log (Connection > Copy log). */
+export function statusText(e: unknown): string {
   const raw = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : String(e);
   const code = e && typeof e === "object" ? (e as { code?: unknown }).code : undefined;
   if (code === -32001 || raw.includes("NOT_CONNECTED")) return "Link lost";
-  return raw;
-};
+  if (code === -32002 || raw.includes("DEVICE_NOT_FOUND")) return "No amp found";
+  if (code === -32003 || raw.includes("TIMEOUT")) return "No reply";
+  if (code === -32014 || raw.includes("USB_LIBRARY_MISSING")) return "No USB library";
+  if (/^[A-Z0-9_]+$/.test(raw.trim())) return "Connection error";
+  const text = raw.trim();
+  return text.length <= STATUS_MAX_CHARS ? text : `${text.slice(0, STATUS_MAX_CHARS - 1)}\u2026`;
+}
+
+const errMsg = statusText;
 
 export class Connection {
   private timer: ReturnType<typeof setTimeout> | null = null;

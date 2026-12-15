@@ -26,10 +26,10 @@ def test_builds_engine_and_tauri_app_without_slint():
     assert "slint" not in t.lower()
 
 
-def test_build_only_no_tests_scenarios_or_signing():
+def test_build_only_no_tests_scenarios_or_developer_signing():
     t = text().lower()
     for word in ("pytest", "cargo test", "npm test", "vitest", "run-scenario", "run-all",
-                 "scenario", "codesign", "signtool", "notariz", "signing", "secrets."):
+                 "scenario", "signtool", "notariz", "apple_certificate", "secrets."):
         assert word not in t, word
 
 
@@ -99,3 +99,22 @@ def test_freeze_step_installs_the_ble_extra_before_pyinstaller():
     t = (ROOT / ".github" / "workflows" / "app-build.yml").read_text(encoding="utf-8")
     assert "uv sync --group freeze --extra ble" in t
     assert t.index("uv sync --group freeze --extra ble") < t.index("uv run pyinstaller")
+
+
+def test_macos_signing_steps_identical_to_the_release_workflow():
+    def block(path: Path) -> str:
+        s = path.read_text(encoding="utf-8")
+        a = s.index("      - name: Desktop app (macOS app bundle")
+        return s[a: s.index("      - name: Desktop app (Windows portable exe")]
+
+    assert block(WF) == block(ROOT / ".github" / "workflows" / "app-release.yml")
+    assert "sign_macos.py" in block(WF)
+
+
+def test_usb_backend_check_identical_in_both_workflows():
+    def seg(path: Path) -> str:
+        s = path.read_text(encoding="utf-8")
+        a = s.index("      - name: Engine USB backend check")
+        return s[a: s.index("      - name: Collect release files")]
+
+    assert seg(WF) == seg(ROOT / ".github" / "workflows" / "app-release.yml")

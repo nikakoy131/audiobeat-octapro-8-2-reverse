@@ -20,6 +20,7 @@ export function errorSentence(e: unknown): string {
     case -32012: return "Bluetooth access was denied. Allow OctaPro in the system privacy settings.";
     case -32002: return "Amplifier not found. Is it switched on and in range?";
     case -32003: return "The amplifier did not answer in time.";
+    case -32014: return "USB library missing: the app could not load libusb, so it cannot reach the amplifier over USB.";
     case -32008: return "Disconnect first, then scan again.";
     default: {
       const m = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : String(e);

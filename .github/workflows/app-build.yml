@@ -81,7 +81,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Desktop app (Tauri bundles)
-        if: runner.os != 'Windows'
+        if: runner.os == 'Linux'
         shell: bash
         working-directory: app/tauri
         env:
@@ -89,6 +89,49 @@ jobs:
         run: |
           npm ci
           npm run tauri build
+
+      - name: Desktop app (macOS app bundle, dmg is made after signing)
+        if: runner.os == 'macOS'
+        shell: bash
+        working-directory: app/tauri
+        run: |
+          npm ci
+          npm run tauri build -- --bundles app
+
+      - name: Sign the macOS app ad hoc and build the dmg
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          app=app/target/release/bundle/macos/OctaPro.app
+          ver=$(uv run python -c "import json;print(json.load(open('app/tauri/src-tauri/tauri.conf.json'))['version'])")
+          uv run python app/ci/sign_macos.py --app "$app" \
+            --dmg "app/target/release/bundle/dmg/OctaPro_${ver}_aarch64.dmg" \
+            --stage "$RUNNER_TEMP/dmg-stage"
+
+      - name: Check the dmg like a download (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          dmg=$(ls app/target/release/bundle/dmg/*.dmg)
+          mnt=$(mktemp -d)
+          work=$(mktemp -d)
+          hdiutil attach "$dmg" -mountpoint "$mnt" -nobrowse -readonly
+          ditto "$mnt/OctaPro.app" "$work/OctaPro.app"
+          hdiutil detach "$mnt"
+          app="$work/OctaPro.app"
+          # what a browser download carries
+          xattr -r -w com.apple.quarantine "0081;00000000;Chrome;" "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dvv "$app" 2>&1 | tee sign.log
+          grep -q 'Signature=adhoc' sign.log
+          grep -q 'Sealed Resources version=' sign.log
+          grep -q 'Info.plist entries=' sign.log
+          codesign --verify --strict --verbose=2 "$app/Contents/Resources/engine/octapro-engine"
+          # informational only: ad hoc, no Apple notary ticket, so Gatekeeper rejects it by design
+          spctl --assess --type execute -vv "$app" || true
+          OCTAPRO_ENGINE="$app/Contents/Resources/engine/octapro-engine" \
+            "$app/Contents/MacOS/octapro-tauri" --engine-selftest 2>&1 | tee selftest-dmg.log
+          grep -q '"ok":true' selftest-dmg.log
 
       - name: Desktop app (Windows portable exe, engine embedded)
         if: runner.os == 'Windows'
@@ -138,6 +181,16 @@ jobs:
           OCTAPRO_ENGINE="$PWD/app/engine/dist/octapro-engine/octapro-engine" \
             app/target/release/octapro-tauri --engine-selftest 2>&1 | tee selftest.log
           grep -q '"ok":true' selftest.log
+
+      - name: Engine USB backend check (macOS and Windows)
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          exe=app/engine/dist/octapro-engine/octapro-engine
+          if [[ "$RUNNER_OS" == Windows ]]; then exe="$exe.exe"; fi
+          echo '{"jsonrpc":"2.0","id":1,"method":"engine.hello","params":{}}' | "$exe" | tee hello.json
+          # no device needed: a libusb backend must load from the frozen engine
+          grep -q '"usb":{"available":true' hello.json
 
       - name: Collect release files
         shell: bash
