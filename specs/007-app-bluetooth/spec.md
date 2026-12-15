@@ -188,7 +188,8 @@ master read every 3 s instead of the USB keepalive. Owner decisions D1-D7, evide
   link is lost or the user disconnects are cancelled.
 - **FR-020 Reconnect with backoff.** USB/hid: retry every 2 s (unchanged). BLE: 1, 2, 4, 8, then
   every 15 s; reset after a success. The UI shows `reconnecting` with the attempt number. No
-  retries after a user disconnect.
+  retries after a user disconnect. **Amended by FR-029:** after a lost link the first attempt is
+  immediate (0 s), then 1, 2, 4, 8, 15 s (USB: 0 s, then 2 s).
 - **FR-021 Link indicator (D3).** New element `link` in the empty top row (layout.json, x 210 y 2
   w 420 h 22). Over Bluetooth it is always visible while connecting, connected or reconnecting;
   over USB/hid it is hidden while `good` and appears at `slow` or worse. It shows a 0-3 bar glyph,
@@ -242,6 +243,27 @@ master read every 3 s instead of the USB keepalive. Owner decisions D1-D7, evide
   per-OS notes, permission prompts, what is unverified, Windows users can connect over Bluetooth),
   README "Transports", CLAUDE.md layout lines; specs/002 research C7 marked superseded.
 - **FR-028 Version 0.2.0.** App version files bumped to 0.2.0 (research R10); no tag here.
+- **FR-029 Reconnect resilience (owner input 2026-12-15).** The owner's Android app works but
+  disconnects and reconnects a lot; the desktop app must be better, and measurably so (only the
+  already recorded numbers of that app are context; its design is not copied). (1) After a lost
+  link the FIRST reconnect attempt is immediate (0 s), then the backoff of FR-020. (2) After every
+  reconnect: the session-open packet is sent again (it is part of `device.connect`), all ten
+  channels and the master are re-read progressively, waiting edits are replayed per the 60 s rule
+  (FR-014), and no value that was read before the drop is shown as current: from the loss until
+  its re-read every channel is marked unloaded (dimmed, `--`). (3) The engine keeps a connection
+  event log (extends the 300-line link log): each disconnect with its cause (`os_disconnect` =
+  the OS/bleak disconnect signal or `LinkLost`, `failure_count` = USB 3-timeouts rule,
+  `silence_watchdog` = BLE rule of 2 failures and 30 s without a valid reply, `user`), the link
+  uptime before it, the last measured round-trip, and the time to reconnect. Counters
+  (`disconnects`, `reconnects`, `avg_reconnect_s`, `longest_outage_s`; user disconnects are
+  logged but not counted) are part of `link.stats` (`conn` object, api 2 additive), shown in the
+  Connection dialog next to "Copy log" and included in the copied text. (4) The link simulator
+  gets a repeated-drop mode (`disconnect_every=MIN..MAX` seconds, seeded, deterministic) and an
+  acceptance test on the virtual clock proves: the store stays usable (no exception, edits to
+  loaded channels accepted after each re-read), no edit is lost (waiting edits are replayed after
+  each drop), counters are correct, no duplicate notification callbacks after many reconnects. The
+  engine-silence watchdog of the client (engine process stuck) restarts the engine, which resets
+  the counters; that case is not counted.
 
 ## Non-goals and known limits
 

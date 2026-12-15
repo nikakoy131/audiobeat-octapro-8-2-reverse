@@ -319,3 +319,86 @@ def test_link_log_timestamps():
     log = LinkLog(clock=lambda: 3661.5)
     log.add("x")
     assert log.lines()[0].startswith("01:01:01.500 ")
+
+
+# --- connection events (FR-029) --------------------------------------------------------------
+
+
+class TestConnectionEvents:
+    def make(self):
+        from octapro.engine.linkhealth import ConnectionEvents
+
+        lines: list[str] = []
+        return ConnectionEvents(lines.append), lines
+
+    def test_first_connect_is_not_a_reconnect(self):
+        ev, _ = self.make()
+        ev.connected(0.0)
+        s = ev.snapshot(5.0)
+        assert s["disconnects"] == 0 and s["reconnects"] == 0
+        assert s["uptime_s"] == 5.0 and s["last"] is None
+        assert s["avg_reconnect_s"] is None and s["longest_outage_s"] is None
+
+    @pytest.mark.parametrize(
+        ("reason", "cause"),
+        [("lost", "os_disconnect"), ("timeout", "failure_count"),
+         ("no_reply", "silence_watchdog"), ("requested", "user")],
+    )
+    def test_reason_to_cause(self, reason, cause):
+        ev, _ = self.make()
+        ev.connected(0.0)
+        ev.disconnected(10.0, reason, 123.4)
+        assert ev.snapshot(10.0)["last"]["cause"] == cause
+
+    def test_outage_cycle_counters(self):
+        ev, lines = self.make()
+        ev.connected(0.0)
+        ev.disconnected(30.0, "lost", 412.0)
+        assert ev.snapshot(31.0)["uptime_s"] is None
+        ev.connected(32.0)  # 2 s outage
+        ev.disconnected(62.0, "no_reply", None)
+        ev.connected(68.0)  # 6 s outage
+        s = ev.snapshot(70.0)
+        assert s["disconnects"] == 2 and s["reconnects"] == 2
+        assert s["avg_reconnect_s"] == 4.0 and s["longest_outage_s"] == 6.0
+        assert s["uptime_s"] == 2.0
+        assert s["last"] == {"cause": "silence_watchdog", "uptime_s": 30.0, "rtt_ms": None,
+                             "reconnect_s": 6.0}
+        text = "\n".join(lines)
+        assert "link down cause=os_disconnect uptime=30.0s last_rtt=412ms" in text
+        assert "link up after 2.0s" in text and "link up after 6.0s" in text
+
+    def test_user_disconnect_is_logged_but_not_counted(self):
+        ev, lines = self.make()
+        ev.connected(0.0)
+        ev.disconnected(10.0, "requested", 50.0)
+        ev.connected(500.0)
+        s = ev.snapshot(500.0)
+        assert s["disconnects"] == 0 and s["reconnects"] == 0
+        assert s["longest_outage_s"] is None
+        assert any("cause=user" in x for x in lines)
+
+    def test_open_outage_counts_in_longest(self):
+        ev, _ = self.make()
+        ev.connected(0.0)
+        ev.disconnected(10.0, "lost", 1.0)
+        s = ev.snapshot(25.0)
+        assert s["disconnects"] == 1 and s["reconnects"] == 0
+        assert s["longest_outage_s"] == 15.0
+
+    def test_repeated_disconnected_without_connect_counts_once(self):
+        ev, _ = self.make()
+        ev.connected(0.0)
+        ev.disconnected(10.0, "lost", 1.0)
+        ev.disconnected(11.0, "lost", 1.0)
+        assert ev.snapshot(12.0)["disconnects"] == 1
+
+    def test_summary_lines(self):
+        ev, _ = self.make()
+        ev.connected(0.0)
+        ev.disconnected(10.0, "lost", 1.0)
+        ev.connected(12.0)
+        out = ev.summary_lines(12.0)
+        assert out[0].startswith("connection summary:")
+        assert any("disconnects 1" in x and "reconnects 1" in x for x in out)
+        assert any("avg reconnect 2.0 s" in x and "longest outage 2.0 s" in x for x in out)

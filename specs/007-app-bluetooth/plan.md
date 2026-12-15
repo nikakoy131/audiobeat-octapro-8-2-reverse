@@ -116,6 +116,9 @@ No violations.
   states; edits ignored on unloaded channels.
 - `src/writer.ts`: keys for all absolute writes (spec FR-017); operations unchanged; failed ->
   rollback read; BLE verify read per channel after 1 s of quiet (FR-018a), coalesced per channel.
+- FR-029: `ConnectionEvents` in `engine/linkhealth.py` (counters, causes, log lines), `link.stats.conn`,
+  `disconnect_every` in `linksim.py`, immediate first retry in `connection.ts`, channels unloaded
+  on loss, counters in the Connection dialog.
 - `src/connection.ts`: progressive read with `priority: "bulk"`, selected channel at normal
   priority, cancel on loss, BLE backoff, `write_resume` after reads, engine-stuck watchdog,
   transport from settings.

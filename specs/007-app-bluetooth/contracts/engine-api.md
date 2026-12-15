@@ -72,8 +72,18 @@ adapter, scans or triggers an OS permission prompt.
  op:    {last_ms, ewma_ms, p95_ms, max_ms, samples},         # writes (reply or GATT ack), replies < 64 B
  block: {last_ms, ewma_ms, p95_ms, max_ms, samples},         # READ_BLOCK; numbers or null
  in_flight_ms: int|null, queue_depth, timeout_ms, heartbeat_interval_ms,
- timeouts_total, stale_frames, reconnects, mtu: int|null, mtu_low: bool, simulated: bool}
+ timeouts_total, stale_frames, reconnects, mtu: int|null, mtu_low: bool, simulated: bool,
+ conn: {disconnects, reconnects, avg_reconnect_s: float|null, longest_outage_s: float|null,
+        uptime_s: float|null,        # current link uptime, null while disconnected
+        last: {cause, uptime_s, rtt_ms: int|null, reconnect_s: float|null}|null}}  # FR-029
 ```
+
+`conn` (additive within api 2, FR-029) counts unplanned outages: `disconnects` = lost links (user
+disconnects excluded), `reconnects` = successful connects that ended an outage, time to reconnect
+= loss to the next `connected` event. `link.log` also carries one line per disconnect
+(`link down cause=<cause> uptime=<s> last_rtt=<ms>`) and per reconnect (`link up after <s>`).
+Causes: `os_disconnect` (reason `lost`), `failure_count` (reason `timeout`), `silence_watchdog`
+(reason `no_reply`), `user` (reason `requested`).
 
 `event.link` (topic `link`) carries the same object; sent on every level change and otherwise at
 most once per second while connected. Only connected states emit it.
@@ -103,6 +113,9 @@ Every error has `data.detail` (English, for the log and the dialog's tooltip).
 - Refused (engine exits with code 2 and a stderr message) when combined with a real `usb` or `ble`
   connect: `device.connect` answers `FORBIDDEN` with `detail: "link simulation is only allowed
   with fake, hid and ble-sim"`.
+- Repeated drops (FR-029): profile key `disconnect_every=MIN..MAX` (seconds, or one number); each
+  connection draws its life time uniformly from the range using the profile seed (shared across
+  reconnects, so the sequence is deterministic); `ble-sim` keeps its amp state across reconnects.
 - `ble-sim` scan results: `AB OctaPro BLE` `00:00:5E:00:53:01` rssi -58, `AB OctaPro BLE`
   `00:00:5E:00:53:02` rssi -81, `Other device` `00:00:5E:00:53:10` rssi -70.
 

@@ -20,6 +20,10 @@ time). Nothing imports `bleak`.
     mtu          ATT MTU, notification payload = mtu - 3                       (ble-sim)
     stall_at / stall_ms   the link freezes for stall_ms from second stall_at
     disconnect_at         the link is lost at that second
+    disconnect_every      MIN..MAX (or one number) seconds: every connection lives a random time
+                          in that range, then the link is lost; the draws come from one RNG seeded
+                          by `seed` and shared by all connections of the profile, so the whole
+                          sequence of drops is deterministic (repeated-drop mode, FR-029)
     seed         RNG seed
 """
 
@@ -28,7 +32,7 @@ import threading
 import time
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from typing import Any, Protocol
 
 from octapro.errors import LinkLost, ParseError, TransportTimeout
@@ -114,11 +118,24 @@ class LinkProfile:
     stall_at: float = 0.0
     stall_ms: float = 0.0
     disconnect_at: float = 0.0
+    disconnect_every_min: float = 0.0
+    disconnect_every_max: float = 0.0
     seed: int = 0
+    _drops: random.Random | None = field(default=None, init=False, repr=False, compare=False)
+
+    def next_life_s(self) -> float | None:
+        """Seconds the next connection survives (repeated-drop mode), None when off."""
+        if not self.disconnect_every_max:
+            return None
+        if self._drops is None:
+            self._drops = random.Random(self.seed * 7919 + 17)
+        return self._drops.uniform(self.disconnect_every_min, self.disconnect_every_max)
 
     @classmethod
     def parse(cls, text: str) -> "LinkProfile":
-        types = {f.name: f.type for f in fields(cls)}
+        types = {f.name: f.type for f in fields(cls) if f.init}
+        types.pop("disconnect_every_min")
+        types.pop("disconnect_every_max")
         kwargs: dict[str, Any] = {}
         for part in (text or "").split(","):
             part = part.strip()
@@ -128,6 +145,14 @@ class LinkProfile:
                 raise ValueError(f"link profile entry {part!r} is not key=value")
             key, _, raw = part.partition("=")
             key, raw = key.strip(), raw.strip()
+            if key == "disconnect_every":
+                try:
+                    lo, _, hi = raw.partition("..")
+                    kwargs["disconnect_every_min"] = float(lo)
+                    kwargs["disconnect_every_max"] = float(hi or lo)
+                except ValueError as e:
+                    raise ValueError(f"bad value for link profile key {key!r}: {raw!r}") from e
+                continue
             if key not in types:
                 raise ValueError(f"unknown link profile key {key!r}")
             try:
@@ -155,6 +180,8 @@ class LinkProfile:
                      "disconnect_at"):
             if getattr(self, name) < 0:
                 raise ValueError(f"{name} must be >= 0")
+        if not 0 <= self.disconnect_every_min <= self.disconnect_every_max:
+            raise ValueError("disconnect_every must be 0 <= MIN <= MAX")
         if self.mtu < 23 or self.mtu > 517:
             raise ValueError("mtu must be 23..517")
 
@@ -162,6 +189,8 @@ class LinkProfile:
         default = LinkProfile()
         out = []
         for f in fields(self):
+            if not f.init or f.name.startswith("disconnect_every"):
+                continue
             v = getattr(self, f.name)
             if v == getattr(default, f.name):
                 continue
@@ -170,6 +199,10 @@ class LinkProfile:
             elif isinstance(v, float) and v == int(v):
                 v = int(v)
             out.append(f"{f.name}={v}")
+        if self.disconnect_every_max:
+            lo, hi = self.disconnect_every_min, self.disconnect_every_max
+            lo_s = f"{lo:g}"
+            out.append(f"disconnect_every={lo_s}" + ("" if lo == hi else f"..{hi:g}"))
         return ",".join(out)
 
 
@@ -233,6 +266,8 @@ class LatencyTransport:
         self._timeout_provider: Callable[[bytes], float] | None = None
         self._on_lost: Callable[[str], None] | None = None
         self._lost = False
+        life = profile.next_life_s()
+        self._drop_at: float | None = None if life is None else life
         self._late: bytes | None = None
         self._stale = Reassembler()
         self._stalled_once = False
@@ -306,7 +341,8 @@ class LatencyTransport:
         p, clock = self._profile, self._clock
         start = clock.now()
         elapsed = start - self._t0
-        if self._lost or (p.disconnect_at and elapsed >= p.disconnect_at):
+        if self._lost or (p.disconnect_at and elapsed >= p.disconnect_at) or (
+                self._drop_at is not None and elapsed >= self._drop_at):
             self._lose()
             raise LinkLost("simulated link lost")
         # fixed draw order keeps a seed reproducible whatever the profile
@@ -357,11 +393,14 @@ class BleSimTransport:
         *,
         pacing: bool = True,
         timeout_s: float = DEFAULT_TIMEOUT_S,
+        state: AmpState | None = None,
     ) -> None:
         self.profile = profile or LinkProfile()
         self._clock = clock or RealClock()
         self._rng = random.Random(self.profile.seed + 1)
         self._fake = FakeTransport()
+        if state is not None:
+            self._fake.state = state
         self.pacer = Pacer(self._clock, enabled=pacing)
         self._reasm = Reassembler()
         self._lock = threading.Lock()

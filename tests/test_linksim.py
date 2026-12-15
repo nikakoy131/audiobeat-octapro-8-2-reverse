@@ -320,3 +320,46 @@ class TestBleSim:
         # the builders refuse the dangerous packets before any transport sees them
         with pytest.raises(ValueError):
             pk.build_channel_flag(0, 0x01, True)
+
+
+class TestDisconnectEvery:
+    def test_parse_range_single_and_round_trip(self):
+        p = LinkProfile.parse("disconnect_every=20..60,seed=3")
+        assert (p.disconnect_every_min, p.disconnect_every_max) == (20.0, 60.0)
+        assert str(p) == "seed=3,disconnect_every=20..60"
+        assert LinkProfile.parse(str(p)) == p
+        q = LinkProfile.parse("disconnect_every=30")
+        assert (q.disconnect_every_min, q.disconnect_every_max) == (30.0, 30.0)
+        assert str(q) == "disconnect_every=30"
+
+    @pytest.mark.parametrize("bad", ["disconnect_every=60..20", "disconnect_every=x",
+                                     "disconnect_every=-1", "disconnect_every=1..x"])
+    def test_bad_values(self, bad):
+        with pytest.raises(ValueError):
+            LinkProfile.parse(bad)
+
+    def _lives(self, text: str, n: int) -> list[float]:
+        p = LinkProfile.parse(text)
+        out = []
+        for _ in range(n):
+            clock = VirtualClock()
+            t = LatencyTransport(FakeTransport(), p, clock)
+            t.open()
+            lost: list[str] = []
+            t.on_lost = lost.append
+            while not lost:
+                clock.advance(1.0)
+                try:
+                    t.transact(pad(READ1))
+                except LinkLost:
+                    pass
+            out.append(clock.now())
+        return out
+
+    def test_each_connection_draws_in_range_and_is_deterministic(self):
+        a = self._lives("disconnect_every=20..60,seed=5", 8)
+        b = self._lives("disconnect_every=20..60,seed=5", 8)
+        c = self._lives("disconnect_every=20..60,seed=6", 8)
+        assert a == b and a != c
+        assert all(20 <= x <= 61 for x in a)
+        assert len(set(a)) > 1  # jitter: not the same life every time

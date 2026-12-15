@@ -17,7 +17,13 @@ from typing import Any
 
 from octapro import __version__, config
 from octapro.engine import API_VERSION, rpc, serialize
-from octapro.engine.linkhealth import BLE_KINDS, LinkHealth, LinkLog, class_of_request
+from octapro.engine.linkhealth import (
+    BLE_KINDS,
+    ConnectionEvents,
+    LinkHealth,
+    LinkLog,
+    class_of_request,
+)
 from octapro.engine.poller import Poller
 from octapro.engine.scheduler import P0, P1, P2, Job, Scheduler
 from octapro.errors import (
@@ -216,6 +222,8 @@ class EngineCore:
         self._last_level: str | None = None
         self._last_link_emit = -1e9
         self.link_log = LinkLog()
+        self.conn_events = ConnectionEvents(self.link_log.add)
+        self._sim_amp: Any = None  # ble-sim amp state: survives reconnects like a real amp
         self.sched = Scheduler()
         self._worker: threading.Thread | None = None
         self._ticker: threading.Thread | None = None
@@ -467,7 +475,8 @@ class EngineCore:
             raise rpc.RpcError(rpc.FORBIDDEN, data={
                 "detail": "link simulation is only allowed with fake, hid and ble-sim"})
         if kind == "ble-sim":
-            transport: Any = BleSimTransport(sim, self._clock)
+            transport: Any = BleSimTransport(sim, self._clock, state=self._sim_amp)
+            self._sim_amp = transport.state
         elif kind == "ble":
             from octapro.transport.ble import BleTransport
 
@@ -506,6 +515,7 @@ class EngineCore:
         except Exception as exc:
             with self._lock:
                 self._state = "disconnected"
+            self.conn_events.attempt_failed(type(exc).__name__)
             self._emit_connection("disconnected", reason=type(exc).__name__)
             raise
         now = self._clock.now()
@@ -523,6 +533,7 @@ class EngineCore:
         if self._had_link:
             self._reconnects += 1
         self._had_link = True
+        self.conn_events.connected(self._clock.now())
         self._emit_connection("connected")
         self._start_ticker()
         return self._connected_result()
@@ -552,6 +563,7 @@ class EngineCore:
             self._drop_transport()
             self._state = "disconnected"
         if was != "disconnected":
+            self._note_down("requested")
             self._emit_connection("disconnected", reason="requested")
         return {"state": "disconnected"}
 
@@ -597,6 +609,7 @@ class EngineCore:
         self.sched.clear_heartbeat()
         self.sched.fail_all(lambda: rpc.RpcError(rpc.NOT_CONNECTED))
         self._ticker_stop.set()
+        self._note_down(reason)
         self._emit_connection("disconnected", reason=reason)
         if t is not None:
             def shut() -> None:
@@ -610,6 +623,11 @@ class EngineCore:
             else:
                 shut()
 
+    def _note_down(self, reason: str) -> None:
+        h = self._health
+        self.conn_events.disconnected(self._clock.now(), reason,
+                                      None if h is None else h.last_rtt_ms)
+
     # --- link statistics ------------------------------------------------------------------
 
     def _link_stats(self, now: float) -> Params:
@@ -619,20 +637,23 @@ class EngineCore:
                 raise rpc.RpcError(rpc.NOT_CONNECTED)
             t = self._transport
             mtu = getattr(t, "mtu", None)
-            return health.stats(
+            stats = health.stats(
                 now,
                 queue_depth=self.sched.depth,
                 stale_frames=int(getattr(t, "stale_frames", 0) or 0),
                 reconnects=self._reconnects,
                 mtu=mtu if isinstance(mtu, int) else None,
             )
+            stats["conn"] = self.conn_events.snapshot(now)
+            return stats
 
     def link_stats(self, params: Params) -> Params:
         return self._link_stats(self._clock.now())
 
     def link_log_method(self, params: Params) -> Params:
         n = p_int(params, "max_lines", 1, 300, default=300)
-        return {"lines": self.link_log.lines(n)}
+        return {"lines": self.link_log.lines(n),
+                "summary": self.conn_events.summary_lines(self._clock.now())}
 
     def requests_cancel(self, params: Params) -> Params:
         ids = params.get("ids")

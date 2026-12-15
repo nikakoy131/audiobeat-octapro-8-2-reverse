@@ -132,6 +132,7 @@ class LinkHealth:
         self.timeouts_total = 0
         self._failures = 0
         self._last_valid = now
+        self.last_rtt_ms: float | None = None
 
     # -- recording ---------------------------------------------------------------------
 
@@ -157,6 +158,7 @@ class LinkHealth:
             assert stats.ewma_ms is not None
             self._trackers[cls].update(stats.ewma_ms)
             self._last_class = cls
+            self.last_rtt_ms = ms
             self._stalled_latch = False
             self._failures = 0
             self._last_valid = now
@@ -294,3 +296,94 @@ class LinkLog:
         out = list(self._lines)
         return out[-max_lines:] if max_lines < len(out) else out
 
+
+
+CAUSES = {
+    "lost": "os_disconnect",  # the OS / bleak disconnect signal, or LinkLost from a transaction
+    "timeout": "failure_count",  # USB: 3 timeouts in a row
+    "no_reply": "silence_watchdog",  # BLE: 2 failures and 30 s without a valid reply
+    "requested": "user",
+}
+
+
+class ConnectionEvents:
+    """Disconnect/reconnect history with counters (FR-029); pure, explicit `now` (seconds).
+
+    An outage starts at an unplanned disconnect and ends at the next `connected`; user
+    disconnects are logged but never counted. `add_log` receives one line per event.
+    """
+
+    def __init__(self, add_log: Callable[[str], None]) -> None:
+        self._log = add_log
+        self.disconnects = 0
+        self.reconnects = 0
+        self._total_outage = 0.0
+        self._longest = 0.0
+        self._connected_at: float | None = None
+        self._outage_start: float | None = None
+        self._last: dict[str, Any] | None = None
+
+    def connected(self, now: float) -> None:
+        if self._outage_start is not None:
+            dur = now - self._outage_start
+            self.reconnects += 1
+            self._total_outage += dur
+            self._longest = max(self._longest, dur)
+            if self._last is not None:
+                self._last["reconnect_s"] = round(dur, 2)
+            self._log(f"link up after {dur:.1f}s")
+        else:
+            self._log("link up")
+        self._outage_start = None
+        self._connected_at = now
+
+    def disconnected(self, now: float, reason: str, last_rtt_ms: float | None) -> None:
+        if self._connected_at is None:
+            return
+        cause = CAUSES.get(reason, "os_disconnect")
+        uptime = now - self._connected_at
+        self._connected_at = None
+        rtt = "n/a" if last_rtt_ms is None else f"{last_rtt_ms:.0f}ms"
+        self._log(f"link down cause={cause} uptime={uptime:.1f}s last_rtt={rtt}")
+        self._last = {
+            "cause": cause,
+            "uptime_s": round(uptime, 2),
+            "rtt_ms": None if last_rtt_ms is None else round(last_rtt_ms),
+            "reconnect_s": None,
+        }
+        if cause != "user":
+            self.disconnects += 1
+            self._outage_start = now
+        else:
+            self._outage_start = None
+
+    def attempt_failed(self, reason: str) -> None:
+        self._log(f"connect attempt failed ({reason})")
+
+    def snapshot(self, now: float) -> dict[str, Any]:
+        longest = self._longest
+        if self._outage_start is not None:
+            longest = max(longest, now - self._outage_start)
+        avg = self._total_outage / self.reconnects if self.reconnects else None
+        has_outage = bool(self.reconnects) or self._outage_start is not None
+        return {
+            "disconnects": self.disconnects,
+            "reconnects": self.reconnects,
+            "avg_reconnect_s": None if avg is None else round(avg, 2),
+            "longest_outage_s": round(longest, 2) if has_outage else None,
+            "uptime_s": None if self._connected_at is None else round(now - self._connected_at, 2),
+            "last": None if self._last is None else dict(self._last),
+        }
+
+    def summary_lines(self, now: float) -> list[str]:
+        s = self.snapshot(now)
+
+        def fmt(v: float | None) -> str:
+            return "n/a" if v is None else f"{v:.1f} s"
+
+        return [
+            "connection summary:",
+            f"  disconnects {s['disconnects']}, reconnects {s['reconnects']}",
+            f"  avg reconnect {fmt(s['avg_reconnect_s'])}, "
+            f"longest outage {fmt(s['longest_outage_s'])}",
+        ]

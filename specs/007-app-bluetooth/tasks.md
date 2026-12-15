@@ -225,6 +225,18 @@ the app gate green). Phases 2-3 depend on Phase 1; Phase 4 can run after T008; P
 
 ## Phase 5: VM scenarios and wrap-up
 
+- [ ] T022b (reconnect resilience) FR-029. Tests first: `tests/test_engine_linkhealth.py`
+      (`ConnectionEvents`: causes, uptime, last rtt, time to reconnect, counters, user excluded,
+      log lines), `tests/test_linksim.py` (`disconnect_every=20..60` parse, str round trip,
+      deterministic drop times from the seed), `tests/test_engine_reconnect.py` (virtual clock,
+      repeated drops: store-equivalent client keeps working, no edit lost, counters, one
+      `disconnected` event and one `on_lost` per drop, `link.stats.conn`),
+      `app/tauri/tests/connection.test.ts` (first attempt 0 s, then 1/2/4/8/15; channels marked
+      unloaded on loss; session re-read and `write_resume` after every reconnect over many
+      cycles), `connection-dialog.test.ts`, `layout.test.ts`/`test_layout_json.py` (counters
+      line). Then implement in `linkhealth.py`, `methods.py`, `linksim.py`, `connection.ts`,
+      `store.ts`, the dialog and `layout.json`; contracts and plan updated.
+
 - [ ] T023 (vm harness) `app/vm/scenarios/mixer-common.sh` (`OCTAPRO_LINK_SIM` pass-through,
       `wait_link`, `link_level_is`), `app/vm/packetcheck.py` (`max_writes`, `replayed`, engine
       research-log input for ble-sim), `app/vm/metrics.py` (`input_to_display_ms`). Tests first:
@@ -280,6 +292,7 @@ the app gate green). Phases 2-3 depend on Phase 1; Phase 4 can run after T008; P
 | FR-026 | all test-first parts; T009, T023-T025 |
 | FR-027 | T010, T022 |
 | FR-028 | T026 |
+| FR-029 | T022b, T023-T025 |
 | Acceptance 1-6 | T027 (1, 6), T009 (2), T025 (3, 4), T028 (5) |
 
 ## Analysis (speckit analyze, 2026-12-15)
