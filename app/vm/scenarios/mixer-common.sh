@@ -294,3 +294,6 @@ wait_field() {
   done
   return 1
 }
+
+# reset_saved_config : forget a saved transport / Bluetooth amp left by an earlier scenario
+reset_saved_config() { rm -f "$HOME"/.config/octapro/*.json 2>/dev/null; true; }

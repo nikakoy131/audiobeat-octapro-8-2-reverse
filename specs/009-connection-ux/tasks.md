@@ -159,7 +159,7 @@ Phase 4 needs 1-3; Phase 5 needs 4; Phase 6 last. Every task leaves all gates gr
 
 ## Phase 5: VM scenarios (screenshots reviewed by the implementer)
 
-- [ ] T014 (harness) `app/vm/scenarios/mixer-common.sh`: pass `OCTAPRO_BLE_SIM_SCAN` and
+- [x] T014 (harness) `app/vm/scenarios/mixer-common.sh`: pass `OCTAPRO_BLE_SIM_SCAN` and
       `OCTAPRO_BLE_KIND` through `launch_app`; `OCTAPRO_TRANSPORT=` (empty) launches without the
       variable; helper `wait_value <id> <regex> <seconds>`. Update
       `app/vm/scenarios/dialog-connection.{sh,expect.json}` (message `Found 2 amplifiers, 1
@@ -169,16 +169,16 @@ Phase 4 needs 1-3; Phase 5 needs 4; Phase 6 last. Every task leaves all gates gr
       expectation naming `Disconnect` as the not-connected label. Add the eight new scenario
       names to `app/vm/run-all.sh`. Test: `tests/test_vm_*.py` harness tests still pass; add a
       check that every scenario in run-all.sh has its `.sh` and `.expect.json`.
-- [ ] T015 (VM USB) `app/vm/scenarios/conn-disconnected-no-usb.{sh,expect.json}` and
+- [x] T015 (VM USB) `app/vm/scenarios/conn-disconnected-no-usb.{sh,expect.json}` and
       `conn-usb-found.{sh,expect.json}` per plan.md table (shim stopped with `$SHIM stop` before
       `launch_app` with `WAIT_GREEN=0`; restart it at the end). Run both in the VM, review the
       screenshots (button red `Connect`, `No USB`, `No amp found`; green `Connected` with
       `USB1`), note the review in the run summary.
-- [ ] T016 (VM BLE scan) `conn-ble-scan-list`, `conn-ble-scan-empty`, `conn-ble-adapter-off`,
+- [x] T016 (VM BLE scan) `conn-ble-scan-list`, `conn-ble-scan-empty`, `conn-ble-adapter-off`,
       `conn-ble-permission-denied`, `conn-ble-scan-crowded` (`.sh` + `.expect.json`) per plan.md
       table, all starting on hid without the shim and `OCTAPRO_BLE_KIND=ble-sim`. Run and review
       the screenshots (rows readable, dimmed others, help text not clipped, no full address).
-- [ ] T017 (VM combo connect) `conn-connect-from-combo.{sh,expect.json}` per plan.md table incl.
+- [x] T017 (VM combo connect) `conn-connect-from-combo.{sh,expect.json}` per plan.md table incl.
       the relaunch without `OCTAPRO_TRANSPORT` (saved Bluetooth amp, bounded start policy) and
       the guest config check (documentation address only). Run and review.
 - [ ] T018 (VM full run) `app/vm/run-all.sh`: every scenario passes (existing `mixer-*`,

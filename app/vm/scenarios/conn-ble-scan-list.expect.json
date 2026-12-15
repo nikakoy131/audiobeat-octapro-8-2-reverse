@@ -1,0 +1,13 @@
+{
+  "dump_regex": [
+    {"dump": "dump-scanning.json", "id": "conn_help", "pattern": "^Scanning for Bluetooth devices\\.\\.\\. [0-9]+ s$"},
+    {"dump": "dump-result.json", "id": "conn_msg", "pattern": "^Found 2 amplifiers, 1 other device nearby$"},
+    {"dump": "dump-result.json", "section": "classes", "id": "conn_row_1", "pattern": "amp"},
+    {"dump": "dump-result.json", "section": "classes", "id": "conn_row_2", "pattern": "amp"},
+    {"dump": "dump-result.json", "id": "conn_row_3", "pattern": "^$"},
+    {"dump": "dump-result.json", "section": "hidden", "id": "-", "pattern": "conn_help"},
+    {"dump": "dump-showall.json", "id": "conn_row_3", "pattern": "^Other device"},
+    {"dump": "dump-showall.json", "section": "classes", "id": "conn_row_3", "pattern": "other"},
+    {"dump": "dump-showall.json", "id": "conn_msg", "pattern": "^Found 2 amplifiers, 1 other device nearby$"}
+  ]
+}

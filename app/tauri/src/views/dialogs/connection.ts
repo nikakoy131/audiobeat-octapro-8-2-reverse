@@ -141,7 +141,7 @@ export function buildConnection(ctx: Ctx): DialogView {
     patch({ scroll: Math.max(0, Math.min(Math.max(0, n - VISIBLE_ROWS), pos)) });
   };
   const rows = Array.from({ length: VISIBLE_ROWS }, (_, i) => {
-    const row = el("div", { id: `conn_row_${i + 1}`, cls: "conn-row empty", rect: element(`conn_row_${i + 1}`) });
+    const row = el("div", { id: `conn_row_${i + 1}`, cls: "conn-row empty", rect: element(`conn_row_${i + 1}`), val: true });
     row.addEventListener("click", (e) => {
       e.stopPropagation();
       const d = dlg();

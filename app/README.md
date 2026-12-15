@@ -24,6 +24,45 @@ source selectors), 31-band EQ with graph, table and sliders, HPF/LPF panels, ten
 with Main, link row and the car / delay panel. It connects by itself, retries every 2 s unless you
 disconnected with the button, and ignores input while disconnected.
 
+## Connecting (feature 009)
+
+The top bar tells the truth about the connection (details: `specs/009-connection-ux/contracts/
+connection-ux.md`; every table lives in `tauri/src/connui.ts`).
+
+**Button.** red `Connect` = not connected (a quiet USB search runs every 2 s without a visible
+`Connecting...`); amber `Connecting...` / `Connecting (N)` = an attempt is running, click to stop;
+green `Connected`, click to disconnect. The status box next to the logo says why in at most 16
+characters (`No amp found`, `Bluetooth off`, `BT not allowed`, `Link lost`, `Stopped`, ...); the
+tooltip has the full sentence.
+
+**Device box.** `USB1`..`USBn` (counted without connecting), `No USB` with `USB (none found)`
+when nothing is plugged in, `BT <name>` for the saved Bluetooth amp, and `Bluetooth...`, which opens
+the Connection dialog and scans at once. Picking an entry connects to it.
+
+**Bluetooth scan.** Amplifiers are listed bold; other devices (headphones, phones, unnamed
+advertisers) are hidden until `Show all` is ticked, then shown dimmed. Rows are de-duplicated and
+ordered stably (OctaPro, then by signal); more than six scroll with the wheel or the arrow keys
+(`(1-6 of N)` in the message line). While scanning the dialog counts the seconds; after the scan
+time plus three seconds it says it is waiting for the permission prompt (macOS) or that the scan
+takes longer than expected. Errors show a sentence plus a help text for the operating system:
+- macOS: System Settings > Privacy & Security > Bluetooth > OctaPro; when started from a Terminal
+  the permission belongs to the Terminal app; a build that is only ad-hoc signed may be asked again
+  after an update. Quit and reopen the app after changing the permission.
+- Linux: `systemctl status bluetooth`, `bluetoothctl power on`, the `bluetooth` group / polkit.
+- Windows: Settings > Privacy & security > Radios, Settings > Bluetooth & devices.
+
+**Start-up.** With `OCTAPRO_TRANSPORT` set the app retries without limit (developer use). A saved
+Bluetooth amp is tried three times, then the button stays `Connect`; without a saved amp nothing
+is tried and `Connect` opens the scan view. USB retries quietly until an amp appears.
+
+**VM and tests.** `OCTAPRO_BLE_KIND=ble-sim` scans the simulator while on USB;
+`OCTAPRO_BLE_SIM_SCAN=<mode>[,prompt_ms=N]` selects the simulated scan (`list`, `crowded`, `others`,
+`empty`, `adapter_off`, `no_adapter`, `permission_denied`, `restricted`, `unavailable`).
+
+**Not verified on hardware:** the macOS permission wording and wait threshold (research R10), the
+macOS Terminal-launch and re-prompt notes, and the BlueZ / Windows help texts are written from
+documentation and the simulator; no real radio, Mac or amp was available.
+
 ## Bluetooth (feature 007)
 
 The app can talk to the amp over Bluetooth LE as well as USB, on Linux, macOS and Windows (on

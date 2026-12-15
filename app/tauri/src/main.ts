@@ -154,6 +154,8 @@ async function start(): Promise<void> {
       await conn.onEvent({ kind: "hello", hello });
       cfg = await appConfig().catch(() => cfg);
       if (cfg.version) store.dispatch({ type: "app_info", app_version: cfg.version });
+      // a saved `ble` means the configured Bluetooth kind (`ble-sim` in the VM)
+      if (cfg.transport === "ble" && cfg.ble_kind === "ble-sim") cfg = { ...cfg, transport: "ble-sim" };
       usbKindName = isBluetooth(cfg.transport) ? "usb" : cfg.transport;
       store.dispatch({ type: "transport", name: cfg.transport });
       if (cfg.ble?.address) store.dispatch({ type: "ble_device", device: { name: cfg.ble.name, address: cfg.ble.address } });

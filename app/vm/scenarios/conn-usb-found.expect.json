@@ -1,0 +1,13 @@
+{
+  "dump_regex": [
+    {"dump": "dump-connected.json", "id": "connect", "pattern": "^Connected$"},
+    {"dump": "dump-connected.json", "section": "states", "id": "connect", "pattern": "^connected$"},
+    {"dump": "dump-connected.json", "id": "device", "pattern": "^USB1$"},
+    {"dump": "dump-combo.json", "section": "items", "id": "device",
+     "pattern": "^\\[\\{\"disabled\": false, \"label\": \"USB1\"\\}, \\{\"disabled\": false, \"label\": \"Bluetooth\\.\\.\\.\"\\}\\]$"},
+    {"dump": "dump-disconnected.json", "id": "connect", "pattern": "^Connect$"},
+    {"dump": "dump-disconnected.json", "section": "states", "id": "connect", "pattern": "^idle$"},
+    {"dump": "dump-disconnected.json", "id": "status", "pattern": "^Disconnected$"},
+    {"dump": "dump-reconnected.json", "id": "connect", "pattern": "^Connected$"}
+  ]
+}

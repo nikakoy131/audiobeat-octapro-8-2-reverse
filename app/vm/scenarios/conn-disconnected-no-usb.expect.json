@@ -1,0 +1,11 @@
+{
+  "dump_regex": [
+    {"dump": "dump-searching.json", "id": "connect", "pattern": "^Connect$"},
+    {"dump": "dump-searching.json", "section": "states", "id": "connect", "pattern": "^searching$"},
+    {"dump": "dump-searching.json", "id": "status", "pattern": "^No amp found$"},
+    {"dump": "dump-searching.json", "section": "titles", "id": "status", "pattern": "^No amplifier found\\. Is it plugged in and switched on\\?$"},
+    {"dump": "dump-searching.json", "id": "device", "pattern": "^No USB$"},
+    {"dump": "dump-combo.json", "section": "items", "id": "device",
+     "pattern": "^\\[\\{\"disabled\": true, \"label\": \"USB \\(none found\\)\"\\}, \\{\"disabled\": false, \"label\": \"Bluetooth\\.\\.\\.\"\\}\\]$"}
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "dump_regex": [
+    {"dump": "dump-crowded.json", "id": "conn_msg", "pattern": "^Found 1 amplifier, 9 other devices nearby$"},
+    {"dump": "dump-crowded.json", "id": "conn_row_1", "pattern": "^AB OctaPro BLE"},
+    {"dump": "dump-crowded.json", "section": "classes", "id": "conn_row_1", "pattern": "amp.*sel"},
+    {"dump": "dump-crowded.json", "id": "conn_row_2", "pattern": "^$"},
+    {"dump": "dump-crowded.json", "id": "conn_stats", "pattern": "^$"},
+    {"dump": "dump-showall.json", "id": "conn_row_2", "pattern": "^Headphones"},
+    {"dump": "dump-showall.json", "id": "conn_row_3", "pattern": "^Unnamed device 5320"},
+    {"dump": "dump-showall.json", "id": "conn_msg", "pattern": "\\(1-6 of 10\\)$"},
+    {"dump": "dump-selected.json", "section": "classes", "id": "conn_row_3", "pattern": "sel"},
+    {"dump": "dump-scrolled.json", "id": "conn_msg", "pattern": "\\([2-5]-(7|8|9|10) of 10\\)$"},
+    {"dump": "dump-rescanned.json", "section": "classes", "id": "conn_row_3", "pattern": "sel"}
+  ]
+}
