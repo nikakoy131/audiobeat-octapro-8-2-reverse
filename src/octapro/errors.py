@@ -48,3 +48,7 @@ class AdapterOff(OctaProError):
 
 class PermissionDenied(OctaProError):
     """The OS denied Bluetooth access."""
+
+
+class UsbLibraryMissing(OctaProError):
+    """No libusb could be loaded (pyusb NoBackendError): not the same as "no amplifier"."""

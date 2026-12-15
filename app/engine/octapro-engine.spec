@@ -26,6 +26,15 @@ elif sys.platform == "win32":
     ble_hidden += collect_submodules("bleak.backends.winrt") + collect_submodules("winrt")
     binaries += collect_dynamic_libs("winrt")
 
+# USB (feature 008): `octapro.transport.usbbackend` imports `libusb_package` lazily (invisible to
+# PyInstaller), so it is a hidden import, and on macOS and Windows its libusb dylib/dll is
+# collected so the app needs no Homebrew libusb or system DLL. Linux packages (deb, rpm,
+# AppImage) keep using the system libusb-1.0 (pyusb's default search).
+usb_hidden = []
+if sys.platform in ("darwin", "win32"):
+    usb_hidden = ["libusb_package"]
+    binaries += collect_dynamic_libs("libusb_package")
+
 a = Analysis(
     [os.path.join(SPECPATH, "entry.py")],
     pathex=[os.path.join(root, "src")],
@@ -39,6 +48,7 @@ a = Analysis(
         "octapro.transport.oshid_linux",
         "octapro.transport.fake",
         *ble_hidden,
+        *usb_hidden,
     ],
     excludes=["typer", "scapy", "capstone", "pefile", "pytest"],
     noarchive=False,

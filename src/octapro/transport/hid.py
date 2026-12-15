@@ -14,9 +14,10 @@ prevent the keepalive thread from interleaving with command reads.
 import logging
 from typing import Any
 
-from octapro.errors import DeviceNotFound, TransportTimeout
+from octapro.errors import DeviceNotFound, TransportTimeout, UsbLibraryMissing
 from octapro.protocol.constants import PID, VID
 from octapro.protocol.packet import build_session_open
+from octapro.transport import usbbackend
 from octapro.transport.base import KeepaliveMixin
 
 log = logging.getLogger("octapro.transport")
@@ -54,7 +55,16 @@ class HidTransport(KeepaliveMixin):
                 "  macOS:  brew install libusb && uv sync"
             ) from e
 
-        devices = list(_core.find(find_all=True, idVendor=VID, idProduct=PID))
+        try:
+            devices = list(
+                _core.find(find_all=True, idVendor=VID, idProduct=PID,
+                           backend=usbbackend.get_backend())
+            )
+        except _core.NoBackendError as e:
+            raise UsbLibraryMissing(
+                "No libusb library could be loaded. Install the 'libusb-package' wheel "
+                "(uv sync) or a system libusb (Linux: libusb-1.0-0, macOS: brew install libusb)."
+            ) from e
         if not devices:
             raise DeviceNotFound(
                 f"No device found with VID=0x{VID:04x} PID=0x{PID:04x}. "

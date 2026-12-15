@@ -137,3 +137,13 @@ def test_release_notes_have_the_current_macos_first_run_steps():
     for word in ("Open Anyway", "xattr -dr com.apple.quarantine", "Privacy & Security"):
         assert word in body, word
     assert "right-click the app and choose Open" not in body
+
+
+def test_usb_backend_check_runs_on_macos_and_windows_against_the_frozen_engine():
+    b = build_section()
+    i = b.index("Engine USB backend check")
+    seg = b[i: b.index("Collect release files")]
+    assert "runner.os != 'Linux'" in seg
+    assert "engine.hello" in seg
+    assert '"usb":{"available":true' in seg
+    assert "app/engine/dist/octapro-engine/octapro-engine" in seg

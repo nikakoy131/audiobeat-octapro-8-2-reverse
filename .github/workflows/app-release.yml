@@ -171,6 +171,16 @@ jobs:
             app/target/release/octapro-tauri --engine-selftest 2>&1 | tee selftest.log
           grep -q '"ok":true' selftest.log
 
+      - name: Engine USB backend check (macOS and Windows)
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          exe=app/engine/dist/octapro-engine/octapro-engine
+          if [[ "$RUNNER_OS" == Windows ]]; then exe="$exe.exe"; fi
+          echo '{"jsonrpc":"2.0","id":1,"method":"engine.hello","params":{}}' | "$exe" | tee hello.json
+          # no device needed: a libusb backend must load from the frozen engine
+          grep -q '"usb":{"available":true' hello.json
+
       - name: Collect release files
         shell: bash
         run: |

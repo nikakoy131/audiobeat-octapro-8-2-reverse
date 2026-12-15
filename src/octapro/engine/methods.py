@@ -34,11 +34,13 @@ from octapro.errors import (
     PermissionDenied,
     TransportTimeout,
     UnsupportedTransport,
+    UsbLibraryMissing,
 )
 from octapro.logging import warn_unknown
 from octapro.protocol import packet as P
 from octapro.protocol.channel import parse_channel_block, parse_master_block
 from octapro.protocol.constants import EQ_RESET_ALL, ROUTING_CROSSPOINTS, speaker_type_code
+from octapro.transport import usbbackend
 from octapro.transport.base import Transport
 from octapro.transport.linksim import (
     BleSimTransport,
@@ -117,6 +119,8 @@ def map_exception(exc: Exception) -> rpc.RpcError:
         return rpc.RpcError(rpc.PERMISSION_DENIED, data={"detail": str(exc)})
     if isinstance(exc, LinkLost):
         return rpc.RpcError(rpc.NOT_CONNECTED, data={"detail": str(exc)})
+    if isinstance(exc, UsbLibraryMissing):
+        return rpc.RpcError(rpc.USB_LIBRARY_MISSING, data={"detail": str(exc)})
     if isinstance(exc, DeviceNotFound):
         return rpc.RpcError(rpc.DEVICE_NOT_FOUND, data={"detail": str(exc)})
     if isinstance(exc, TransportTimeout):
@@ -448,6 +452,7 @@ class EngineCore:
             "methods": sorted(self._methods),
             "transports": list(TRANSPORT_KINDS),
             "ble": ble_availability(),
+            "usb": usbbackend.describe(),
             "link_sim": str(self.link_sim) if self.link_sim is not None else None,
             "platform": "linux" if sys.platform.startswith("linux") else sys.platform,
         }

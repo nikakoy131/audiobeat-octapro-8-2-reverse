@@ -51,3 +51,13 @@ def test_analysis_receives_the_collected_lists():
     t = text()
     assert "*ble_hidden" in t
     assert "binaries=binaries" in t
+
+
+def test_libusb_package_collected_on_macos_and_windows_only():
+    t = text()
+    i = t.index("usb_hidden = []")
+    block = t[i: i + 300]
+    assert 'sys.platform in ("darwin", "win32")' in block
+    assert '"libusb_package"' in block
+    assert 'collect_dynamic_libs("libusb_package")' in block
+    assert "*usb_hidden" in t

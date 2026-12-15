@@ -109,3 +109,12 @@ def test_macos_signing_steps_identical_to_the_release_workflow():
 
     assert block(WF) == block(ROOT / ".github" / "workflows" / "app-release.yml")
     assert "sign_macos.py" in block(WF)
+
+
+def test_usb_backend_check_identical_in_both_workflows():
+    def seg(path: Path) -> str:
+        s = path.read_text(encoding="utf-8")
+        a = s.index("      - name: Engine USB backend check")
+        return s[a: s.index("      - name: Collect release files")]
+
+    assert seg(WF) == seg(ROOT / ".github" / "workflows" / "app-release.yml")
