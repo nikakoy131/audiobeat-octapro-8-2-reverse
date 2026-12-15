@@ -155,7 +155,7 @@ describe("connection dialog", () => {
   });
   it("shows the outage counters next to Copy log", () => {
     const { m } = rig();
-    expect(val(m, "conn_stats")).toBe("No link statistics yet");
+    expect(val(m, "conn_stats")).toBe("");
     m.store.dispatch({ type: "link", at: 1, stats: { transport: "ble-sim", level: "good", rtt_ms: 300,
       conn: { disconnects: 3, reconnects: 3, avg_reconnect_s: 1.25, longest_outage_s: 4, uptime_s: 12, last: null } } as never });
     expect(val(m, "conn_stats")).toBe("Drops 3  Reconnects 3  Avg 1.3 s  Longest 4.0 s");
@@ -164,7 +164,7 @@ describe("connection dialog", () => {
     const base = { disconnects: 0, reconnects: 0, avg_reconnect_s: null, longest_outage_s: null, uptime_s: 5, last: null };
     expect(connStatsText(base)).toBe("Drops 0  Reconnects 0  Avg -  Longest -");
     expect(connStatsText({ ...base, disconnects: 1, longest_outage_s: 0.04 })).toBe("Drops 1  Reconnects 0  Avg -  Longest 0.0 s");
-    expect(connStatsText(undefined)).toBe("No link statistics yet");
+    expect(connStatsText(undefined)).toBe("");
   });
   it("Disconnect calls the connection manager", () => {
     const { m, api } = rig();
@@ -181,8 +181,8 @@ describe("connection dialog", () => {
   });
   it.each([
     [-32010, "Bluetooth support is not available in this build."],
-    [-32011, "Bluetooth is off or no adapter was found."],
-    [-32012, "Bluetooth access was denied. Allow OctaPro in the system privacy settings."],
+    [-32011, "Bluetooth is off."],
+    [-32012, "Bluetooth access is not allowed."],
     [-32002, "Amplifier not found. Is it switched on and in range?"],
     [-32003, "The amplifier did not answer in time."],
   ])("error code %i shows its sentence", async (code, sentence) => {
@@ -195,7 +195,7 @@ describe("connection dialog", () => {
   it("a scan error shows its sentence and leaves the list empty", async () => {
     const { m } = rig({ "ble.scan": () => { throw { code: -32011, message: "ADAPTER_OFF" }; } });
     await scan(m);
-    expect(val(m, "conn_msg")).toBe("Bluetooth is off or no adapter was found.");
+    expect(val(m, "conn_msg")).toBe("Bluetooth is off.");
     expect(q(m, "conn_row_1").textContent).toBe("");
   });
 });

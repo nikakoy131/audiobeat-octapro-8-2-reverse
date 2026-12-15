@@ -228,3 +228,178 @@ describe("startPolicy / userPolicy (section 5)", () => {
     expect(userPolicy("ble", null)).toEqual({ auto: false, maxAttempts: 0 });
   });
 });
+
+// ---- scan view (section 6) ------------------------------------------------------------------
+import {
+  SCAN_SECONDS, connStatsText, errorHelp, errorSentence, errorTooltip, normalizeScan, pickSelection,
+  scanRows, scanSummary, scanView, signalBars,
+} from "../src/connui";
+import type { ScanInput } from "../src/connui";
+
+const dev = (address: string, name: string, rssi: number | null, is_octapro = false) => ({ address, name, rssi, is_octapro });
+const AMP = dev("00:00:5E:00:53:01", "AB OctaPro BLE", -58, true);
+
+describe("signalBars", () => {
+  it.each([[-40, 3], [-60, 3], [-61, 2], [-75, 2], [-76, 1], [-90, 1], [-91, 0], [null, 0]])("%s -> %s", (r, b) => {
+    expect(signalBars(r)).toBe(b);
+  });
+});
+
+describe("normalizeScan / scanRows", () => {
+  it("dedupes by address: strongest rssi, first non-empty name", () => {
+    const out = normalizeScan([dev("A1", "", -70), dev("A1", "Pods", -50), dev("A1", "Other", -60)]);
+    expect(out).toEqual([dev("A1", "Pods", -50)]);
+  });
+  it("orders OctaPro, named others, unnamed; rssi desc; ties by address; stable for any input order", () => {
+    const list = [dev("U2", "", -40), dev("N2", "Pods", -80), dev("N1", "Hed", -80), AMP, dev("U1", "", -50)];
+    const want = normalizeScan(list).map((d) => d.address);
+    expect(want).toEqual(["00:00:5E:00:53:01", "N1", "N2", "U2", "U1"]);
+    expect(normalizeScan([...list].reverse()).map((d) => d.address)).toEqual(want);
+  });
+  it("caps at 30 devices", () => {
+    const many = Array.from({ length: 40 }, (_, i) => dev(`X${String(i).padStart(2, "0")}`, "N", -50 - i));
+    expect(normalizeScan(many)).toHaveLength(30);
+  });
+  it("row text, classes and unnamed labels", () => {
+    const list = normalizeScan([AMP, dev("AA:BB:CC:DD:53:20", "", -53), dev("H", "Headphones", null)]);
+    const { rows } = scanRows(list, true, "00:00:5E:00:53:01");
+    expect(rows.map((r) => r.cls)).toEqual(["amp", "other", "other"]);
+    expect(rows[0].text).toBe("AB OctaPro BLE   -58 dBm  last used");
+    expect(rows[0].bars).toBe(3);
+    expect(rows[1].text).toBe("Headphones   - dBm");
+    expect(rows[2].label).toBe("Unnamed device 5320");
+    expect(rows[2].title).toBe("...:53:20");
+  });
+  it("hides others and unnamed without Show all; the owner report fixture", () => {
+    const owner = normalizeScan([
+      dev("H", "Headphones", -60), dev("a1", "", -53), dev("a2", "", -54), dev("a3", "", -70), dev("a4", "", -80), dev("a5", "", -90),
+    ]);
+    const off = scanRows(owner, false, null);
+    expect(off.rows).toEqual([]);
+    expect(off.others).toBe(6);
+    expect(scanSummary(owner, false, 0)).toBe("No OctaPro found, 6 other devices nearby");
+    const on = scanRows(owner, true, null);
+    expect(on.rows.map((r) => r.label)).toEqual(["Headphones", "Unnamed device A1", "Unnamed device A2", "Unnamed device A3", "Unnamed device A4", "Unnamed device A5"]);
+  });
+});
+
+describe("scanSummary", () => {
+  it("counts amplifiers and others", () => {
+    expect(scanSummary([AMP], false, 0)).toBe("Found 1 amplifier");
+    expect(scanSummary(normalizeScan([AMP, dev("B", "AB OctaPro BLE", -70, true), dev("H", "Hed", -50)]), false, 0)).toBe("Found 2 amplifiers, 1 other device nearby");
+    expect(scanSummary([], false, 0)).toBe("No devices found");
+  });
+  it("adds the visible range beyond six rows", () => {
+    const list = normalizeScan([AMP, ...Array.from({ length: 9 }, (_, i) => dev(`o${i}`, "", -60 - i))]);
+    expect(scanSummary(list, true, 0)).toBe("Found 1 amplifier, 9 other devices nearby (1-6 of 10)");
+    expect(scanSummary(list, true, 4)).toBe("Found 1 amplifier, 9 other devices nearby (5-10 of 10)");
+    expect(scanSummary(list, false, 0)).toBe("Found 1 amplifier, 9 other devices nearby");
+  });
+});
+
+describe("pickSelection", () => {
+  const list = normalizeScan([dev("H", "Hed", -40), AMP, dev("B", "AB OctaPro BLE", -70, true)]);
+  it("keeps the previous address when still present and visible", () => {
+    expect(pickSelection("B", list, null, false)).toBe(list.findIndex((d) => d.address === "B"));
+  });
+  it("falls back to the saved address, then the first amp, never an other row", () => {
+    expect(pickSelection("gone", list, "B", false)).toBe(2 - 1);
+    expect(pickSelection(null, list, null, false)).toBe(0);
+    expect(pickSelection("H", list, null, false)).toBe(0);
+    expect(pickSelection(null, normalizeScan([dev("H", "Hed", -40)]), null, true)).toBeNull();
+  });
+  it("keeps an other row when Show all is on", () => {
+    expect(pickSelection("H", list, null, true)).toBe(list.findIndex((d) => d.address === "H"));
+  });
+});
+
+const sv = (p: Partial<ScanInput> = {}): ScanInput => ({
+  transport: "ble", devices: [], scanning: false, scanned: false, scan_started: null, show_all: false,
+  error: null, message: null, scroll: 0, remembered: null, ...p,
+});
+
+describe("scanView", () => {
+  it("not scanned yet", () => {
+    const v = scanView(sv(), "linux", 0);
+    expect(v.scanLabel).toBe("Scan");
+    expect(v.help).toBe("Press Scan to look for the amplifier.");
+    expect(v.message).toBe("");
+  });
+  it("scanning shows whole elapsed seconds, then the permission wait per platform", () => {
+    const d = sv({ scanning: true, scan_started: 1000 });
+    expect(scanView(d, "linux", 1000).help).toBe("Scanning for Bluetooth devices... 0 s");
+    expect(scanView(d, "linux", 3400).help).toBe("Scanning for Bluetooth devices... 2 s");
+    expect(scanView(d, "linux", 3400).scanLabel).toBe("Scanning...");
+    const late = 1000 + (SCAN_SECONDS + 3) * 1000;
+    expect(scanView(d, "darwin", late).help).toBe("Waiting for Bluetooth permission. If macOS asks whether OctaPro may use Bluetooth, choose Allow.");
+    expect(scanView(d, "linux", late).help).toBe("The scan is taking longer than expected...");
+    expect(scanView(d, "darwin", late - 1).help).toMatch(/^Scanning for/);
+  });
+  it("results with amps hide the help; only others: help unless Show all", () => {
+    const withAmp = sv({ scanned: true, devices: normalizeScan([AMP]) });
+    expect(scanView(withAmp, "linux", 0)).toMatchObject({ help: "", message: "Found 1 amplifier" });
+    const others = sv({ scanned: true, devices: normalizeScan([dev("H", "Hed", -50)]) });
+    expect(scanView(others, "linux", 0)).toMatchObject({
+      help: "No OctaPro found. Is the amp powered and in range? Tick Show all to list the other devices.",
+      message: "No OctaPro found, 1 other device nearby",
+    });
+    expect(scanView({ ...others, show_all: true }, "linux", 0).help).toBe("");
+  });
+  it("no devices at all", () => {
+    expect(scanView(sv({ scanned: true }), "linux", 0)).toMatchObject({
+      help: "No Bluetooth devices found. Is the amp powered and in range?", message: "No devices found",
+    });
+  });
+  it("error: sentence and help; an explicit message wins over the summary", () => {
+    const e = { code: CODE.ADAPTER_OFF, name: "ADAPTER_OFF", reason: "powered_off", detail: "x" };
+    const v = scanView(sv({ scanned: true, error: e }), "darwin", 0);
+    expect(v.message).toBe("Bluetooth is off.");
+    expect(v.help).toBe("Turn Bluetooth on in Control Center or System Settings > Bluetooth, then press Scan.");
+    const m = scanView(sv({ scanned: true, devices: normalizeScan([AMP]), message: "Connecting to AB OctaPro BLE..." }), "linux", 0);
+    expect(m.message).toBe("Connecting to AB OctaPro BLE...");
+    expect(m.help).toBe("");
+  });
+});
+
+describe("errors", () => {
+  const e = (code: number, reason?: string) => ({ code, message: "X", data: reason ? { reason } : undefined });
+  it("sentences", () => {
+    expect(errorSentence(e(CODE.PERMISSION_DENIED, "denied"))).toBe("Bluetooth access is not allowed.");
+    expect(errorSentence(e(CODE.PERMISSION_DENIED, "unknown"))).toBe("Bluetooth access is not allowed.");
+    expect(errorSentence(e(CODE.PERMISSION_DENIED, "restricted"))).toBe("Bluetooth access is restricted.");
+    expect(errorSentence(e(CODE.ADAPTER_OFF))).toBe("Bluetooth is off.");
+    expect(errorSentence(e(CODE.ADAPTER_OFF, "no_adapter"))).toBe("No Bluetooth adapter found.");
+    expect(errorSentence(e(CODE.ADAPTER_OFF, "no_central"))).toBe("No Bluetooth adapter found.");
+    expect(errorSentence(e(CODE.BLE_UNAVAILABLE))).toBe("Bluetooth support is not available in this build.");
+    expect(errorSentence(e(CODE.DEVICE_NOT_FOUND))).toBe("Amplifier not found. Is it switched on and in range?");
+    expect(errorSentence(e(CODE.TIMEOUT))).toBe("The amplifier did not answer in time.");
+    expect(errorSentence(e(CODE.BUSY))).toBe("Disconnect first, then scan again.");
+    expect(errorSentence(e(CODE.USB_LIBRARY_MISSING))).toBe(statusTitle(CODE.USB_LIBRARY_MISSING));
+    expect(errorSentence({ code: -1, message: "weird" })).toBe("Connection failed.");
+  });
+  it("help per platform", () => {
+    expect(errorHelp(CODE.PERMISSION_DENIED, "denied", "darwin")).toMatch(/^Open System Settings > Privacy & Security > Bluetooth/);
+    expect(errorHelp(CODE.PERMISSION_DENIED, "denied", "linux")).toMatch(/^BlueZ refused access/);
+    expect(errorHelp(CODE.PERMISSION_DENIED, "denied", "win32")).toMatch(/^Open Settings > Privacy & security > Radios/);
+    expect(errorHelp(CODE.PERMISSION_DENIED, "restricted", "darwin")).toMatch(/^Bluetooth is restricted on this Mac/);
+    expect(errorHelp(CODE.PERMISSION_DENIED, "restricted", "linux")).toMatch(/^BlueZ refused access/);
+    expect(errorHelp(CODE.ADAPTER_OFF, null, "darwin")).toMatch(/^Turn Bluetooth on in Control Center/);
+    expect(errorHelp(CODE.ADAPTER_OFF, "powered_off", "linux")).toMatch(/^Turn Bluetooth on \(bluetoothctl power on/);
+    expect(errorHelp(CODE.ADAPTER_OFF, null, "win32")).toBe("Turn Bluetooth on in Settings > Bluetooth & devices, then press Scan.");
+    expect(errorHelp(CODE.ADAPTER_OFF, "no_adapter", "darwin")).toBe("This Mac reports no Bluetooth hardware.");
+    expect(errorHelp(CODE.ADAPTER_OFF, "no_central", "win32")).toBe("No Bluetooth LE adapter found. Check Device Manager > Bluetooth.");
+    expect(errorHelp(CODE.BLE_UNAVAILABLE, null, "linux")).toBe("Bluetooth support is not available in this build. Use USB instead.");
+    expect(errorHelp(CODE.TIMEOUT, null, "linux")).toBe("");
+  });
+  it("tooltip carries name, code and detail", () => {
+    expect(errorTooltip({ code: -32012, name: "PERMISSION_DENIED", reason: "denied", detail: "bleak said no" })).toBe("PERMISSION_DENIED (-32012): bleak said no");
+  });
+});
+
+describe("connStatsText", () => {
+  it("is empty before the first link event", () => expect(connStatsText(undefined)).toBe(""));
+  it("formats counters", () => {
+    expect(connStatsText({ disconnects: 1, reconnects: 1, avg_reconnect_s: 1.25, longest_outage_s: null, uptime_s: 1, last: null }))
+      .toBe("Drops 1  Reconnects 1  Avg 1.3 s  Longest -");
+  });
+});

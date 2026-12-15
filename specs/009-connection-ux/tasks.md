@@ -72,7 +72,7 @@ Phase 4 needs 1-3; Phase 5 needs 4; Phase 6 last. Every task leaves all gates gr
       the `MixerState` fields of T008 as an input type declared locally in connui.ts
       (`ConnInput`) so this task does not need the store. Files: `app/tauri/src/connui.ts`,
       `app/tauri/tests/connui.test.ts`.
-- [ ] T006 (connui scan) Scan-view tables (FR-013..FR-017, FR-025, FR-026): `scanRows`,
+- [x] T006 (connui scan) Scan-view tables (FR-013..FR-017, FR-025, FR-026): `scanRows`,
       `scanSummary`, `scanView`, `errorSentence`, `errorHelp(code, reason, platform)`,
       `signalBars`, `connStatsText`. Tests first in `app/tauri/tests/connui.test.ts`: row
       formatting (`AB OctaPro BLE   [3 bars] -58 dBm  last used`, unnamed ->

@@ -1,9 +1,10 @@
 // Connection dialog (contracts/link-ui.md): transport tick boxes, Bluetooth scan with up to six
 // rows, Connect / Disconnect / Forget / Copy log and one message line. Our own addition (the
 // original app is USB-only); it reuses the common dialog frame.
+import { connStatsText, errorSentence, shortAddress } from "../../connui";
 import { el } from "../../dom";
 import { element } from "../../layout";
-import type { ConnectionDialog, ConnStats, MixerState, ScanDevice } from "../../types";
+import type { ConnectionDialog, MixerState, ScanDevice } from "../../types";
 import { check } from "../assets";
 import type { Ctx } from "../ctx";
 import type { DialogView } from "./host";
@@ -11,36 +12,10 @@ import { createModal, dlgText } from "./modal";
 
 const MAX_ROWS = 6;
 
-/** The UI sentence of an engine error (contracts/engine-api.md error table). */
-export function errorSentence(e: unknown): string {
-  const code = e && typeof e === "object" && "code" in e ? Number((e as { code: unknown }).code) : 0;
-  switch (code) {
-    case -32010: return "Bluetooth support is not available in this build.";
-    case -32011: return "Bluetooth is off or no adapter was found.";
-    case -32012: return "Bluetooth access was denied. Allow OctaPro in the system privacy settings.";
-    case -32002: return "Amplifier not found. Is it switched on and in range?";
-    case -32003: return "The amplifier did not answer in time.";
-    case -32014: return "USB library missing: the app could not load libusb, so it cannot reach the amplifier over USB.";
-    case -32008: return "Disconnect first, then scan again.";
-    default: {
-      const m = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : String(e);
-      return m;
-    }
-  }
-}
-
-/** `...:53:01`: the last two octets only, so no full address ever shows in the UI. */
-export const shortAddress = (a: string): string => `...:${a.split(":").slice(-2).join(":")}`;
+export { errorSentence, connStatsText, shortAddress };
 
 export const rowText = (d: ScanDevice, remembered: string | null): string =>
   `${d.name}   ${d.rssi === null ? "" : `${d.rssi} dBm`}${remembered && d.address === remembered ? "  last used" : ""}`;
-
-/** The counters line next to Copy log (FR-029). */
-export function connStatsText(c: ConnStats | undefined): string {
-  if (!c) return "No link statistics yet";
-  const t = (v: number | null): string => (v === null ? "-" : `${v.toFixed(1)} s`);
-  return `Drops ${c.disconnects}  Reconnects ${c.reconnects}  Avg ${t(c.avg_reconnect_s)}  Longest ${t(c.longest_outage_s)}`;
-}
 
 export function buildConnection(ctx: Ctx): DialogView {
   const modal = createModal({ kind: "connection", title: "Connection", onClose: () => ctx.dispatch({ type: "close_dialog" }) });
