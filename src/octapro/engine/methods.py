@@ -6,6 +6,7 @@ app's value ranges, and channel 0 is not addressable by any write except the mas
 """
 
 import hashlib
+import importlib
 import logging
 import sys
 import threading
@@ -14,7 +15,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from octapro import __version__
+from octapro import __version__, config
 from octapro.engine import API_VERSION, rpc, serialize
 from octapro.engine.linkhealth import BLE_KINDS, LinkHealth, LinkLog, class_of_request
 from octapro.engine.poller import Poller
@@ -33,7 +34,13 @@ from octapro.protocol import packet as P
 from octapro.protocol.channel import parse_channel_block, parse_master_block
 from octapro.protocol.constants import EQ_RESET_ALL, ROUTING_CROSSPOINTS, speaker_type_code
 from octapro.transport.base import Transport
-from octapro.transport.linksim import RealClock, SimClock
+from octapro.transport.linksim import (
+    BleSimTransport,
+    LatencyTransport,
+    LinkProfile,
+    RealClock,
+    SimClock,
+)
 
 Params = dict[str, Any]
 TransportFactory = Callable[[str, int], Transport]
@@ -42,7 +49,7 @@ ReplyFn = Callable[[Any, rpc.RpcError | None], None]
 TOPICS = ("knob", "connection", "progress", "link")
 LOCAL_METHODS = frozenset({
     "engine.hello", "engine.shutdown", "device.status", "link.stats", "link.log",
-    "requests.cancel", "events.subscribe",
+    "requests.cancel", "events.subscribe", "settings.get", "settings.set",
 })
 NOISE_GATE_RANGE_DB = (-100.0, 0.0)  # engine window (research.md C8), not a device limit
 _TYPE_CODES = {"lr": 0, "bessel": 1, "butterworth": 2}
@@ -61,6 +68,35 @@ def default_factory(kind: str, index: int) -> Transport:
     from octapro.transport.fake import FakeTransport
 
     return FakeTransport(device_index=index)
+
+
+TRANSPORT_KINDS = ("usb", "hid", "fake", "ble", "ble-sim")
+SIM_ALLOWED_KINDS = ("fake", "hid", "ble-sim")
+_BLE_BACKENDS = {"linux": "bluezdbus", "darwin": "corebluetooth", "win32": "winrt"}
+
+
+def ble_availability() -> Params:
+    """`engine.hello.ble`: lazy import of bleak and its platform backend; never touches an
+    adapter, scans or triggers an OS permission prompt."""
+    backend = _BLE_BACKENDS.get(sys.platform)
+    try:
+        importlib.import_module("bleak")
+        if backend is None:
+            raise ImportError(f"no bleak backend for platform {sys.platform}")
+        importlib.import_module(f"bleak.backends.{backend}.client")
+    except Exception as exc:  # ImportError, or a backend failing on a missing OS library
+        return {"available": False, "backend": None, "error": f"{type(exc).__name__}: {exc}"}
+    return {"available": True, "backend": backend, "error": None}
+
+
+def _is_octapro(name: str | None) -> bool:
+    return bool(name) and (name or "").startswith("AB OctaPro")
+
+
+def sort_scan(devices: list[Params]) -> list[Params]:
+    """OctaPro first, then by signal strength (strongest first, unknown last)."""
+    return sorted(devices, key=lambda d: (not d["is_octapro"],
+                                          -(d["rssi"] if d["rssi"] is not None else -1000)))
 
 
 def map_exception(exc: Exception) -> rpc.RpcError:
@@ -155,7 +191,9 @@ class EngineCore:
         poll_interval_s: float | None = None,
         clock: SimClock | None = None,
         threaded: bool = True,
+        link_sim: LinkProfile | None = None,
     ) -> None:
+        self.link_sim = link_sim
         self._poll_interval = poll_interval_s
         self._poller: Poller | None = None
         self.writer = writer
@@ -193,6 +231,9 @@ class EngineCore:
             "link.stats": self.link_stats,
             "link.log": self.link_log_method,
             "requests.cancel": self.requests_cancel,
+            "settings.get": self.settings_get,
+            "settings.set": self.settings_set,
+            "ble.scan": self.ble_scan,
             "channel.read": self.channel_read,
             "master.read": self.master_read,
             "eq.set_band": self.eq_set_band,
@@ -250,6 +291,17 @@ class EngineCore:
                 done(None, map_exception(exc))
             else:
                 done(result, None)
+            return
+        if method == "ble.scan":
+            def run() -> None:
+                try:
+                    result = fn(params)
+                except Exception as exc:
+                    done(None, map_exception(exc))
+                else:
+                    done(result, None)
+
+            threading.Thread(target=run, daemon=True, name="octapro-ble-scan").start()
             return
         if method == "channel.read_all":
             self._dispatch_read_all(params, done)
@@ -312,7 +364,7 @@ class EngineCore:
             ev.set()
 
         self.dispatch(None, method, params, done)
-        if self._threaded and method not in LOCAL_METHODS:
+        if method == "ble.scan" or (self._threaded and method not in LOCAL_METHODS):
             ev.wait()
         else:
             self.run_pending()
@@ -386,7 +438,9 @@ class EngineCore:
             "api_version": API_VERSION,
             "engine_version": __version__,
             "methods": sorted(self._methods),
-            "transports": ["usb", "hid", "fake"],
+            "transports": list(TRANSPORT_KINDS),
+            "ble": ble_availability(),
+            "link_sim": str(self.link_sim) if self.link_sim is not None else None,
             "platform": "linux" if sys.platform.startswith("linux") else sys.platform,
         }
 
@@ -398,29 +452,57 @@ class EngineCore:
     # --- device.* -----------------------------------------------------------------------
 
     def _connected_result(self) -> Params:
-        return {"state": "connected", "transport": self._kind, "firmware": self._firmware,
-                "device_count": self._device_count}
+        t = self._transport
+        res: Params = {"state": "connected", "transport": self._kind, "firmware": self._firmware,
+                       "device_count": self._device_count}
+        if self._kind in BLE_KINDS:
+            res["address"] = getattr(t, "address", None)
+            res["mtu"] = getattr(t, "mtu", None)
+        return res
+
+    def _make_transport(self, kind: str, index: int, address: str | None) -> Any:
+        """Construct (not open) the transport; wraps it in the link simulator when one is set."""
+        sim = self.link_sim
+        if sim is not None and kind not in SIM_ALLOWED_KINDS:
+            raise rpc.RpcError(rpc.FORBIDDEN, data={
+                "detail": "link simulation is only allowed with fake, hid and ble-sim"})
+        if kind == "ble-sim":
+            transport: Any = BleSimTransport(sim, self._clock)
+        elif kind == "ble":
+            from octapro.transport.ble import BleTransport
+
+            cfg = config.load_config()
+            transport = BleTransport(address=address or cfg.ble.address, name=cfg.ble.name,
+                                     clock=self._clock)
+        else:
+            transport = self._factory(kind, index)
+        if sim is not None:
+            transport = LatencyTransport(transport, sim, self._clock)
+        return transport
 
     def connect(self, params: Params) -> Params:
         kind = params.get("transport")
         if not isinstance(kind, str):
             raise _bad("transport", "missing")
-        if kind == "ble":
-            raise rpc.RpcError(rpc.UNSUPPORTED_TRANSPORT,
-                               data={"detail": "ble is not available in api 1"})
-        if kind not in ("usb", "hid", "fake"):
-            raise _bad("transport", "must be usb, hid or fake")
+        if kind not in TRANSPORT_KINDS:
+            raise _bad("transport", f"must be one of {', '.join(TRANSPORT_KINDS)}")
         index = p_int(params, "device_index", 0, None, default=0)
+        address = params.get("address")
+        if address is not None and not isinstance(address, str):
+            raise _bad("address", "must be a string")
         with self._lock:
             if self._state != "disconnected":
                 if (kind, index) == (self._kind, self._index) and self._state == "connected":
                     return self._connected_result()
                 raise rpc.RpcError(rpc.BUSY, data={"state": self._state, "transport": self._kind})
+            if self.link_sim is not None and kind not in SIM_ALLOWED_KINDS:
+                raise rpc.RpcError(rpc.FORBIDDEN, data={
+                    "detail": "link simulation is only allowed with fake, hid and ble-sim"})
             self._state, self._kind, self._index = "connecting", kind, index
         self._emit_connection("connecting")
         try:  # no lock held: a slow open (BLE) must not block device.status
-            transport = self._factory(kind, index)
-            transport.open()  # type: ignore[attr-defined]
+            transport = self._make_transport(kind, index, address)
+            transport.open()
         except Exception as exc:
             with self._lock:
                 self._state = "disconnected"
@@ -558,6 +640,82 @@ class EngineCore:
                 isinstance(i, int) and not isinstance(i, bool) for i in ids):
             raise _bad("ids", "must be a list of request ids")
         return {"cancelled": self.sched.cancel(ids)}
+
+    # --- settings and discovery (engine-local) ----------------------------------------------
+
+    @staticmethod
+    def _settings_view(cfg: config.Config) -> Params:
+        return {"transport": cfg.app.transport,
+                "ble": {"address": cfg.ble.address, "name": cfg.ble.name}}
+
+    def settings_get(self, params: Params) -> Params:
+        return self._settings_view(config.load_config())
+
+    def settings_set(self, params: Params) -> Params:
+        cfg = config.load_config()
+        unknown = set(params) - {"transport", "ble"}
+        if unknown:
+            raise _bad(sorted(unknown)[0], "unknown setting")
+        if "transport" in params:
+            if params["transport"] not in ("usb", "ble"):
+                raise _bad("transport", "must be usb or ble")
+            cfg.app.transport = params["transport"]
+        if "ble" in params:
+            ble = params["ble"]
+            if not isinstance(ble, dict) or set(ble) - {"address", "name"}:
+                raise _bad("ble", "must be an object with address and/or name")
+            if "address" in ble:
+                if ble["address"] is not None and not isinstance(ble["address"], str):
+                    raise _bad("ble.address", "must be a string or null")
+                cfg.ble.address = ble["address"]
+            if "name" in ble:
+                if not isinstance(ble["name"], str) or not ble["name"]:
+                    raise _bad("ble.name", "must be a non-empty string")
+                cfg.ble.name = ble["name"]
+        try:
+            config.save_config(cfg)
+        except OSError as exc:
+            raise rpc.RpcError(rpc.FILE_ERROR, data={"message": f"cannot save settings: {exc}"}
+                               ) from exc
+        return self._settings_view(cfg)
+
+    def ble_scan(self, params: Params) -> Params:
+        """List nearby BLE devices (runs on its own thread; `transport: "ble-sim"` lists the
+        simulated peripherals)."""
+        seconds = p_int(params, "seconds", 1, 30, default=6)
+        kind = params.get("transport", "ble")
+        if kind not in ("ble", "ble-sim"):
+            raise _bad("transport", "must be ble or ble-sim")
+        with self._lock:
+            if self._state in ("connected", "connecting") and self._kind in BLE_KINDS:
+                raise rpc.RpcError(rpc.BUSY, data={"state": self._state,
+                                                   "transport": self._kind})
+        if kind == "ble-sim":
+            return {"devices": sort_scan(BleSimTransport.scan())}
+        return {"devices": sort_scan(self._scan_real(seconds))}
+
+    def _scan_real(self, seconds: int) -> list[Params]:
+        import asyncio
+
+        from octapro.transport.ble import _import_bleak, map_bleak_error
+
+        bleak = _import_bleak()
+
+        async def scan() -> Any:
+            return await bleak.BleakScanner.discover(timeout=seconds, return_adv=True)
+
+        try:
+            found = asyncio.run(scan())
+        except Exception as exc:
+            raise map_bleak_error(exc) from exc
+        out: list[Params] = []
+        for dev, adv in found.values():
+            name = getattr(dev, "name", None) or getattr(adv, "local_name", None) or ""
+            rssi = getattr(adv, "rssi", None)
+            out.append({"address": dev.address, "name": name,
+                        "rssi": rssi if isinstance(rssi, int) else None,
+                        "is_octapro": _is_octapro(name)})
+        return out
 
     def link_tick(self, now: float | None = None) -> None:
         """Emit `event.link` on a level change and at most once per second while connected."""
@@ -775,6 +933,7 @@ class EngineCore:
     def source_set_low(self, params: Params) -> Params:
         name = p_enum(params, "source", tuple(serialize.LOW_SOURCES))
         code = serialize.LOW_SOURCES[name]
+        self._source_hint = code
         return self._write(params, P.build_source_low(code), {"source": name, "code": code})
 
     def source_set_high(self, params: Params) -> Params:

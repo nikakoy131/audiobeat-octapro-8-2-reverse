@@ -95,7 +95,7 @@ the app gate green). Phases 2-3 depend on Phase 1; Phase 4 can run after T008; P
       out-of-order reply transcript, `device.status` answered while a slow read runs, cancel.
       Keep the app gate green: `app/crates/engine-client/src/lib.rs` `API_VERSION = 2`,
       `app/tauri/src/connection.ts` hello check `!== 2`, `selftest.rs` expectation, fake_engine.
-- [ ] T008 (engine ble) BLE and simulation in the engine (FR-001, FR-002, FR-010, FR-011):
+- [x] T008 (engine ble) BLE and simulation in the engine (FR-001, FR-002, FR-010, FR-011):
       factory kinds `ble` (address param / remembered / name) and `ble-sim`; `LatencyTransport`
       applied when `OCTAPRO_LINK_SIM` / `--link-sim` is set (refused for `usb`/`ble` with
       `FORBIDDEN`); `ble.scan` on its own thread (`BUSY` when BLE connected); `settings.get/set`;

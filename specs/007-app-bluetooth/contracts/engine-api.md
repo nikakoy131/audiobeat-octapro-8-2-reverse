@@ -55,7 +55,7 @@ adapter, scans or triggers an OS permission prompt.
 
 | Method | Params | Result |
 |---|---|---|
-| `ble.scan` | `{seconds?: 1..30 (default 6)}` | `{devices: [{address, name, rssi: int\|null, is_octapro: bool}]}` sorted: OctaPro first, then by rssi desc. `BUSY` while connected over BLE. |
+| `ble.scan` | `{seconds?: 1..30 (default 6), transport?: "ble"\|"ble-sim" (default `ble`; `ble-sim` lists the simulated devices below)}` | `{devices: [{address, name, rssi: int\|null, is_octapro: bool}]}` sorted: OctaPro first, then by rssi desc. `BUSY` while connected over BLE. |
 | `settings.get` | `{}` | `{transport: "usb"\|"ble", ble: {address: str\|null, name: str}}` (the `app` section and shared `ble` section of the per-user config) |
 | `settings.set` | any subset of the `settings.get` shape | the new `settings.get` result; `transport` must be `usb` or `ble` |
 | `link.stats` | `{}` | see below |

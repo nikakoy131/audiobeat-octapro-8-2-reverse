@@ -2,18 +2,35 @@
 
 import argparse
 import logging
+import os
 import sys
 from pathlib import Path
 
 from octapro.engine import rpc
 from octapro.engine.methods import EngineCore
+from octapro.transport.linksim import LinkProfile
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="octapro-engine", description=__doc__)
     ap.add_argument("--log-level", choices=["debug", "info", "warning"], default="warning")
     ap.add_argument("--research-log", type=Path, default=None)
+    ap.add_argument(
+        "--link-sim", default=None, metavar="PROFILE",
+        help="simulate a slow/lossy link (fake, hid and ble-sim only), e.g. "
+             "latency_ms=3000,jitter_ms=500,drop=0.05,seed=7; also OCTAPRO_LINK_SIM",
+    )
     args = ap.parse_args(argv)
+    link_sim = None
+    profile_text = args.link_sim
+    if profile_text is None:
+        profile_text = os.environ.get("OCTAPRO_LINK_SIM")
+    if profile_text:
+        try:
+            link_sim = LinkProfile.parse(profile_text)
+        except ValueError as exc:
+            print(f"octapro-engine: invalid link simulation profile: {exc}", file=sys.stderr)
+            return 2
 
     # stdout carries nothing but protocol messages: UTF-8, "\n" line ends, logs to stderr.
     stdin, stdout = sys.stdin, sys.stdout
@@ -31,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
         logging.getLogger().setLevel(args.log_level.upper())
 
     writer = rpc.MessageWriter(stdout)
-    engine = EngineCore(writer)
+    engine = EngineCore(writer, link_sim=link_sim)
     try:
         rpc.serve(stdin, writer, engine)
     finally:

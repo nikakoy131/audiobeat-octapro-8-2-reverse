@@ -230,13 +230,35 @@ class LatencyTransport:
         self._t0 = self._clock.now()
         self._lock = threading.Lock()
         self._timeout_s = timeout_s
-        self.timeout_provider: Callable[[bytes], float] | None = None
-        self.on_lost: Callable[[str], None] | None = None
+        self._timeout_provider: Callable[[bytes], float] | None = None
+        self._on_lost: Callable[[str], None] | None = None
         self._lost = False
         self._late: bytes | None = None
         self._stale = Reassembler()
         self._stalled_once = False
         self.stats: Counter[str] = Counter()
+
+    # -- hooks are forwarded so a wrapped real-style transport sees them too ----------------
+
+    @property
+    def timeout_provider(self) -> Callable[[bytes], float] | None:
+        return self._timeout_provider
+
+    @timeout_provider.setter
+    def timeout_provider(self, fn: Callable[[bytes], float] | None) -> None:
+        self._timeout_provider = fn
+        if hasattr(self._inner, "timeout_provider"):
+            self._inner.timeout_provider = fn
+
+    @property
+    def on_lost(self) -> Callable[[str], None] | None:
+        return self._on_lost
+
+    @on_lost.setter
+    def on_lost(self, fn: Callable[[str], None] | None) -> None:
+        self._on_lost = fn
+        if hasattr(self._inner, "on_lost"):
+            self._inner.on_lost = fn
 
     # -- passthrough --------------------------------------------------------------------
 
@@ -266,15 +288,15 @@ class LatencyTransport:
     # -- transact -----------------------------------------------------------------------
 
     def _timeout_for(self, payload: bytes) -> float:
-        if self.timeout_provider is not None:
-            return self.timeout_provider(payload)
+        if self._timeout_provider is not None:
+            return self._timeout_provider(payload)
         return self._timeout_s
 
     def _lose(self) -> None:
         if not self._lost:
             self._lost = True
-            if self.on_lost is not None:
-                self.on_lost("lost")
+            if self._on_lost is not None:
+                self._on_lost("lost")
 
     def transact(self, payload: bytes) -> bytes:
         with self._lock:
@@ -349,6 +371,7 @@ class BleSimTransport:
         self.faults: Counter[str] = Counter()
         self.retries = 0
         self.mtu: int = self.profile.mtu
+        self.address = SIM_SCAN[0]["address"]
         self.sent: list[bytes] = self._fake.sent
 
     @staticmethod
