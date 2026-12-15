@@ -116,6 +116,9 @@ Every error has `data.detail` (English, for the log and the dialog's tooltip).
 - Repeated drops (FR-029): profile key `disconnect_every=MIN..MAX` (seconds, or one number); each
   connection draws its life time uniformly from the range using the profile seed (shared across
   reconnects, so the sequence is deterministic); `ble-sim` keeps its amp state across reconnects.
+  `connect_ms=N` makes every open take N ms (a reconnect is then visibly in progress).
+- `OCTAPRO_LINK_LOG=<file>`: every link-log line is also appended to the file (VM scenarios read
+  the packets of `ble-sim` runs from it; addresses are shortened as in `link.log`).
 - `ble-sim` scan results: `AB OctaPro BLE` `00:00:5E:00:53:01` rssi -58, `AB OctaPro BLE`
   `00:00:5E:00:53:02` rssi -81, `Other device` `00:00:5E:00:53:10` rssi -70.
 

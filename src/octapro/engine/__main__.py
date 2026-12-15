@@ -49,6 +49,9 @@ def main(argv: list[str] | None = None) -> int:
 
     writer = rpc.MessageWriter(stdout)
     engine = EngineCore(writer, link_sim=link_sim)
+    log_path = os.environ.get("OCTAPRO_LINK_LOG")
+    if log_path:  # VM scenarios: every link-log line (packets, events) also goes to this file
+        engine.link_log.set_sink(log_path)
     try:
         rpc.serve(stdin, writer, engine)
     finally:

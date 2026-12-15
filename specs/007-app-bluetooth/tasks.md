@@ -237,11 +237,11 @@ the app gate green). Phases 2-3 depend on Phase 1; Phase 4 can run after T008; P
       line). Then implement in `linkhealth.py`, `methods.py`, `linksim.py`, `connection.ts`,
       `store.ts`, the dialog and `layout.json`; contracts and plan updated.
 
-- [ ] T023 (vm harness) `app/vm/scenarios/mixer-common.sh` (`OCTAPRO_LINK_SIM` pass-through,
+- [x] T023 (vm harness) `app/vm/scenarios/mixer-common.sh` (`OCTAPRO_LINK_SIM` pass-through,
       `wait_link`, `link_level_is`), `app/vm/packetcheck.py` (`max_writes`, `replayed`, engine
       research-log input for ble-sim), `app/vm/metrics.py` (`input_to_display_ms`). Tests first:
       `tests/test_vm_packetcheck.py`, `tests/test_vm_metrics.py` with recorded sample logs.
-- [ ] T024 (vm scenarios) `app/vm/scenarios/link-good.sh`, `link-slow-drag.sh`,
+- [x] T024 (vm scenarios) `app/vm/scenarios/link-good.sh`, `link-slow-drag.sh`,
       `link-stall-recover.sh`, `link-drop-replay.sh`, `dialog-connection.sh`,
       `dialog-connection-noadapter.sh` with `.expect.json` (contracts/vm-harness.md); add to
       `run-all.sh`. Test first: `tests/test_vm_expected_dialogs.py` (or a new

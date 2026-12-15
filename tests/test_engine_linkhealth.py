@@ -402,3 +402,14 @@ class TestConnectionEvents:
         assert out[0].startswith("connection summary:")
         assert any("disconnects 1" in x and "reconnects 1" in x for x in out)
         assert any("avg reconnect 2.0 s" in x and "longest outage 2.0 s" in x for x in out)
+
+
+def test_link_log_file_sink_gets_every_line_with_short_addresses(tmp_path):
+    f = tmp_path / "link.log"
+    log = LinkLog(clock=lambda: 0.0)
+    log.set_sink(f)
+    log.add("connect 00:00:5E:00:53:01")
+    log.add("> e0a2")
+    text = f.read_text().splitlines()
+    assert len(text) == 2 and "53:01" in text[0] and "00:00:5E:00:53:01" not in text[0]
+    assert text[1].endswith("> e0a2")

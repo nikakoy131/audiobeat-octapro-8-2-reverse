@@ -184,3 +184,15 @@ def test_transport_hooks_are_installed_once_per_connection():
     # the lost callback of an old transport must never fire again
     assert c.core.call("link.stats", {})["conn"]["disconnects"] >= 10
     c.core.close()
+
+
+def test_every_connect_logs_a_session_open_line_before_its_reads():
+    c = Client("ble-sim", "latency_ms=300,disconnect_every=20..40,seed=3")
+    c._try_connect()
+    c.run(200.0)
+    lines = c.core.call("link.log", {"max_lines": 300})["lines"]
+    opens = [i for i, x in enumerate(lines) if x.endswith("session open")]
+    assert len(opens) >= 2
+    first_read = next(i for i, x in enumerate(lines) if "> e0a2" in x and i > opens[1])
+    assert opens[1] < first_read
+    c.core.close()

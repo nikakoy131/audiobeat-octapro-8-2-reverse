@@ -18,6 +18,9 @@ JSON understands:
   total, or in any ``window_ms`` window when given (rate limit of coalesced drags)
 * ``read_blocks``: {channels: [..], min_rounds}: every listed channel (0 = master) is read at least
   ``min_rounds`` times (READ_BLOCK, CMD 0x05 byte[6] 0x04, byte[7] = channel)
+* ``source``: ``"engine-link-log"`` reads the packets from the engine's link log
+  (``OCTAPRO_LINK_LOG``) instead of the shim log; ble-sim traffic never reaches the shim
+* ``dump_regex``: [{dump, id, pattern}]: the window text `id` of a dump file matches a regex
 * ``max_writes``: [{cmd, selector, ch, max, last_db?}]: at most ``max`` writes of that float
   parameter on that channel (coalescing bound of a drag); the last one carries ``last_db``
 * ``session_opens``: {min?, max?}: number of session-open packets (one per connect)
@@ -67,6 +70,34 @@ def parse_log(text: str) -> list[dict[str, Any]]:
             raw = bytes.fromhex(s[4:].replace(" ", ""))
             entries.append({"kind": "packet", "pkt": raw.ljust(256, b"\x00"),
                             "time_ms": now, "marker": marker})
+    return entries
+
+
+_LINK_LINE = re.compile(r"^(\d\d):(\d\d):(\d\d)(?:\.(\d{1,3}))? (.*)$")
+
+
+def parse_link_log(text: str) -> list[dict[str, Any]]:
+    """Packets of an engine link log (``OCTAPRO_LINK_LOG``): ``> <hex>`` lines and ``session open``.
+
+    Same entry shape as `parse_log`; the session-open packet is synthesised because the engine's
+    transport sends it inside ``open()``.
+    """
+    from octapro.protocol import packet as P
+
+    entries: list[dict[str, Any]] = []
+    for line in text.splitlines():
+        m = _LINK_LINE.match(line.strip())
+        if not m:
+            continue
+        t = _to_ms(*m.groups()[:4])
+        body = m.group(5)
+        if body == "session open":
+            raw = bytes(P.build_session_open())
+        elif body.startswith("> "):
+            raw = bytes.fromhex(body[2:].strip())
+        else:
+            continue
+        entries.append({"kind": "packet", "pkt": raw.ljust(256, b"\x00"), "time_ms": t, "marker": ""})
     return entries
 
 
@@ -289,6 +320,22 @@ def _exp_replayed(pkts: list[bytes], e: dict) -> dict:
     return {"name": name, "ok": False, "detail": "no matching write after a reconnect's re-read"}
 
 
+def exp_dump_regex(run_dir: Path | None, items: list[dict]) -> dict:
+    """Each item: the text of window value `id` in dump file `dump` matches `pattern`."""
+    import json
+
+    bad = []
+    for it in items:
+        path = (run_dir or Path(".")) / it["dump"]
+        if not path.is_file():
+            bad.append(f"{it['dump']}: missing")
+            continue
+        text = json.loads(path.read_text()).get("values", {}).get(it["id"], "")
+        if not re.search(it["pattern"], text):
+            bad.append(f"{it['id']}: {text!r} !~ {it['pattern']}")
+    return {"name": "dump_regex", "ok": not bad, "detail": "; ".join(bad) or f"{len(items)} text(s) match"}
+
+
 def _exp_file(f: dict, run_dir: Path | None) -> dict:
     """A file the app wrote (copied back into the run folder): size and, for a .dat, its parse."""
     name = f"file {f['name']}"
@@ -311,7 +358,7 @@ def _exp_file(f: dict, run_dir: Path | None) -> dict:
 
 
 def analyse(text: str, expect: dict[str, Any], run_dir: Path | None = None) -> dict[str, Any]:
-    entries = parse_log(text)
+    entries = parse_link_log(text) if expect.get("source") == "engine-link-log" else parse_log(text)
     pkts = [e["pkt"] for e in entries if e["kind"] == "packet"]
     counts = {"match": 0, "match_star": 0, "mismatch": 0, "no_builder": 0}
     lines: list[str] = []
@@ -350,6 +397,8 @@ def analyse(text: str, expect: dict[str, Any], run_dir: Path | None = None) -> d
         exps.append(_exp_session_opens(pkts, expect["session_opens"]))
     if expect.get("reads_after_open"):
         exps.append(_exp_reads_after_open(pkts, expect["reads_after_open"]))
+    if expect.get("dump_regex"):
+        exps.append(exp_dump_regex(run_dir, expect["dump_regex"]))
     for r in expect.get("replayed", []):
         exps.append(_exp_replayed(pkts, r))
     for f in expect.get("files", []):

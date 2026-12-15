@@ -24,6 +24,7 @@ time). Nothing imports `bleak`.
                           in that range, then the link is lost; the draws come from one RNG seeded
                           by `seed` and shared by all connections of the profile, so the whole
                           sequence of drops is deterministic (repeated-drop mode, FR-029)
+    connect_ms   opening the link takes this long (reconnect attempts are visibly slow)
     seed         RNG seed
 """
 
@@ -118,6 +119,7 @@ class LinkProfile:
     stall_at: float = 0.0
     stall_ms: float = 0.0
     disconnect_at: float = 0.0
+    connect_ms: float = 0.0
     disconnect_every_min: float = 0.0
     disconnect_every_max: float = 0.0
     seed: int = 0
@@ -176,7 +178,7 @@ class LinkProfile:
         for name in ("drop", "dup", "drop_chunk"):
             if not 0.0 <= getattr(self, name) <= 1.0:
                 raise ValueError(f"{name} must be 0..1")
-        for name in ("latency_ms", "jitter_ms", "slow_ack_ms", "stall_at", "stall_ms",
+        for name in ("latency_ms", "jitter_ms", "slow_ack_ms", "connect_ms", "stall_at", "stall_ms",
                      "disconnect_at"):
             if getattr(self, name) < 0:
                 raise ValueError(f"{name} must be >= 0")
@@ -305,6 +307,8 @@ class LatencyTransport:
         return self._stale.stale_frames + int(getattr(self._inner, "stale_frames", 0))
 
     def open(self) -> None:
+        if self._profile.connect_ms:
+            self._clock.sleep(self._profile.connect_ms / 1000.0)
         self._inner.open()
 
     def close(self) -> None:

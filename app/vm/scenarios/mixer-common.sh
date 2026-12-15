@@ -15,7 +15,7 @@ xy() { python3 "$GEOM" "$@"; }
 launch_app() {
   # feature 007: OCTAPRO_LINK_SIM (a link profile) is passed through to the engine
   env OCTAPRO_TRANSPORT=${OCTAPRO_TRANSPORT:-hid} OCTAPRO_ENGINE="$ENGINE" OCTAPRO_LAYOUT_DUMP="$DUMP" \
-    ${OCTAPRO_LINK_SIM:+OCTAPRO_LINK_SIM="$OCTAPRO_LINK_SIM"} \
+    ${OCTAPRO_LINK_SIM:+OCTAPRO_LINK_SIM="$OCTAPRO_LINK_SIM"} OCTAPRO_LINK_LOG="$RUN/engine-link.log" \
     WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 "$@" "$APPBIN" >"$RUN/app.log" 2>&1 &
   APP=$!
   wid=$(wait_window '^OctaPro' 20) || { note "FAIL: no window"; return 1; }
@@ -212,5 +212,44 @@ dump_unloaded() {
   python3 - "$DUMP" 2>/dev/null <<'PY'
 import json, sys
 print(len(json.load(open(sys.argv[1])).get("unloaded", [])))
+PY
+}
+
+# wait_loaded <timeout-s> : poll until no channel strip is marked unloaded (progressive read done)
+wait_loaded() {
+  local end=$((SECONDS + ${1:-30}))
+  while [ $SECONDS -le $end ]; do
+    [ "$(dump_unloaded)" = 0 ] && return 0
+    sleep 0.3
+  done
+  return 1
+}
+
+# wait_pending <count> <timeout-s> : poll until exactly <count> controls are marked pending
+wait_pending() {
+  local end=$((SECONDS + ${2:-30}))
+  while [ $SECONDS -le $end ]; do
+    [ "$(dump_pending)" = "$1" ] && return 0
+    sleep 0.3
+  done
+  return 1
+}
+
+# wait_pending_above <n> <timeout-s> : poll until more than <n> controls are marked pending
+wait_pending_above() {
+  local end=$((SECONDS + ${2:-10})) c
+  while [ $SECONDS -le $end ]; do
+    c=$(dump_pending)
+    [ "${c:-0}" -gt "$1" ] 2>/dev/null && return 0
+    sleep 0.2
+  done
+  return 1
+}
+
+# dump_value <id> : the text of window value <id> in the current dump
+dump_value() {
+  python3 - "$DUMP" "$1" 2>/dev/null <<'PY'
+import json, sys
+print(json.load(open(sys.argv[1])).get("values", {}).get(sys.argv[2], ""))
 PY
 }

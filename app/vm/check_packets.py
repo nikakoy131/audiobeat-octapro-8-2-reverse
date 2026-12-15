@@ -37,7 +37,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     run, expect_path = Path(args[0]), Path(args[1])
     expect = json.loads(expect_path.read_text())
-    res = packetcheck.analyse((run / "shim.log").read_text(errors="replace"), expect, run_dir=run)
+    src = run / ("engine-link.log" if expect.get("source") == "engine-link-log" else "shim.log")
+    res = packetcheck.analyse(src.read_text(errors="replace") if src.exists() else "", expect,
+                              run_dir=run)
     out = list(res["lines"])
     out.append("")
     out += [f"{'OK  ' if e['ok'] else 'FAIL'} {e['name']}: {e['detail']}" for e in res["expectations"]]

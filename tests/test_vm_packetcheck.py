@@ -388,3 +388,68 @@ def test_replayed_write_comes_after_a_reconnect_and_its_rereads():
     assert not res["ok"]  # replay must wait for the progressive re-read
     first_session = [OPEN, *_reads(), g]
     assert not packetcheck.analyse(_seq(first_session), spec)["expectations"][0]["ok"]
+
+
+# --- engine link log as the packet source (ble-sim scenarios have no shim traffic) ------------
+
+
+def _linklog(pkts, opens_at=()):
+    lines = []
+    for i, p in enumerate(pkts):
+        if i in opens_at:
+            lines.append(f"12:00:{i:02d}.000 session open")
+            continue
+        n = int.from_bytes(p[2:4], "little") + 4
+        lines.append(f"12:00:{i:02d}.100 > {bytes(p[:n]).hex()}")
+        lines.append(f"12:00:{i:02d}.200 < e0a2…")
+    lines.insert(1, "12:00:00.500 connection connecting")
+    return "\n".join(lines) + "\n"
+
+
+def test_parse_link_log_extracts_packets_and_session_opens():
+    pkts = [OPEN, P.build_read_channel(0), P.build_read_channel(1), P.build_channel_gain(1, -10.0)]
+    ents = packetcheck.parse_link_log(_linklog(pkts, opens_at={0}))
+    got = [e["pkt"] for e in ents if e["kind"] == "packet"]
+    assert len(got) == 4 and all(len(g) == 256 for g in got)
+    assert got[1][:len(bytes(pkts[1]))] == bytes(pkts[1])
+    assert got[0][2] == 0x05 and (got[0][6] | got[0][7] << 8) == 0x1103
+    assert ents[1]["time_ms"] == 500 or ents[0]["time_ms"] is not None
+
+
+def test_link_log_source_feeds_the_same_expectations():
+    seq = [OPEN, *_reads(), P.build_channel_gain(1, -5.0),
+           OPEN, *_reads(), P.build_channel_gain(1, -10.0)]
+    opens = {0, 13}
+    text = _linklog(seq, opens_at=opens)
+    spec = {"source": "engine-link-log", "session_opens": {"min": 2},
+            "reads_after_open": {"channels": list(range(11))},
+            "replayed": [{"cmd": "0x08", "selector": "0x03", "ch": 1, "db": -10.0}]}
+    res = packetcheck.analyse(text, spec)
+    assert all(x["ok"] for x in res["expectations"]), res["expectations"]
+
+
+def test_dump_regex_checks_a_value_text_of_a_dump_file(tmp_path):
+    (tmp_path / "dump-a.json").write_text(
+        json.dumps({"values": {"conn_stats": "Drops 4  Reconnects 4"}}))
+    ok = packetcheck.exp_dump_regex(tmp_path, [
+        {"dump": "dump-a.json", "id": "conn_stats", "pattern": r"^Drops [3-9]  Reconnects [3-9]$"}])
+    assert ok["ok"], ok
+    bad = packetcheck.exp_dump_regex(tmp_path, [
+        {"dump": "dump-a.json", "id": "conn_stats", "pattern": r"^Drops 0"}])
+    assert not bad["ok"] and "conn_stats" in bad["detail"]
+    missing = packetcheck.exp_dump_regex(
+        tmp_path, [{"dump": "nope.json", "id": "x", "pattern": "."}])
+    assert not missing["ok"] and "missing" in missing["detail"]
+
+
+def test_check_packets_runs_dump_regex_and_engine_link_log_source(tmp_path):
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "engine-link.log").write_text(_linklog([OPEN, *_reads()], opens_at={0}))
+    (run / "dump-x.json").write_text(json.dumps({"values": {"conn_stats": "Drops 3"}}))
+    (run / "summary.json").write_text(json.dumps({"scenario": "x", "result": "pass"}))
+    expect = tmp_path / "e.json"
+    expect.write_text(json.dumps({
+        "source": "engine-link-log", "session_opens": {"min": 1},
+        "dump_regex": [{"dump": "dump-x.json", "id": "conn_stats", "pattern": "^Drops 3$"}]}))
+    assert check_packets.main([str(run), str(expect)]) == 0

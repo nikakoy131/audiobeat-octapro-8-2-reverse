@@ -363,3 +363,24 @@ class TestDisconnectEvery:
         assert a == b and a != c
         assert all(20 <= x <= 61 for x in a)
         assert len(set(a)) > 1  # jitter: not the same life every time
+
+
+class TestConnectMs:
+    def test_parse_and_round_trip(self):
+        p = LinkProfile.parse("connect_ms=1500,disconnect_every=10..20")
+        assert p.connect_ms == 1500
+        assert LinkProfile.parse(str(p)) == p
+
+    def test_open_takes_connect_ms_on_the_clock(self):
+        clock = VirtualClock()
+        t = LatencyTransport(FakeTransport(), LinkProfile.parse("connect_ms=1500"), clock)
+        t.open()
+        assert abs(clock.now() - 1.5) < 1e-9
+
+    def test_ble_sim_open_also_takes_connect_ms(self):
+        clock = VirtualClock()
+        t = LatencyTransport(
+            BleSimTransport(LinkProfile.parse("connect_ms=800"), clock),
+            LinkProfile.parse("connect_ms=800"), clock)
+        t.open()
+        assert clock.now() >= 0.8

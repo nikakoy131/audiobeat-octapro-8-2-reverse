@@ -285,12 +285,23 @@ class LinkLog:
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
         self._clock = clock
         self._lines: deque[str] = deque(maxlen=LOG_LINES)
+        self._sink: Any = None
+
+    def set_sink(self, path: Any) -> None:
+        """Also append every line to a file (VM scenarios read the packets from it)."""
+        self._sink = open(path, "a", encoding="utf-8", buffering=1)  # noqa: SIM115
 
     def add(self, text: str) -> None:
         t = self._clock()
         h, rem = divmod(t % 86400.0, 3600.0)
         m, s = divmod(rem, 60.0)
-        self._lines.append(f"{int(h):02d}:{int(m):02d}:{s:06.3f} {shorten_addresses(text)}")
+        line = f"{int(h):02d}:{int(m):02d}:{s:06.3f} {shorten_addresses(text)}"
+        self._lines.append(line)
+        if self._sink is not None:
+            try:
+                self._sink.write(line + "\n")
+            except OSError:
+                self._sink = None
 
     def lines(self, max_lines: int = LOG_LINES) -> list[str]:
         out = list(self._lines)

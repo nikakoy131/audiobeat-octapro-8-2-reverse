@@ -270,3 +270,33 @@ def test_main_reads_link_sim_from_the_environment(monkeypatch, capsys):
     monkeypatch.setenv("OCTAPRO_LINK_SIM", "latency_ms=-5")
     assert engine_main([]) == 2
     monkeypatch.delenv("OCTAPRO_LINK_SIM")
+
+
+def test_main_link_log_file_from_the_environment(monkeypatch, tmp_path):
+    import io
+
+    from octapro.engine import __main__ as m
+    from octapro.engine.linkhealth import LinkLog
+
+    seen = {}
+
+    class Stub:
+        def __init__(self, writer, link_sim=None):
+            self.link_log = LinkLog()
+            seen["engine"] = self
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(m, "EngineCore", Stub)
+    monkeypatch.setattr(m.rpc, "serve", lambda *a: None)
+    monkeypatch.setenv("OCTAPRO_LINK_LOG", str(tmp_path / "x.log"))
+    class Stream(io.StringIO):
+        def reconfigure(self, **kw):
+            pass
+
+    monkeypatch.setattr(m.sys, "stdin", Stream(""))
+    monkeypatch.setattr(m.sys, "stdout", Stream())
+    assert m.main([]) == 0
+    seen["engine"].link_log.add("hello")
+    assert "hello" in (tmp_path / "x.log").read_text()

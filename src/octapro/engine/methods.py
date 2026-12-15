@@ -512,6 +512,7 @@ class EngineCore:
         try:  # no lock held: a slow open (BLE) must not block device.status
             transport = self._make_transport(kind, index, address)
             transport.open()
+            self.link_log.add("session open")
         except Exception as exc:
             with self._lock:
                 self._state = "disconnected"
