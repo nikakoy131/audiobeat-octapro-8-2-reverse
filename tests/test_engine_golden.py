@@ -4,14 +4,18 @@
 
 import json
 import os
+import queue
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 import pytest
 
 GOLDEN = Path(__file__).parent / "golden" / "engine"
 FILES = sorted(GOLDEN.glob("*.jsonl"))
+KNOB_WAIT_S = 10.0  # generous: only reached when the heartbeat is slow
 
 
 def normalise(line: str) -> str:
@@ -27,30 +31,68 @@ def normalise(line: str) -> str:
 TMP = "<TMP>"  # placeholder for a per-test temporary folder in golden files that touch files
 
 
-def run_engine(requests: list[str]) -> list[str]:
+def run_engine(requests: list[str], expect_knob: bool = False) -> list[str]:
     """Send one request at a time and wait for its reply (api 2 replies may come out of order,
     so a sequential client keeps the transcript deterministic). Asynchronous `event.knob` lines
-    can land before or after the next reply; they are moved to the end of the transcript."""
+    can land before or after the next reply; they are moved to the end of the transcript. After a
+    `device.connect` reply, when the golden expects one, the first heartbeat's `event.knob` is
+    awaited (up to KNOB_WAIT_S) so a slow runner cannot disconnect before the heartbeat has run."""
     proc = subprocess.Popen(
         [sys.executable, "-m", "octapro.engine"],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
     )
     assert proc.stdin is not None and proc.stdout is not None
+    out: queue.Queue[str | None] = queue.Queue()
+
+    def pump() -> None:
+        assert proc.stdout is not None
+        for ln in proc.stdout:
+            out.put(ln.rstrip("\n"))
+        out.put(None)
+
+    threading.Thread(target=pump, daemon=True).start()
     lines: list[str] = []
+    eof = False
+
+    def take(timeout: float) -> str | None:
+        nonlocal eof
+        try:
+            item = out.get(timeout=timeout)
+        except queue.Empty:
+            return None
+        if item is None:
+            eof = True
+        return item
+
     for r in requests:
         proc.stdin.write(r + "\n")
         proc.stdin.flush()
-        while True:
-            line = proc.stdout.readline()
-            if not line:
+        while not eof:
+            line = take(KNOB_WAIT_S)
+            if line is None:
                 break
-            lines.append(line.rstrip("\n"))
+            lines.append(line)
             if "id" in json.loads(line):
                 break
+        if expect_knob and '"method":"device.connect"' in r.replace(" ", ""):
+            deadline = time.monotonic() + KNOB_WAIT_S
+            while not eof and not any(json.loads(x).get("method") == "event.knob" for x in lines):
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    break
+                line = take(left)
+                if line is not None:
+                    lines.append(line)
     proc.stdin.close()
-    lines.extend(x for x in proc.stdout.read().splitlines())
     proc.wait(timeout=30)
-    knob = [x for x in lines if json.loads(x).get("method") == "event.knob"]
+    while True:
+        item = take(5)
+        if item is None:
+            break
+        lines.append(item)
+    # The fake amp's heartbeat repeats the same value, so how many `event.knob` lines arrive
+    # depends on timing: keep each distinct one once.
+    knob = list(dict.fromkeys(x for x in lines if json.loads(x).get("method") == "event.knob"))
     rest = [x for x in lines if json.loads(x).get("method") != "event.knob"]
     return [normalise(x) for x in rest + knob]
 
@@ -69,7 +111,9 @@ def split(path: Path) -> tuple[list[str], list[str]]:
 def test_golden(path: Path, tmp_path: Path) -> None:
     reqs, expected = split(path)
     folder = tmp_path.as_posix()
-    actual = [a.replace(folder, TMP) for a in run_engine([r.replace(TMP, folder) for r in reqs])]
+    expect_knob = any('"method":"event.knob"' in e.replace(" ", "") for e in expected)
+    actual = [a.replace(folder, TMP)
+              for a in run_engine([r.replace(TMP, folder) for r in reqs], expect_knob)]
     if os.environ.get("OCTAPRO_REGEN_GOLDEN"):
         path.write_text("".join(f"> {r}\n" for r in reqs) + "".join(f"< {a}\n" for a in actual))
         return
