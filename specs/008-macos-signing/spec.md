@@ -1,7 +1,7 @@
 # Feature 008: macOS first-run fix (signing, libusb, status text)
 
-Status: implementing. NOT proven: nothing here has run on a Mac. Only the CI macOS job (signature
-verification on the mounted dmg) and the owner starting the 0.2.1 dmg can prove it.
+Status: Merged (PR #25, master 42d3d94). Released as `app-v0.2.1-alpha.1`. The CI macOS job signs
+and verifies the bundle; a first start of a signed release on the owner's Mac has not been confirmed.
 
 ## Problem
 
